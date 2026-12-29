@@ -74,10 +74,12 @@
     {#each near as { entry, at } (entry.key)}
       {@const progress = deskProgress(entry)}
       {@const leaf = desk.leafOf(entry.key)}
+      {@const off = Math.min(1, Math.abs(at + stage.x))}
       <button
         type="button"
         class="card"
         style={look(at)}
+        style:--tilt={entry.loose ? `${-2 * off * Math.min(1, stage.p)}deg` : '0deg'}
         inert={!usable(at)}
         aria-label={`Open “${entry.title}”`}
         use:stage.card={true}
@@ -167,7 +169,10 @@
     border-radius: calc(var(--round) * 28px);
     background: var(--color-bg);
     box-shadow: 0 6px 26px rgba(0, 0, 0, 0.22);
+    /* A loose one, to the side: straight by the time it's the page. */
+    rotate: var(--tilt, 0deg);
     transition:
+      rotate 0.4s cubic-bezier(0.2, 0.8, 0.3, 1),
       inset 0.4s cubic-bezier(0.2, 0.8, 0.3, 1),
       border-radius 0.4s cubic-bezier(0.2, 0.8, 0.3, 1);
   }

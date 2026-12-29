@@ -70,21 +70,19 @@ test.describe('A place beside the page', () => {
     await place(page, 'Queue').click();
     await expect(title(page)).toHaveText('First Piece');
     await expect(row(page, /^First Piece/)).toHaveAttribute('aria-current', 'true');
-    // Beside it, not over it, with the Desk's empty spine between them.
+    // Beside it, not over it, with nothing between them.
     const overlap = () =>
       page.evaluate(() => {
         const right = (s: string) => document.querySelector(s)!.getBoundingClientRect();
         return right('.reader-sheet').left - right('.place-list').right;
       });
-    await expect.poll(overlap).toBe(78);
+    await expect.poll(overlap).toBe(20);
 
     await row(page, /^Second Piece/).click();
     await expect(title(page)).toHaveText('Second Piece');
     await expect(row(page, /^Second Piece/)).toHaveAttribute('aria-current', 'true');
-    // The page before is on the Desk, and Back goes to where the reading began.
-    await expect(
-      page.getByRole('navigation', { name: 'Your Desk' }).locator('[data-spine]')
-    ).toHaveText([/First Piece/]);
+    // Looking through the list keeps nothing: the page before made way.
+    await expect(page.locator('[data-spine]')).toHaveCount(0);
 
     // The list's own keys, which leave the page be.
     await row(page, /^Second Piece/).focus();

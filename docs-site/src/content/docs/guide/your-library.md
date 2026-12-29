@@ -30,7 +30,7 @@ On a computer, the Shelf opens on your [collections](#collections), each one a p
 
 **Find on your Shelf** looks through your collections' names and every title and author at once. Inside a pile, the field at the top looks through just that one.
 
-On a phone, the Shelf opens on **Continue reading**, the things you're partway through, with everything else below. Your collections are in a row at the top. (On a computer, the pieces you have open are on [your Desk](/guide/reading/#reading-a-few-at-once-the-desk), at the top of Home.)
+On a phone, the Shelf opens on **Continue reading**, the things you're partway through, with everything else below. Your collections are in a row at the top. (On a computer, the pieces you're reading are on [your Desk](/guide/reading/#reading-a-few-at-once-the-desk), at the top of Home.)
 
 Either way, you can see a pile or the whole Shelf as covers or as a list. Show only books, PDFs, or articles, and sort by what you read last, what was most recently connected, what you saved last, title, or author. On a computer, both are in the menu beside the search field, which shows the order you're in.
 

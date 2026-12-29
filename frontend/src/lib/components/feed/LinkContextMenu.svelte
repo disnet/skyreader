@@ -190,7 +190,10 @@
     const save = canSave ? savesStore.find(url) : undefined;
     return (save && deskStore.entryForSave(save)?.key) ?? null;
   });
-  let onDesk = $derived(deskKey !== null);
+  // A loose one is only there until the next is opened: it can still be added.
+  let onDesk = $derived(
+    deskKey !== null && !deskStore.entries.some((e) => e.key === deskKey && e.loose)
+  );
 
   // A connection is written from the reader's account, as every other way into
   // the dialog requires; between two web pages (a document can fall back to a

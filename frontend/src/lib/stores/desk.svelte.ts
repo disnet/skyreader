@@ -7,8 +7,11 @@ import { FINISHED_FRACTION, progressFraction } from '$lib/utils/shelf';
 import {
   EMPTY_DESK,
   addToDesk,
+  asKept,
   arrangeDesk,
   deskStorageKey,
+  layOnDesk,
+  loosenOnDesk,
   noteOpened,
   parseDesk,
   pieceKeys,
@@ -27,9 +30,12 @@ import { toastStore } from './toast.svelte';
 
 /**
  * The Desk: the pieces a reader has open, to flip between from inside the
- * reader (its Desk button, or `` ` `` for the piece open before this one). A
- * piece stays, finished or not, until the reader takes it off, archives it or
- * unsaves it.
+ * reader (its Desk button, or `` ` `` for the piece open before this one).
+ *
+ * The one opened last lies loose: the next one opened takes its place, unless the
+ * reader kept it by going on from it to another, moving or minimizing it, or
+ * saying so. One that's kept, or put here on purpose, stays, finished or not,
+ * until they take it off, archive it or unsave it.
  *
  * Kept per device, per account, in localStorage: a sitting happens on one
  * screen, and nothing about it needs the server. Switching pieces goes through
@@ -92,7 +98,7 @@ export function isPutAway(entry: DeskEntry): boolean {
 
 /** One archived already when it's put here is wanted here all the same. */
 const asPut = (entry: DeskEntry): DeskEntry =>
-  isArchived(entry) ? { ...entry, fromArchive: true } : entry;
+  isArchived(entry) ? { ...asKept(entry), fromArchive: true } : asKept(entry);
 
 export function isFinishedOrArchived(entry: DeskEntry): boolean {
   const fraction = deskProgress(entry);
@@ -108,6 +114,10 @@ function createDeskStore() {
   const items = new Map<string, FeedDisplayItem>();
   let desk = $state.raw<DeskState>(EMPTY_DESK);
   let row: readonly DeskEntry[] = [];
+  // The loose piece that made way last, for a page still open behind another.
+  let madeWay: DeskEntry | null = null;
+  // The loose piece that's a link's page, and the page the link was in.
+  let link: { of: DeskEntry; from: DeskEntry } | null = null;
 
   $effect.root(() => {
     $effect(() => {
@@ -115,7 +125,16 @@ function createDeskStore() {
       if (next === owner) return;
       owner = next;
       items.clear();
+      madeWay = link = null;
       desk = next ? readStored(next) : EMPTY_DESK;
+    });
+    // Another tab's change: writing over it would take off what was kept there.
+    $effect(() => {
+      const changed = (e: StorageEvent) => {
+        if (owner && e.key === deskStorageKey(owner)) desk = readStored(owner);
+      };
+      window.addEventListener('storage', changed);
+      return () => window.removeEventListener('storage', changed);
     });
   });
 
@@ -132,6 +151,15 @@ function createDeskStore() {
     if (owner) writeStored(owner, next);
   }
 
+  const lying = (entry: DeskEntry) => desk.entries.find((e) => samePiece(e, entry));
+
+  function keep(entry: DeskEntry) {
+    const there = lying(entry);
+    if (there?.loose) {
+      commit({ ...desk, entries: desk.entries.map((e) => (e === there ? asKept(e) : e)) });
+    } else if (!there) commit(addToDesk(desk, asPut(entry), row));
+  }
+
   return {
     get entries(): DeskEntry[] {
       return desk.entries;
@@ -139,14 +167,50 @@ function createDeskStore() {
     has(key: string): boolean {
       return desk.entries.some((e) => e.key === key);
     },
+    /** Lay down a piece just opened, loose, right after the one whose link it is. */
+    lay(entry: DeskEntry, after?: DeskEntry) {
+      if (lying(entry)) return;
+      if (!after) link = null;
+      madeWay = desk.entries.find((e) => e.loose) ?? null;
+      commit(layOnDesk(desk, asPut(entry), row, after));
+    },
+    /** `entry` was opened from a link in `from`, which has been gone on from. */
+    follow(entry: DeskEntry, from: DeskEntry) {
+      if (lying(from)?.loose) keep(from);
+      link = { of: entry, from };
+    },
+    /** Keep a piece until it's taken off, putting it here if it isn't. */
+    keep,
+    /** Let the next piece opened take this one's place. */
+    loosen(entry: DeskEntry) {
+      const there = lying(entry);
+      if (!there || there.loose) return;
+      madeWay = desk.entries.find((e) => e.loose) ?? null;
+      commit(loosenOnDesk(desk, entry));
+    },
     /**
-     * Put a piece on the Desk, first unless the reader's row has a place for it,
-     * or right after another: the one whose link it is.
+     * The reader goes on from `entry` to `key`, which keeps it. Going back to the
+     * page a link was in leaves the link's page loose.
+     */
+    goOn(entry: DeskEntry, key: string) {
+      const back = link && samePiece(link.of, entry) && pieceKeys(link.from).includes(key);
+      if (!back && lying(entry)?.loose) keep(entry);
+    },
+    isLoose(entry: DeskEntry): boolean {
+      return !!lying(entry)?.loose;
+    },
+    /** It's off the Desk because another was opened, not because it was taken off. */
+    hasMadeWay(entry: DeskEntry): boolean {
+      return !!madeWay && samePiece(madeWay, entry);
+    },
+    /**
+     * Put a piece on the Desk to stay, first unless the reader's row has a place for
+     * it, or right after another: the one whose link it is.
      */
     add(entry: DeskEntry, after?: DeskEntry) {
       commit(addToDesk(desk, asPut(entry), row, after));
     },
-    /** Put a piece at a given place, or move it there. */
+    /** Put a piece at a given place, or move it there. It stays. */
     place(entry: DeskEntry, at: number) {
       commit(placeOnDesk(desk, asPut(entry), at));
     },

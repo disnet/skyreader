@@ -246,5 +246,5 @@ test('widened to the desktop layout from the plain page, the header shows', asyn
   await open(page, testUser);
   await expect(page.locator('.strip')).not.toHaveClass(/shown/);
   await page.setViewportSize({ width: 1280, height: 800 });
-  await expect(page.locator('.reader-header').getByTitle('Close (Escape)')).toBeInViewport();
+  await expect(page.locator('.reader-header').getByTitle('Back (Escape)')).toBeInViewport();
 });

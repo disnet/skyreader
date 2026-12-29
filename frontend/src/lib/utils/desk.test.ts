@@ -4,6 +4,8 @@ import {
   EMPTY_DESK,
   addToDesk,
   arrangeDesk,
+  layOnDesk,
+  loosenOnDesk,
   noteOpened,
   parseDesk,
   placeOnDesk,
@@ -148,5 +150,40 @@ describe('the Desk', () => {
     expect(parseDesk(JSON.parse(JSON.stringify(desk))).entries[0].fromArchive).toBe(true);
     // Out of the Archive again, it's as any other.
     expect(addToDesk(desk, entry('a')).entries[0].fromArchive).toBeUndefined();
+  });
+
+  const lie = (d: DeskState) => d.entries.map((e) => (e.loose ? '~' : '') + e.key).join('');
+
+  it('lays a piece opened loose, in place of the loose one before it', () => {
+    let desk = addToDesk(EMPTY_DESK, entry('k'));
+    desk = layOnDesk(desk, entry('a'));
+    expect(lie(desk)).toBe('~ak');
+    desk = layOnDesk(desk, entry('b'));
+    expect(lie(desk)).toBe('~bk');
+    // One there already is as it was, and so is the loose one.
+    expect(layOnDesk(desk, entry('k'))).toBe(desk);
+    expect(layOnDesk(desk, entry('b'))).toBe(desk);
+    // A link's page goes after its page, and the loose one still makes way.
+    expect(lie(layOnDesk(desk, entry('l'), [], entry('k')))).toBe('k~l');
+  });
+
+  it('keeps one put there on purpose, and only ever has one loose', () => {
+    let desk = layOnDesk(addToDesk(EMPTY_DESK, entry('k')), entry('a'));
+    // Refreshed as it's read, it's still loose; put there, it isn't.
+    expect(lie(noteOpened(desk, entry('a', 'Fresh')))).toBe('~ak');
+    expect(lie(addToDesk(desk, entry('a')))).toBe('ak');
+    desk = loosenOnDesk(desk, entry('k'));
+    expect(lie(desk)).toBe('~k');
+    // Put back after another was opened, it stays.
+    const [gone] = desk.entries;
+    const next = layOnDesk(removeFromDesk(desk, 'k'), entry('n'));
+    expect(lie(putBack(next, [gone], desk.entries))).toBe('~nk');
+    const stored = {
+      entries: [
+        { ...entry('x'), loose: true },
+        { ...entry('y'), loose: true },
+      ],
+    };
+    expect(lie(parseDesk(stored))).toBe('~xy');
   });
 });

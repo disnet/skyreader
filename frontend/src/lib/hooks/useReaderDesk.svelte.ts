@@ -87,10 +87,11 @@ export function useReaderDesk(options: ReaderDeskOptions) {
     picking = moving = loading = false;
   }
 
-  /** Moving on from a piece puts it on the Desk, so there's a way back to it. */
-  function join() {
+  /** Moving on from a piece to `key` keeps it on the Desk, so there's a way back to it. */
+  function join(key: string) {
     const open = options.current();
-    if (onDesk < 0 && !isArchived(open)) deskStore.place(open, 0);
+    if (onDesk >= 0) deskStore.goOn(open, key);
+    else if (!isArchived(open)) deskStore.place(open, 0);
   }
 
   // Before the page is drawn as the new piece: its card is in the middle now, so
@@ -186,7 +187,7 @@ export function useReaderDesk(options: ReaderDeskOptions) {
       stage.slide(-dir);
       await wait(SLIDE_MS);
       if (closed || options.current().key !== from) return false;
-      join();
+      join(to.key);
       if (!(await arriveAt(to))) return false;
       if (read) stage.settle(0);
       return true;
@@ -210,7 +211,7 @@ export function useReaderDesk(options: ReaderDeskOptions) {
   function choose(save: SavedItem) {
     void move(async () => {
       const entry = deskEntryForSave(save);
-      join();
+      join(entry.key);
       deskStore.place(entry, onDesk + 1);
       over = entry;
       picking = false;
@@ -232,10 +233,15 @@ export function useReaderDesk(options: ReaderDeskOptions) {
     }
     void move(async () => {
       const from = options.current().key;
-      join();
+      const open = options.current();
+      join(entry.key);
+      deskStore.follow(entry, open);
       // Where it was may have been before the open piece: that shifts along.
       const was = entries.findIndex((e) => e.key === entry.key);
-      deskStore.place(entry, was >= 0 && was < onDesk ? onDesk : onDesk + 1);
+      if (was < 0 || entries[was].loose) {
+        deskStore.remove(entry.key);
+        deskStore.lay(entry, open);
+      } else deskStore.place(entry, was < onDesk ? onDesk : onDesk + 1);
       stage.settle(1);
       await wait(STEP_BACK_MS);
       stage.slide(-1);

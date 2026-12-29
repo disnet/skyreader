@@ -52,7 +52,7 @@ On a computer, most of Skyreader works from the keyboard. Press `?` anywhere to 
 | `f`                   | full screen, or back (on a computer, not in page view)           |
 | `c`                   | fold the article down to its **Contents**, or back               |
 | `Shift H`             | fold the article down to its **Highlights**, or back             |
-| `-`                   | minimize the article, leaving it on your Desk (on a computer)    |
+| `-`                   | minimize the article, keeping it on your Desk (on a computer)    |
 | `` ` ``               | flip to the piece you had open before this one (see **Desk**)    |
 | `e`                   | with text selected, grow it to the sentence, then the paragraph  |
 | `Shift E`             | with text selected, shrink it back a step                        |
@@ -63,7 +63,7 @@ On a computer, most of Skyreader works from the keyboard. Press `?` anywhere to 
 | `Shift -`             | smaller text, or zoom out (signed in)                            |
 | `Shift 0`             | reset the text size, or fit a PDF to the width (signed in)       |
 | `Shift ←` / `Shift →` | on a piece standing beside the page, move it along your Desk     |
-| `Esc`                 | close the article (on a computer, that takes it off your Desk)   |
+| `Esc`                 | go back from the article; it stays on your Desk                  |
 
 While the article is folded down to its [highlights](/guide/saving-and-highlights/#all-of-an-articles-highlights):
 

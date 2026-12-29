@@ -4,7 +4,7 @@ import { fromMore, readInPages } from './reader-row';
 import { seedSavedArticle, seedShelfCollection, type TestUser } from './seed';
 
 /**
- * The reading page in the new desktop design: one short row over it (Close, a list
+ * The reading page in the new desktop design: one short row over it (Back, a list
  * of what's in it, full screen, the one thing to do with it, ⋯), the rest in ⋯ and
  * at the end of the piece.
  */
@@ -48,9 +48,9 @@ test.describe('the short row over a page', () => {
       .evaluateAll((all) => all.map((b) => b.getAttribute('aria-label') ?? b.textContent?.trim()));
     expect(names).toEqual([
       'Back',
-      'Close',
       'Contents',
       'Minimize',
+      'Keep',
       'Full screen',
       'Archive',
       'More',
@@ -237,10 +237,10 @@ test.describe('the short row over a page', () => {
     await expect(reader(page)).toBeVisible();
     await expect(full).toHaveAttribute('aria-pressed', 'false');
 
-    // Closing it from full screen leaves both.
+    // Leaving it from full screen leaves both.
     await full.click();
     await expect(places(page)).toBeHidden();
-    await row(page).getByRole('button', { name: 'Close' }).click();
+    await row(page).getByRole('button', { name: 'Back' }).click();
     await expect(reader(page)).toHaveCount(0);
     await expect(places(page)).toBeVisible();
   });

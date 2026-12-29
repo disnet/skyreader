@@ -771,63 +771,68 @@
     untrack(() => deskStore.tidy(key));
   });
 
-  // In the new desktop design, leaving a page puts it on the Desk, unless it was
-  // taken off, archived or unsaved while it was open.
-  let leaving: {
-    entry: DeskEntry;
-    item: FeedDisplayItem;
-    held: boolean;
-    /** It was archived already when it was opened. */
-    fromArchive: boolean;
-  } | null = null;
+  // A piece opened lies on the Desk, loose, in place of the loose one before it.
+  // Not in the old design on a computer: there the Desk is what the reader put there.
+  let laysDown = $derived(canDesk && (newDesign.active || mobileStore.isMobile));
   // An upload has neither guid nor address: only its rkey finds it.
   const isKept = (item: FeedDisplayItem) =>
     item.type === 'saved' &&
     (!!savesStore.getByRkey(item.item.rkey) || isSavedItemSaved(item.item));
+  // One never saved (a room's or a shared link's page) couldn't be opened from there
+  // after a reload, and the welcome tour there would end the first run it's part of.
+  let canLie = $derived(
+    (readerItem.type !== 'saved' || isKept(readerItem)) && !isWelcomeKey(itemKey)
+  );
+  let onDesk = $derived(deskStore.holds(deskCurrent));
+  let loose = $derived(deskStore.isLoose(deskCurrent));
+  // Put down once: taken off, archived or unsaved since, it stays off. One that only
+  // made way for another opened beside or over it lies there again once it's gone to.
+  let laid: DeskEntry | null = null;
+  let followed: DeskEntry | null = null;
   $effect(() => {
-    if (!canDesk || !newDesign.active) return;
+    void page.state.searchOpen;
+    if (!laysDown || !at.current) return;
     const entry = deskCurrent;
-    const item = readerItem;
-    const held = deskStore.holds(entry);
+    const lies = canLie && !itemLabelsStore.isLoading;
+    untrack(() => {
+      const from = at.source();
+      if (from && !(followed && samePiece(followed, entry))) deskStore.follow(entry, from);
+      followed = entry;
+      if (!lies) return;
+      const again = laid !== null && samePiece(laid, entry);
+      if (!again || deskStore.hasMadeWay(entry)) deskStore.lay(entry, from);
+      laid = entry;
+    });
+  });
+
+  // Archived while it was open, here or anywhere else, it goes once it's left.
+  let leaving: { entry: DeskEntry; fromArchive: boolean } | null = null;
+  $effect(() => {
+    if (!laysDown) return;
+    const entry = deskCurrent;
     const archived = isArchivedPiece(entry);
     const labelsIn = !itemLabelsStore.isLoading;
     untrack(() => {
-      if (leaving && !samePiece(leaving.entry, entry)) putDown();
-      const fromArchive = archived && (!leaving || leaving.fromArchive || !labelsIn);
-      leaving = { entry, item, held: held || !!leaving?.held, fromArchive };
+      if (leaving && !samePiece(leaving.entry, entry)) putAway();
+      leaving = { entry, fromArchive: archived && (!leaving || leaving.fromArchive || !labelsIn) };
     });
   });
-  function putDown() {
+  function putAway() {
     const left = leaving;
     leaving = null;
-    if (!left) return;
-    // Archived while it was open, here or anywhere else.
-    if (isArchivedPiece(left.entry) && !left.fromArchive) return takeOffDesk(left.entry);
-    if (left.held && !deskStore.holds(left.entry)) return;
-    // The welcome tour on the Desk would end the first run it's part of.
-    if (isWelcomeKey(left.entry.key)) return;
-    // Unsaved while it was open, or never saved (a room's or a shared link's
-    // page): there'd be nothing to open it from after a reload.
-    if (left.item.type === 'saved' && !isKept(left.item)) return;
-    deskStore.add(left.entry);
+    if (left && isArchivedPiece(left.entry) && !left.fromArchive) takeOffDesk(left.entry);
+  }
+  function toggleKept() {
+    if (onDesk && !loose) deskStore.loosen(deskCurrent);
+    else deskStore.keep(deskCurrent);
   }
   /** It may be there as its save, under another key. */
   function takeOffDesk(entry: DeskEntry) {
     for (const e of deskStore.entries) if (samePiece(e, entry)) deskStore.remove(e.key);
   }
-  /**
-   * Close the page. In the new desktop design that takes it off the Desk, as a
-   * spine's × does; Back, or going elsewhere with it open, leaves it there.
-   */
-  function closePage() {
-    if (!short || !canDesk) return onClose();
-    if (leaving) leaving.held = true;
-    takeOffDesk(deskCurrent);
-    onClose();
-  }
   // Once the close is done, though not yet painted: the Desk's own list can't take a
   // change from inside the update that takes the reader away.
-  onDestroy(() => queueMicrotask(putDown));
+  onDestroy(() => queueMicrotask(putAway));
 
   // Chosen in the list beside the page, at a highlight in this piece.
   function showHighlight(id: string) {
@@ -856,8 +861,9 @@
     deskPanelOpen = false;
     deskSheetOpen = false;
     if (key === itemKey) return;
-    if (grounded) at.go(key);
-    else swapPiece(key, false);
+    if (grounded) return at.go(key);
+    deskStore.goOn(deskCurrent, key);
+    swapPiece(key, false);
   }
   /** A place still waiting out its debounce belongs to this piece: write it now,
    *  before a swap makes it look stale and drops it. */
@@ -2048,7 +2054,7 @@
       e.preventDefault();
       e.stopPropagation();
       // Held, it closes one thing, not the next one too.
-      if (!e.repeat) closePage();
+      if (!e.repeat) onClose();
     } else if (e.key === 'e' && noMod && onArchive) {
       e.preventDefault();
       e.stopPropagation();
@@ -2318,14 +2324,12 @@
   // In pages, or a book, it has the window already.
   let full = $derived(grounded && at.full);
 
-  // One that wouldn't stay on the Desk (`putDown`) has no spine to close to.
-  let folds = $derived(
-    grounded && (readerItem.type !== 'saved' || isKept(readerItem)) && !isWelcomeKey(itemKey)
-  );
+  // One that wouldn't lie on the Desk has no spine to close to.
+  let folds = $derived(grounded && canLie);
   /** Close the page to its spine: it stays on the Desk, where it is. */
   function foldPage() {
     if (!folds) return;
-    deskStore.add(deskCurrent);
+    deskStore.keep(deskCurrent);
     flushPlace();
     // What floats over the page would stay behind.
     highlightsHook.closePopover();
@@ -2944,9 +2948,10 @@
     onArchive?.();
     offerUndo(item, was, place);
   }
-  /** From the stepped back page, the next piece on the Desk takes its place. */
+  /** From the stepped back page, the next piece on the Desk takes its place. A loose
+   *  one was only looked into, from the list it goes back to. */
   async function archiveFromStage() {
-    const { next } = desk;
+    const next = loose ? undefined : desk.next;
     if (next && (await desk.step(next))) return;
     // Null once it's done: they left for another piece, or closed the reader, on the way.
     if (!next || archiving) archiveWithUndo();
@@ -2962,7 +2967,10 @@
       run: () => {
         void setSavedRowArchived(item, was);
         if (place && !was && !deskStore.has(place.entry.key)) {
-          deskStore.place(place.entry, place.at);
+          const { entry, at } = place;
+          deskStore.place(entry, at);
+          // As it was, unless another is loose by now.
+          if (entry.loose && !deskStore.entries.some((e) => e.loose)) deskStore.loosen(entry);
         }
       },
     });
@@ -3057,13 +3065,12 @@
       });
     }
     if (canDesk) {
-      const on = deskStore.has(itemKey);
       rows.push({
-        label: 'On your Desk',
-        hint: 'With what you’re reading now',
-        icon: 'layers',
-        on,
-        onclick: () => (on ? deskStore.remove(itemKey) : deskStore.add(deskCurrent)),
+        label: 'Keep on your Desk',
+        hint: 'Or the next thing you open takes its place',
+        icon: 'pin',
+        on: onDesk && !loose,
+        onclick: toggleKept,
       });
       if (deskHasOthers) {
         const others = deskStore.entries.filter((e) => e.key !== itemKey).length;
@@ -3384,18 +3391,8 @@
            thing to do with it. The rest is in ⋯, and at the end of the piece. -->
       <div class="reader-header-bar">
         <div class="reader-actions-left">
-          {#if canDesk}
-            <button
-              class="action-btn"
-              onclick={onClose}
-              aria-label="Back"
-              title="Back, without closing it"
-            >
-              <Icon name="arrow-left" size={16} />
-            </button>
-          {/if}
-          <button class="action-btn" onclick={closePage} aria-label="Close" title="Close (Escape)">
-            <Icon name="x" size={16} />
+          <button class="action-btn" onclick={onClose} aria-label="Back" title="Back (Escape)">
+            <Icon name="arrow-left" size={16} />
           </button>
           {#if hasInside}
             <button
@@ -3417,7 +3414,7 @@
             class="reader-bar-fold"
             onclick={foldPage}
             aria-label="Minimize"
-            title="Minimize, leaving it on your Desk (-)"
+            title={`Minimize${loose ? ', which keeps it on your Desk' : ''} (-)`}
           >
             {@render barTitle()}
           </button>
@@ -3426,6 +3423,21 @@
         {/if}
 
         <div class="reader-actions-right">
+          {#if laysDown && canLie}
+            {@const kept = onDesk && !loose}
+            <button
+              class="action-btn main-action desk-pin"
+              class:active={kept}
+              aria-pressed={kept}
+              onclick={toggleKept}
+              title={kept
+                ? 'On your Desk until you take it off. Press to let it go.'
+                : 'Keep it on your Desk, or the next piece you open takes its place'}
+            >
+              <Icon name="pin" size={16} />
+              <span>{kept ? 'Kept' : 'Keep'}</span>
+            </button>
+          {/if}
           {#if grounded}
             <button
               class="action-btn"
@@ -4802,6 +4814,10 @@
   .main-action {
     color: var(--color-text);
     font-size: var(--text-md);
+  }
+
+  .desk-pin.active :global(svg) {
+    fill: currentColor;
   }
 
   .reader-toc-panel.at-end {
