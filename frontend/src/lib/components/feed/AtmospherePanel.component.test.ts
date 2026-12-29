@@ -4,6 +4,7 @@
 // direction the edge actually points: the arrow is the sentence. An incoming
 // "A refutes this" rendered as "refutes → A → this" reverses the claim for
 // anyone reading the line rather than the aria-label.
+import { SvelteMap } from 'svelte/reactivity';
 import { describe, it, expect, afterEach, beforeEach } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import AtmospherePanel from './AtmospherePanel.svelte';
@@ -282,6 +283,30 @@ describe('AtmospherePanel Semble connections', () => {
     // Only the ways this surface offers.
     expect([...meanings.querySelectorAll('dt')].map((d) => d.textContent)).toEqual(['Semble']);
     expect(meanings.textContent).toContain('An app for collecting links');
+    expect(meanings.textContent).toContain('Your Atmosphere account');
+  });
+
+  it('puts what they are away for another article', () => {
+    const article = new SvelteMap([['url', 'https://example.com/a']]);
+    const props = {
+      laneRow: [{ ...sembleLane, canCreate: true }],
+      filters: [],
+      activeFilter: 'all' as const,
+      stream: { loading: false, entries: [] },
+      get itemUrl() {
+        return article.get('url');
+      },
+    };
+    const target = document.createElement('div');
+    document.body.appendChild(target);
+    mounted.push(mount(AtmospherePanel, { target, props }));
+    flushSync();
+    target.querySelector<HTMLButtonElement>('.compose-help')!.click();
+    flushSync();
+    expect(target.querySelector<HTMLElement>('.compose-meanings')!.hidden).toBe(false);
+    article.set('url', 'https://example.com/b');
+    flushSync();
+    expect(target.querySelector<HTMLElement>('.compose-meanings')!.hidden).toBe(true);
   });
 
   it('offers it too when the context came back with nothing in it', () => {

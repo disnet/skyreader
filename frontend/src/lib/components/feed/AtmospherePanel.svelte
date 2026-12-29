@@ -250,6 +250,7 @@
       expandedFor = itemUrl;
       streamExpanded = false;
       linksExpanded = false;
+      meaningsOpen = false;
       activeTab = 'conversation';
       openRows.clear();
     }
@@ -1271,8 +1272,8 @@
               {/each}
             </dl>
             <p>
-              Anyone can see what you add. These apps are part of the Atmosphere, so the account you
-              use here works in all of them.
+              Anyone can see what you add. Your Atmosphere account, the one you’re signed in with
+              here, works in Bluesky, Margin and Semble too.
               <a
                 href={docsUrl('words')}
                 target="_blank"

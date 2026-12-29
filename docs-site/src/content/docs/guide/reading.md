@@ -199,12 +199,12 @@ To hear when a paper you saved gets new citations, turn on [Watch for updates](/
 
 To add yours, use the buttons under **Add yours publicly**. Anyone can see what you add there.
 
-- **Your linkblog** shares the article on [your public page of links](/guide/sharing-and-your-linkblog/), with a note if you like.
+- **Your linkblog**, in the reader, shares the article on [your public page of links](/guide/sharing-and-your-linkblog/), with a note if you like.
 - **Bluesky** writes a post from your own account, with the article's link card under your words.
 - **Margin** saves the article to [Margin](https://margin.at), an app for notes on web pages.
 - **Semble** saves the article to [Semble](https://semble.so), an app for collecting links and connecting one to another.
 
-You don't need Margin or Semble to use Skyreader. If you'd like to try them, the account you sign in with here works there too. **What are these?**, beside the buttons, says the same in the app.
+You don't need Margin or Semble to use Skyreader. If you'd like to try them, your Atmosphere account, the one you sign in to Skyreader with, works there too. **What are these?**, beside the buttons, says the same in the app.
 
 To connect an article to another one on Semble, choose **Connect this to another article on Semble**, then pick how they relate. The other end can be any link: paste one, or search your library.
 

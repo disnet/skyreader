@@ -1,6 +1,6 @@
 // What Semble and Margin are, said wherever their names come up: a reader who
-// has never heard of them shouldn't have to look them up. The highlight toolbar
-// uses the same lines, and docs-site's words.md has the long version.
+// has never heard of them shouldn't have to look them up. Keep the highlight
+// toolbar's lines alike; docs-site's words.md has the long version.
 
 import type { LaneId } from '$lib/components/articleCardView.types';
 

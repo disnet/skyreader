@@ -174,6 +174,21 @@
   });
 </script>
 
+{#snippet offerLine()}
+  <div class="queue-backing">
+    <button
+      class="text-btn"
+      onclick={() => (linkOpen = true)}
+      disabled={!syncStore.isOnline}
+      aria-haspopup="dialog"
+    >
+      <Icon name="link" size={14} />
+      Link to Semble or Margin
+    </button>
+    <span>{LINK_SAVES_HINT}</span>
+  </div>
+{/snippet}
+
 {#if linked}
   <div class="queue-backing linked">
     <p class="what">
@@ -231,21 +246,10 @@
     </div>
   </div>
 {:else if backing && offer}
-  <div class="queue-backing">
-    <button
-      class="text-btn"
-      onclick={() => (linkOpen = true)}
-      disabled={!syncStore.isOnline}
-      aria-haspopup="dialog"
-    >
-      <Icon name="link" size={14} />
-      Link to Semble or Margin
-    </button>
-    <span class="hint">{LINK_SAVES_HINT}</span>
-  </div>
+  {@render offerLine()}
 {:else if offer && !saveBackingStore.loaded && syncStore.isOnline}
   <!-- Holds the line's height while it loads, so what's below doesn't jump. -->
-  <div class="queue-backing-slot" aria-hidden="true"></div>
+  <div class="slot" aria-hidden="true">{@render offerLine()}</div>
 {/if}
 
 <ShelfLinkDialog
@@ -323,10 +327,9 @@
     text-decoration: none;
   }
 
-  /* One text button's height, while the backing loads. */
-  .queue-backing-slot {
-    height: calc(0.75rem + var(--text-sm) * 1.4);
-    margin: -0.25rem 0 0.5rem;
+  /* The line itself, unseen, while the backing loads: the hint wraps on a phone. */
+  .slot {
+    visibility: hidden;
   }
 
   .text-btn {
