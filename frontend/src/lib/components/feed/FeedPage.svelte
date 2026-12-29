@@ -14,6 +14,8 @@
   import { shellToolbar } from '$lib/actions/shell-toolbar';
   import { newDesign } from '$lib/stores/newDesign.svelte';
   import { feedViewStore } from '$lib/stores/feedView.svelte';
+  import { librarySelection } from '$lib/stores/librarySelection.svelte';
+  import { saveBackingStore } from '$lib/stores/saveBacking.svelte';
   import { savedSearchStore } from '$lib/stores/savedSearch.svelte';
   import { unreadCounts } from '$lib/stores/unreadCounts.svelte';
   import { filteredViewsStore } from '$lib/stores/filteredViews.svelte';
@@ -311,6 +313,56 @@
       return sharerProfile?.displayName || sharerProfile?.handle || 'Articles';
     }
     return 'Feeds';
+  });
+
+  // On a phone the Queue's name is a menu of what its page can show and do, as
+  // the iPhone app's is, so nothing else stands above the list.
+  let backingOpen = $state(false);
+  let queueChoices = $derived.by(() => {
+    if (!mobileStore.isMobile || feedViewStore.isSavedChannel) return undefined;
+    const oldest = feedViewStore.currentSortOrder === 'oldest';
+    const view = (value: 'inbox' | 'archive', label: string) => ({
+      section: 'Show',
+      icon: value,
+      label,
+      active: feedViewStore.savedView === value,
+      onclick: () => feedViewStore.setSavedView(value),
+    });
+    const order = (label: string, icon: string, active: boolean) => ({
+      section: 'Sort',
+      icon,
+      label,
+      active,
+      onclick: () => {
+        if (!active) feedViewStore.toggleSortOrder();
+      },
+    });
+    return [
+      view('inbox', 'Inbox'),
+      view('archive', 'Archive'),
+      order('Newest first', 'arrow-down', !oldest),
+      order('Oldest first', 'arrow-up', oldest),
+      ...(librarySelection.available
+        ? [
+            {
+              icon: 'check',
+              label: librarySelection.active ? 'Done selecting' : 'Select',
+              onclick: () =>
+                librarySelection.active ? librarySelection.end() : librarySelection.start(),
+            },
+          ]
+        : []),
+      ...(saveBackingStore.backing?.provider === 'skyreader'
+        ? [
+            {
+              icon: 'link',
+              label: 'Link to Semble or Margin',
+              disabled: !syncStore.isOnline,
+              onclick: () => (backingOpen = true),
+            },
+          ]
+        : []),
+    ];
   });
 
   // The crawler's error for the single feed being viewed (e.g. the site blocks
@@ -747,7 +799,9 @@
   });
 </script>
 
-{#snippet backing()}<QueueBacking />{/snippet}
+{#snippet backing()}
+  <QueueBacking offer={!mobileStore.isMobile} bind:linkOpen={backingOpen} />
+{/snippet}
 
 {#snippet queueTools()}
   <!-- A phone pulls the list down to refresh. -->
@@ -758,29 +812,34 @@
       onRefresh={handleRefreshWithToast}
     />
   {/if}
-  <button
-    class="search-saved"
-    aria-label="Search saved items"
-    aria-pressed={savedSearchStore.open}
-    title="Search saved (/)"
-    onclick={() => savedSearchStore.toggle()}
-  >
-    <Icon name="search" size={16} />
-  </button>
-  <div class="queue-tools">
-    {#if mobileStore.isMobile && feedViewStore.isSavedChannel}
-      <!-- Its sort and filters: the Queue's own menu has neither for a channel. -->
-      <button
-        class="search-saved"
-        aria-haspopup="dialog"
-        aria-label="View options"
-        onclick={openOptions}
-      >
-        <Icon name="filter" size={16} />
-      </button>
-    {/if}
-    <QueueControls />
-  </div>
+  {#if !mobileStore.isMobile}
+    <button
+      class="search-saved"
+      aria-label="Search saved items"
+      aria-pressed={savedSearchStore.open}
+      title="Search saved (/)"
+      onclick={() => savedSearchStore.toggle()}
+    >
+      <Icon name="search" size={16} />
+    </button>
+  {/if}
+  <!-- On a phone the Queue's are behind its name. -->
+  {#if !mobileStore.isMobile || feedViewStore.isSavedChannel}
+    <div class="queue-tools">
+      {#if mobileStore.isMobile}
+        <!-- Its sort and filters: the Queue's own menu has neither for a channel. -->
+        <button
+          class="search-saved"
+          aria-haspopup="dialog"
+          aria-label="View options"
+          onclick={openOptions}
+        >
+          <Icon name="filter" size={16} />
+        </button>
+      {/if}
+      <QueueControls />
+    </div>
+  {/if}
 {/snippet}
 
 <EditFeedModal open={editModalOpen} subscription={editingSubscription} onclose={closeEditModal} />
@@ -839,8 +898,11 @@
           {:else}
             <div class="lies-on-ground">
               <PageTitle
-                title={pageTitle}
+                title={queueChoices && feedViewStore.savedView === 'archive'
+                  ? 'Archive'
+                  : pageTitle}
                 note={feedViewStore.isSavedChannel ? undefined : backing}
+                choices={queueChoices}
                 onopen={feedViewStore.isSavedChannel ? openSwitcher : undefined}
                 >{@render queueTools()}</PageTitle
               >

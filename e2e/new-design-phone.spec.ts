@@ -4,6 +4,7 @@ import {
   cleanupFeedItems,
   seedChannel,
   seedFeedItems,
+  seedItemLabel,
   seedSavedArticle,
   seedSubscription,
 } from './seed';
@@ -112,6 +113,71 @@ test('what was read lies on Home, one piece to a swipe, and + has its own place'
   await expect(reader(page)).toHaveCount(0);
   await expect(desk.getByRole('button', { name: 'Read “First Piece”' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Account and more' })).toBeVisible();
+});
+
+test.describe("the Queue's name", () => {
+  test('is a menu of what the Queue shows, and nothing else stands above the list', async ({
+    authedPage: page,
+    testUser,
+  }) => {
+    const now = Date.now();
+    const seed = (title: string, savedAt: number) =>
+      seedSavedArticle(testUser, {
+        url: `https://phone.example/${title.toLowerCase().replace(/\W+/g, '-')}`,
+        title,
+        domain: 'phone.example',
+        contentType: 'article',
+        savedAt,
+      });
+    await seed('Older Piece', now - 60_000);
+    await seed('Newer Piece', now);
+    const finished = await seed('Finished Piece', now);
+    await seedItemLabel(testUser, {
+      itemKey: `at://${testUser.did}/app.skyreader.feed.saved/${finished}`,
+      itemType: 'saved',
+      label: 'archived',
+    });
+    await page.goto('/saved');
+    const cards = page.locator('article.bookmark-card');
+    await expect(cards.nth(0)).toContainText('Newer Piece');
+    await expect(cards).toHaveCount(2);
+
+    // One search, at the top right.
+    await expect(page.getByRole('button', { name: /^Search/ })).toHaveCount(1);
+    const name = page.locator('h1').getByRole('button').first();
+    await expect(name).toHaveText('Queue');
+    await expect(page.locator('.page-title').getByRole('button')).toHaveCount(1);
+
+    await name.click();
+    await page.getByRole('menuitem', { name: 'Oldest first' }).click();
+    await expect(cards.nth(0)).toContainText('Older Piece');
+
+    await name.click();
+    await page.getByRole('menuitem', { name: 'Archive', exact: true }).click();
+    await expect(name).toHaveText('Archive');
+    await expect(cards).toHaveCount(1);
+    await expect(cards).toContainText('Finished Piece');
+    await noSidewaysScroll(page);
+
+    await name.click();
+    await expect(page.getByRole('menuitem', { name: 'Archive', exact: true })).toHaveAttribute(
+      'aria-current',
+      'true'
+    );
+    await page.getByRole('menuitem', { name: 'Inbox' }).click();
+    await expect(name).toHaveText('Queue');
+
+    await name.click();
+    await page.getByRole('menuitem', { name: 'Select', exact: true }).click();
+    await expect(page.getByRole('toolbar', { name: 'Selection' })).toBeVisible();
+    await name.click();
+    await page.getByRole('menuitem', { name: 'Done selecting' }).click();
+    await expect(page.getByRole('toolbar', { name: 'Selection' })).toHaveCount(0);
+
+    await name.click();
+    await page.getByRole('menuitem', { name: 'Link to Semble or Margin' }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+  });
 });
 
 test.describe('Feeds', () => {

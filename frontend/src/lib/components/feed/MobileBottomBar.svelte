@@ -125,6 +125,7 @@
       {/each}
     </nav>
   </div>
+  <div class="screen-edge" aria-hidden="true"></div>
 {:else}
   <div class="mobile-bottom-bar" class:hidden={!controlsVisible} bind:clientHeight={barHeight}>
     <div class="bar-rail" class:refreshing class:completing aria-hidden="true">

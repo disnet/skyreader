@@ -2,8 +2,9 @@
   // What a page of the new design opens with: its name on the ground, as
   // Home has its greeting, and at the right the few things that change how it's
   // shown. It scrolls away with the page.
-  import type { Snippet } from 'svelte';
+  import type { ComponentProps, Snippet } from 'svelte';
   import Icon from '$lib/components/Icon.svelte';
+  import PopoverMenu from '$lib/components/PopoverMenu.svelte';
 
   interface Props {
     title: string;
@@ -13,21 +14,27 @@
     note?: Snippet;
     /** The name opens what else this page can show (a phone's Feeds). */
     onopen?: () => void;
+    /** The name is itself a menu of these (a phone's Queue). */
+    choices?: ComponentProps<typeof PopoverMenu>['items'];
     children?: Snippet;
   }
 
-  let { title, menu, note, onopen, children }: Props = $props();
+  let { title, menu, note, onopen, choices, children }: Props = $props();
 </script>
+
+{#snippet name()}
+  <span>{title}</span>
+  <Icon name="chevron-down" size={20} />
+{/snippet}
 
 <header class="page-title">
   <div class="row">
     <div class="name">
-      {#if onopen}
+      {#if choices}
+        <h1 class="choices"><PopoverMenu items={choices} trigger={name} /></h1>
+      {:else if onopen}
         <h1>
-          <button type="button" aria-haspopup="dialog" onclick={onopen}>
-            <span>{title}</span>
-            <Icon name="chevron-down" size={20} />
-          </button>
+          <button type="button" aria-haspopup="dialog" onclick={onopen}>{@render name()}</button>
         </h1>
       {:else}
         <h1 {title}>{title}</h1>
@@ -82,7 +89,18 @@
     color: var(--color-text);
   }
 
-  h1 button {
+  /* Its menu hangs out of it. */
+  h1.choices {
+    overflow: visible;
+  }
+
+  h1.choices :global(.menu-dropdown) {
+    font-weight: var(--weight-regular);
+    letter-spacing: normal;
+  }
+
+  h1 button,
+  h1 :global(.popover-menu > button) {
     display: flex;
     align-items: center;
     gap: 0.25rem;
@@ -101,12 +119,13 @@
     text-overflow: ellipsis;
   }
 
-  h1 button :global(.icon) {
+  h1 :global(button > .icon) {
     flex: none;
     color: var(--ground-dim);
   }
 
-  h1 button:focus-visible {
+  h1 button:focus-visible,
+  h1 :global(.popover-menu > button:focus-visible) {
     outline: 2px solid var(--color-primary);
     outline-offset: 2px;
     border-radius: 8px;
@@ -128,6 +147,10 @@
     .row {
       flex-wrap: wrap;
       gap: 0.5rem 1rem;
+    }
+
+    h1.choices :global(.menu-item) {
+      min-height: 44px;
     }
 
     .name {

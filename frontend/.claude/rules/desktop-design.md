@@ -25,7 +25,8 @@ layout: the bar across the top, spines, reading beside notes.
 
 In the phone layout the places are a pill at the foot (`MobileBottomBar`) and the rest is `PlacesEnd`
 at the top right, which page names stop short of (`--places-end-width`). The window scrolls. Feeds'
-name opens its sources and channels (`MobileFeedSwitcher` with `onlyFeeds`), and Home's Desk is swiped
+name opens its sources and channels (`MobileFeedSwitcher` with `onlyFeeds`), the Queue's is a menu
+(`PageTitle`'s `choices`), and Home's Desk is swiped
 through (`HomeDesk`'s `swiped`). A sheet runs to the screen's edges, so what's on one keeps
 `--sheet-gutter` off them. What follows is the wide layout.
 

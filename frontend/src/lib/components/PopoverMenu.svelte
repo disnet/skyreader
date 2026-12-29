@@ -171,6 +171,7 @@
           class="menu-item"
           class:danger={item.variant === 'danger'}
           class:active={item.active}
+          aria-current={item.active || undefined}
           aria-disabled={item.disabled}
           onclick={(e) => handleItemClick(item, e)}
           role="menuitem"

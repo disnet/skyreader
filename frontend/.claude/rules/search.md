@@ -17,8 +17,8 @@ the backend's operator switch) queries the reader's server-side index — see
 (`searchStore.open()`), so Back closes it and the page underneath never unmounts. `/`, the sidebar,
 `PlacesBar`, both view switchers and a phone's search button (`PlacesEnd`, or `MobileBottomBar` in the old design) open it;
 the old `/search` route just lands on the default view and opens it with `?q=`/`?kind=`. Without
-search `/` keeps its old meaning (Saved search on `/saved`, else the old design's switcher), the bottom bar keeps
-the Saved-search button on Saved views, and `g` is the old design's switcher. While it's up,
+search `/` keeps its old meaning (Saved search on `/saved`, else the old design's switcher), a phone's search button
+is Saved search on Saved views, and `g` is the old design's switcher. While it's up,
 `keyboardStore.suspend()` stands the page's shortcuts down. A hit opens in the overlay's own reader
 stack (`useReaderStack({ searchOverlay: true })`, `?read=` as usual; page stacks ignore the param
 while `searchOpen` is set) via `resolveSearchHit`: the local copy when this

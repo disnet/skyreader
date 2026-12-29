@@ -1238,6 +1238,11 @@
     .tile .bookmark-title {
       font-size: var(--text-lg);
     }
+
+    /* The card grows with it, so all of it shows. */
+    .tile .bookmark-meta {
+      max-height: none;
+    }
   }
 
   .tile .card-actions {

@@ -5,7 +5,7 @@ description: Where your saves live. Read through them in the Queue, keep what la
 
 Your **Library** is everything you've saved. It's one set of saves, seen two ways:
 
-- The **Queue** is what to read next, newest first. Read something, choose **Archive**, and it moves from the inbox to the archive. The inbox is divided by when you saved things, from **Today** to **More than a year ago**, and anything you're partway through shows how much is left.
+- The **Queue** is what to read next, newest first. Read something, choose **Archive**, and it moves from the inbox to the archive. The inbox is divided by when you saved things, from **Today** to **More than a year ago**, and anything you're partway through shows how much is left. To see the archive, or put the oldest first, choose **Inbox · Newest** above the list on a computer, or tap **Queue** at the top of the page on a phone.
 - The **Shelf** is what you keep and come back to, like books, papers, and references. Finishing something doesn't take it off.
 
 **Queue** and **Shelf** are both in the bar of places: at the top on a computer, at the bottom on a phone.
@@ -52,7 +52,7 @@ A collection holds up to 2,000 items. Collections are private to Skyreader unles
 
 ### Working on many at once
 
-To file many items at once, choose **Select** above the Queue or the Shelf (on a computer, it's in the **⋯** menu once a pile is open), tap the items you want (or **Select all**), then **Add to collection**. In a collection, **Remove** takes the selected items out of it. In the Queue's Inbox, **Archive** archives the selected items. **Delete** deletes the selected items from your Library, after you confirm.
+To file many items at once, choose **Select** above the Queue or the Shelf (it's in the **⋯** menu once a pile is open on a computer, and behind the name **Queue** on a phone), tap the items you want (or **Select all**), then **Add to collection**. In a collection, **Remove** takes the selected items out of it. In the Queue's Inbox, **Archive** archives the selected items. **Delete** deletes the selected items from your Library, after you confirm.
 
 ### Linking a collection to the Atmosphere
 
