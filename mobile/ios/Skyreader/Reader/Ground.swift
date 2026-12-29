@@ -326,7 +326,7 @@ struct Ground: View {
         let isKept = desk.isOpenKept
         GroundRow(
           "Keep on your Desk", icon: isKept ? "pin.fill" : "pin",
-          detail: "Or the next one you open takes its place"
+          detail: "Or the next one takes its place"
         ) {
           desk.keep(!isKept)
         } trailing: {

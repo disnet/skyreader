@@ -92,7 +92,8 @@ struct HomePage: View {
 
   /// The one in the middle and those around it: a picture is a whole screen's.
   private func near(_ pieces: [Save]) -> [Save] {
-    let middle = pieces.firstIndex { $0.rkey == home.centered } ?? 0
+    let atEnd = home.centered == HomeDesk.emptyPlace ? pieces.count - 1 : 0
+    let middle = pieces.firstIndex { $0.rkey == home.centered } ?? atEnd
     return Array(pieces.dropFirst(max(0, min(middle - 2, pieces.count - 6))).prefix(6))
   }
 

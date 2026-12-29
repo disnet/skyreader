@@ -280,8 +280,10 @@ struct ReaderScreen: View {
     let desk = desk
     // A loose one was only looked into: back to the page its link was in, or to the list.
     if library.desk.loose == reader.rkey {
-      let source = linked?.page == reader.rkey ? linked?.source : nil
-      return source != nil && desk.before?.rkey == source ? (source, -1) : (nil, 0)
+      guard let linked, linked.page == reader.rkey,
+        desk.pieces.contains(where: { $0.rkey == linked.source })
+      else { return (nil, 0) }
+      return (linked.source, -1)
     }
     return desk.after.map { ($0.rkey, 1) } ?? desk.before.map { ($0.rkey, -1) } ?? (nil, 0)
   }

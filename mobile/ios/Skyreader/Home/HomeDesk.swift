@@ -5,6 +5,8 @@ import SwiftUI
 /// place for one more.
 struct HomeDesk: View {
   static let cornerRadius = 18.0
+  /// What `HomeReading.centered` is there.
+  static let emptyPlace = "empty"
 
   let pieces: [Save]
   let loose: String?
@@ -21,7 +23,7 @@ struct HomeDesk: View {
     ScrollView(.horizontal) {
       HStack(alignment: .top, spacing: 16) {
         ForEach(pieces) { piece($0) }
-        emptyPlace.id("empty")
+        emptyPlace.id(Self.emptyPlace)
       }
       .scrollTargetLayout()
     }

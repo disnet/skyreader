@@ -272,7 +272,8 @@ struct ReaderStage<Page: View>: View {
         .disabled(save == nil && !(side > 0 && desk.hasEmptyPlace))
         .accessibilityHidden(save == nil && !(side > 0 && desk.hasEmptyPlace))
         .accessibilityLabel(save?.displayTitle ?? "Find something to read")
-        .accessibilityHint(hint(for: save))
+        .accessibilityValue(save.map(desk.isLoose) == true ? "Loose" : "")
+        .accessibilityHint(save == nil || desk.isOfPosts ? "" : "On your Desk")
         .accessibilityIdentifier(side > 0 ? "desk-after" : "desk-before")
         .scaleEffect(backdrop.scale(back: back, corner: 0))
         // Straight by the time it's in the middle, to be read.
@@ -284,11 +285,6 @@ struct ReaderStage<Page: View>: View {
         .offset(x: (Double(side) - along) * place.width, y: place.height)
       }
     }
-  }
-
-  private func hint(for save: Save?) -> String {
-    guard let save, !desk.isOfPosts else { return "" }
-    return desk.isLoose(save) ? "Loose on your Desk" : "On your Desk"
   }
 
   private func picture(of save: Save) -> UIImage? {
