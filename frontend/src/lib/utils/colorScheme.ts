@@ -1,7 +1,7 @@
 // The reader's light/dark choice. 'system' (the default) follows the OS; the
 // other two pin a scheme against it. Per https://lea.verou.me/blog/2026/dark-mode-toggles-2/
-// the override is a rare intent, so it lives in Settings rather than as a
-// control in the chrome.
+// the override is a rare intent, so it has no control of its own in the chrome:
+// it's in Settings, and with the text settings a reader opens.
 //
 // The choice is expressed as `<html data-theme="light|dark">` (absent for
 // 'system'). Stylesheets keep writing `@media (prefers-color-scheme: dark)`;

@@ -69,6 +69,12 @@ test.describe('the short row over a page', () => {
     await reader(page).getByLabel('Larger text').click();
     await expect(size).toHaveText(String(before + 2));
 
+    const html = page.locator('html');
+    await reader(page).getByRole('button', { name: 'Dark', exact: true }).click();
+    await expect(html).toHaveAttribute('data-theme', 'dark');
+    await reader(page).getByRole('button', { name: 'System', exact: true }).click();
+    await expect(html).not.toHaveAttribute('data-theme');
+
     await menu.getByRole('menuitem', { name: 'Share', exact: true }).click();
     await expect(menu.getByRole('menuitem', { name: 'Copy link' })).toBeVisible();
     await expect(fonts).toHaveCount(0);

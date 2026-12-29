@@ -8,10 +8,10 @@
   import { decodeEntities } from '$lib/utils/entities';
   import { resurfaceStore } from '$lib/stores/resurface.svelte';
   import {
-    RESURFACE_CHOICES,
     formatResurfaceDay,
     resurfaceAtFor,
     resurfaceAtForDate,
+    resurfaceChoices,
     tomorrowInputValue,
     type ResurfaceChoice,
   } from '$lib/utils/resurface';
@@ -32,7 +32,8 @@
   }
 
   function pick(choice: ResurfaceChoice) {
-    choose(resurfaceAtFor(choice, Date.now()));
+    // The day the button showed, though midnight may have passed since.
+    choose(resurfaceAtFor(choice, now));
   }
 
   function pickDay(e: SubmitEvent) {
@@ -63,7 +64,7 @@
     {/if}
 
     <div class="choices">
-      {#each RESURFACE_CHOICES as choice (choice.id)}
+      {#each resurfaceChoices(now) as choice (choice.id)}
         <button type="button" class="choice" onclick={() => pick(choice.id)}>
           {choice.label}
           <span class="when">{formatResurfaceDay(resurfaceAtFor(choice.id, now), now)}</span>

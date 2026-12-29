@@ -43,7 +43,7 @@ Some authors ask Bluesky to hide their posts from people who aren't signed in, a
 
 ### What a save keeps
 
-A save keeps the article as it was when you saved it, so it stays readable if the page is later edited or taken down. The end of a saved article says when it was captured and how: from the page in your browser (the extension), fetched by Skyreader, or from the feed. (Saves from before Skyreader kept captures don't show this.) Saving it again with new text, say from the extension, keeps the earlier capture too. Each capture carries a SHA-256 fingerprint of its text, so you can tell later whether two copies match. For [Supporters](/supporter/), each capture keeps the article's pictures too, so they still show after the site loses them.
+A save keeps the article as it was when you saved it, so it stays readable if the page is later edited or taken down. The end of a saved article says when it was captured and how: from the page in your browser (the extension), fetched by Skyreader, or from the feed. (Saves from before Skyreader kept captures don't show this.) Saving it again with new text, say from the extension, keeps the earlier capture too. Each capture carries a SHA-256 fingerprint of its text, so you can tell later whether two copies match; on a computer, rest the pointer on that line to see it. For [Supporters](/supporter/), each capture keeps the article's pictures too, so they still show after the site loses them.
 
 When Skyreader couldn't get the text at all, the note in its place links to the Wayback Machine's copy of the page from around the day you saved it.
 
@@ -189,7 +189,7 @@ The **Highlights** page's **Review** deck deals you a small handful at a time, s
 
 ## Exporting
 
-**Settings → Library & privacy → Saved articles → Download a copy** gives you everything you've saved and highlighted as one file, on any plan:
+**Settings → Library & privacy → Saved articles → Download a copy** (also under **Notes & references**) gives you everything you've saved and highlighted as one file, on any plan:
 
 - **Markdown**, for notes apps like Obsidian: each save, with its link, its highlights as quotes, and your notes under them. Pages you highlighted without saving come after your saves.
 - **BibTeX**, for reference managers like Zotero and for LaTeX: one entry per save, with your highlights and notes in its `annote` field.

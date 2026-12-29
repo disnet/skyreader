@@ -454,6 +454,8 @@ test.describe('Saving and highlights', () => {
     }
     await authedPage.goto('/shelf');
     await expect(authedPage.locator('.pile')).toHaveCount(5, { timeout: 15_000 });
+    // Their covers wait for the saves just seeded.
+    await expect(authedPage.locator('.pile img').first()).toBeVisible({ timeout: 15_000 });
     await authedPage.evaluate(() => document.fonts.ready);
     await authedPage.screenshot({ path: join(OUT_DIR, 'shelf.png'), animations: 'disabled' });
 

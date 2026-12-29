@@ -45,7 +45,7 @@
   import StaticPageChrome from '$lib/components/feed/StaticPageChrome.svelte';
   import { myLinkblogStore } from '$lib/stores/myLinkblog.svelte';
   import { linkblogStore } from '$lib/stores/linkblog.svelte';
-  import { downloadOPML } from '$lib/utils/opml-exporter';
+  import { downloadOPML, inOPML } from '$lib/utils/opml-exporter';
   import { downloadLibraryExport, type LibraryExportFormat } from '$lib/utils/libraryExport';
   import {
     api,
@@ -1196,6 +1196,38 @@
   </span>
 {/snippet}
 
+<!-- In Library & privacy, and in Notes & references, where people look for it. -->
+{#snippet downloadCopy()}
+  <div class="row inline wrap">
+    <div class="row-text">
+      <span class="row-label">Download a copy</span>
+      <span class="row-desc">
+        Your saves, highlights, and notes as one file. Markdown for notes apps, BibTeX for reference
+        managers, with DOI and arXiv ids where a paper has them.
+      </span>
+    </div>
+    <div class="button-row">
+      <button
+        class="btn btn-secondary"
+        onclick={() => handleLibraryExport('markdown')}
+        disabled={exportingAs !== null}
+      >
+        {exportingAs === 'markdown' ? 'Exporting…' : 'Export Markdown'}
+      </button>
+      <button
+        class="btn btn-secondary"
+        onclick={() => handleLibraryExport('bibtex')}
+        disabled={exportingAs !== null}
+      >
+        {exportingAs === 'bibtex' ? 'Exporting…' : 'Export BibTeX'}
+      </button>
+    </div>
+    {#if exportError}
+      <p class="status-error">{exportError}</p>
+    {/if}
+  </div>
+{/snippet}
+
 {#snippet docsLink(key: DocsPage, label = 'Learn more')}
   <a href={docsUrl(key)} target="_blank" rel="noopener noreferrer" class="docs-link">{label}</a>
 {/snippet}
@@ -1417,8 +1449,8 @@
         </div>
 
         <!-- Light/dark follows the device unless pinned here. Deliberately not a
-           control in the app chrome: overriding the OS is a rare intent, so it
-           sits in Settings (https://lea.verou.me/blog/2026/dark-mode-toggles-2/). -->
+           control of its own in the app chrome: overriding the OS is a rare intent,
+           so it sits here and with the reader's text settings (https://lea.verou.me/blog/2026/dark-mode-toggles-2/). -->
         <div class="panel">
           <div class="panel-head">
             <h3>Appearance</h3>
@@ -1786,7 +1818,7 @@
               <button
                 class="btn btn-secondary"
                 onclick={() => downloadOPML(subscriptionsStore.subscriptions)}
-                disabled={subscriptionsStore.subscriptions.length === 0}
+                disabled={!subscriptionsStore.subscriptions.some(inOPML)}
               >
                 Export OPML
               </button>
@@ -1847,34 +1879,7 @@
               </div>
             </div>
           {/if}
-          <div class="row inline wrap">
-            <div class="row-text">
-              <span class="row-label">Download a copy</span>
-              <span class="row-desc">
-                Your saves, highlights, and notes as one file. Markdown for notes apps, BibTeX for
-                reference managers, with DOI and arXiv ids where a paper has them.
-              </span>
-            </div>
-            <div class="button-row">
-              <button
-                class="btn btn-secondary"
-                onclick={() => handleLibraryExport('markdown')}
-                disabled={exportingAs !== null}
-              >
-                {exportingAs === 'markdown' ? 'Exporting…' : 'Export Markdown'}
-              </button>
-              <button
-                class="btn btn-secondary"
-                onclick={() => handleLibraryExport('bibtex')}
-                disabled={exportingAs !== null}
-              >
-                {exportingAs === 'bibtex' ? 'Exporting…' : 'Export BibTeX'}
-              </button>
-            </div>
-            {#if exportError}
-              <p class="status-error">{exportError}</p>
-            {/if}
-          </div>
+          {@render downloadCopy()}
         </div>
 
         <!-- Deck size lives with the deck it configures; the Margin toggle cannot,
@@ -2173,8 +2178,8 @@
             {#if !auth.user.limits?.liveIntegrations}
               <div class="row stack">
                 <p class="row-desc">
-                  Syncing to Obsidian and Zotero is part of the Supporter plan. Downloading a copy,
-                  under Library &amp; privacy, is on every plan.
+                  Syncing to Obsidian and Zotero is part of the Supporter plan. Downloading a copy
+                  is on every plan.
                 </p>
                 <div class="button-row">
                   <a href="/supporter" class="btn btn-primary">Become a Supporter</a>
@@ -2340,6 +2345,7 @@
                 {/if}
               </div>
             {/if}
+            {@render downloadCopy()}
           </div>
           {#if appPasswordError && appPasswordErrorFor === 'obsidian'}
             <p class="status-error">{appPasswordError}</p>

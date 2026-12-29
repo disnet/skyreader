@@ -176,6 +176,12 @@
   <LibraryChip label={done ? '✓ Done' : 'In your Queue'} />
 {/snippet}
 
+{#snippet comesBackChip()}
+  {#if comesBack}
+    <LibraryChip label={resurfaceMenuLabel(comesBack, Date.now())} />
+  {/if}
+{/snippet}
+
 {#if view === 'grid'}
   <article
     class="shelf-card"
@@ -222,6 +228,7 @@
             count={newConnections}
           />{/if}{#if watchUpdates > 0}<WatchBadge count={watchUpdates} />{/if}
         {@render doneChip()}
+        {@render comesBackChip()}
       </div>
       {#if !selecting}
         <div class="card-menu">
@@ -264,6 +271,7 @@
               count={newConnections}
             />{/if}{#if watchUpdates > 0}<WatchBadge count={watchUpdates} />{/if}
           {@render doneChip()}
+          {@render comesBackChip()}
         </span>
       </span>
     </button>

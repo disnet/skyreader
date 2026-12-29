@@ -11,13 +11,18 @@ export interface ResurfaceProps {
   setAt: number;
 }
 
-export type ResurfaceChoice = '2w' | '1m' | '3m';
+export type ResurfaceChoice = 'weekend' | '2w' | '1m' | '3m';
 
-export const RESURFACE_CHOICES: { id: ResurfaceChoice; label: string }[] = [
-  { id: '2w', label: 'In 2 weeks' },
-  { id: '1m', label: 'In a month' },
-  { id: '3m', label: 'In 3 months' },
-];
+/** The picker's choices. On a weekend, the next one is a week off, and says so. */
+export function resurfaceChoices(now: number): { id: ResurfaceChoice; label: string }[] {
+  const today = new Date(now).getDay();
+  return [
+    { id: 'weekend', label: today === 0 || today === 6 ? 'Next weekend' : 'This weekend' },
+    { id: '2w', label: 'In 2 weeks' },
+    { id: '1m', label: 'In a month' },
+    { id: '3m', label: 'In 3 months' },
+  ];
+}
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -34,6 +39,11 @@ function startOfDay(ms: number): number {
  */
 export function resurfaceAtFor(choice: ResurfaceChoice, now: number): number {
   const d = new Date(startOfDay(now));
+  if (choice === 'weekend') {
+    // The first Saturday after today.
+    d.setDate(d.getDate() + (6 - d.getDay() || 7));
+    return d.getTime();
+  }
   if (choice === '2w') {
     d.setDate(d.getDate() + 14);
     return d.getTime();
