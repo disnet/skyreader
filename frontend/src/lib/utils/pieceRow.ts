@@ -18,7 +18,13 @@ export function keepRow(
   const fresh = (e: DeskEntry) => [...open, ...desk].find((o) => samePiece(o, e)) ?? e;
   const next = row.map(fresh);
   const place = (e: DeskEntry) => next.findIndex((o) => samePiece(o, e));
-  for (const entry of desk) if (place(entry) < 0) next.push(entry);
+  // One put on the Desk goes where it lies there: after the one before it.
+  for (const [n, entry] of desk.entries()) {
+    if (place(entry) >= 0) continue;
+    const follows = n > 0 ? place(desk[n - 1]) + 1 : 0;
+    const ahead = desk.slice(n + 1).find((e) => place(e) >= 0);
+    next.splice(follows || (ahead ? place(ahead) : next.length), 0, entry);
+  }
   for (const entry of open) {
     if (place(entry) < 0) next.splice(from ? place(from) + 1 : 0, 0, entry);
   }
@@ -57,8 +63,8 @@ export function moveInRow(
 }
 
 /**
- * The spines either side of what's open, and between two open pages, at most
- * `most`: the furthest go first, and those between last.
+ * The spines either side of what's open, and between two open pages: the first
+ * `most` of the row. The rest are out of sight, past its end.
  */
 export function spinesAround(
   row: readonly DeskEntry[],
@@ -66,16 +72,28 @@ export function spinesAround(
   most: number
 ): { before: DeskEntry[]; between: DeskEntry[]; after: DeskEntry[] } {
   const isOpen = (e: DeskEntry) => open.some((o) => samePiece(o, e));
+  const shown = row.filter((e) => !isOpen(e)).slice(0, most);
   const first = row.findIndex(isOpen);
-  if (first < 0) return { before: [], between: [], after: row.slice(0, most) };
-  const before = row.slice(0, first);
   const last = row.findLastIndex(isOpen);
-  const between = row.slice(first, last).filter((e) => !isOpen(e));
-  const after = row.slice(last + 1);
-  while (before.length + between.length + after.length > most) {
-    if (before.length > after.length) before.shift();
-    else if (after.length) after.pop();
-    else between.pop();
-  }
-  return { before, between, after };
+  const from = (a: number, b: number) => row.slice(a, b).filter((e) => shown.includes(e));
+  return {
+    before: from(0, Math.max(0, first)),
+    between: from(Math.max(0, first), last + 1),
+    after: from(last + 1, row.length),
+  };
+}
+
+/**
+ * What stands in the `slots` beside the page, with `others` pieces for them: the
+ * empty place before them all, as many as fit, and past them the rest in one.
+ */
+export function shareSlots(
+  slots: number,
+  others: number,
+  withEmpty: boolean
+): { empty: boolean; pieces: number; rest: boolean } {
+  const empty = withEmpty && slots > (others > 0 ? 1 : 0);
+  const room = slots - (empty ? 1 : 0);
+  if (others <= room) return { empty, pieces: others, rest: false };
+  return { empty, pieces: Math.max(0, room - 1), rest: room > 0 };
 }

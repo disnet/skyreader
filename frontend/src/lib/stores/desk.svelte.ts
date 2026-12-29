@@ -5,17 +5,15 @@ import { readProgressKeys } from '$lib/utils/readProgressKeys';
 import type { SavedItem } from '$lib/types';
 import { FINISHED_FRACTION, progressFraction } from '$lib/utils/shelf';
 import {
-  DESK_FULL_LINE,
   EMPTY_DESK,
   addToDesk,
   arrangeDesk,
-  deskRoom,
   deskStorageKey,
-  leaveOnDesk,
   noteOpened,
   parseDesk,
   placeOnDesk,
   previousPiece,
+  putBack,
   removeFromDesk,
   samePiece,
   type DeskEntry,
@@ -27,10 +25,10 @@ import { savesStore } from './saves.svelte';
 import { toastStore } from './toast.svelte';
 
 /**
- * The Desk: the handful of pieces a reader has open in one sitting, to flip
- * between from inside the reader (its Desk button, or `` ` `` for the piece open
- * before this one). Not a pile: the Queue and the Shelf are where things are
- * kept. A piece leaves the Desk when it's read through or archived.
+ * The Desk: the pieces a reader has open, to flip between from inside the
+ * reader (its Desk button, or `` ` `` for the piece open before this one). A
+ * piece stays, finished or not, until the reader takes it off, archives it or
+ * unsaves it.
  *
  * Kept per device, per account, in localStorage: a sitting happens on one
  * screen, and nothing about it needs the server. Switching pieces goes through
@@ -82,15 +80,22 @@ export function deskProgress(entry: DeskEntry): number | null {
   return progressFraction(activity?.progress);
 }
 
-function isDone(entry: DeskEntry): boolean {
-  if (entry.stays) return false;
-  return isFinishedOrArchived(entry);
+export function isArchived(entry: DeskEntry): boolean {
+  return entry.progressKeys.some((k) => itemLabelsStore.isArchived(k));
 }
+
+/** Archived since it was put here, so it goes. */
+export function isPutAway(entry: DeskEntry): boolean {
+  return !entry.stays && isArchived(entry);
+}
+
+/** One archived already when it's put here is wanted here all the same. */
+const asPut = (entry: DeskEntry): DeskEntry =>
+  isArchived(entry) ? { ...entry, stays: true } : entry;
 
 export function isFinishedOrArchived(entry: DeskEntry): boolean {
   const fraction = deskProgress(entry);
-  if (fraction !== null && fraction >= FINISHED_FRACTION) return true;
-  return entry.progressKeys.some((k) => itemLabelsStore.isArchived(k));
+  return (fraction !== null && fraction >= FINISHED_FRACTION) || isArchived(entry);
 }
 
 function createDeskStore() {
@@ -101,7 +106,6 @@ function createDeskStore() {
   // persisted: after a reload such a row says it's unavailable.
   const items = new Map<string, FeedDisplayItem>();
   let desk = $state<DeskState>(EMPTY_DESK);
-  let open = $state.raw<readonly DeskEntry[]>([]);
   let row: readonly DeskEntry[] = [];
 
   $effect.root(() => {
@@ -124,34 +128,19 @@ function createDeskStore() {
     get entries(): DeskEntry[] {
       return desk.entries;
     },
-    /** How many more pieces it can take. */
-    get room(): number {
-      return deskRoom(desk, open);
-    },
     has(key: string): boolean {
       return desk.entries.some((e) => e.key === key);
     },
-    /** Put a piece on the Desk. False (with a toast) when it's full. */
-    add(entry: DeskEntry): boolean {
-      const next = addToDesk(
-        desk,
-        isFinishedOrArchived(entry) ? { ...entry, stays: true } : entry,
-        open,
-        row
-      );
-      if (!next) {
-        toastStore.update(toastStore.add(''), 'error', DESK_FULL_LINE);
-        return false;
-      }
-      commit(next);
-      return true;
+    /**
+     * Put a piece on the Desk, first unless the reader's row has a place for it,
+     * or right after another: the one whose link it is.
+     */
+    add(entry: DeskEntry, after?: DeskEntry) {
+      commit(addToDesk(desk, asPut(entry), row, after));
     },
-    /** Put a piece at a given place, or move it there. False when it's full. */
-    place(entry: DeskEntry, at: number): boolean {
-      const done = isFinishedOrArchived(entry);
-      const next = placeOnDesk(desk, done ? { ...entry, stays: true } : entry, at, open);
-      if (next) commit(next);
-      return next !== null;
+    /** Put a piece at a given place, or move it there. */
+    place(entry: DeskEntry, at: number) {
+      commit(placeOnDesk(desk, asPut(entry), at));
     },
     /**
      * The row already holding this save's page, under any of its keys: the
@@ -167,13 +156,22 @@ function createDeskStore() {
     remove(key: string) {
       commit(removeFromDesk(desk, key));
     },
+    /** Take several off at once, with a way back. */
+    clear(keys: readonly string[]) {
+      const gone = desk.entries.filter((e) => keys.includes(e.key));
+      if (!gone.length) return;
+      const from = owner;
+      commit({ ...desk, entries: desk.entries.filter((e) => !gone.includes(e)) });
+      toastStore.update(toastStore.add(''), 'success', `Took ${gone.length} off your Desk`, {
+        label: 'Undo',
+        run: () => {
+          if (owner === from) commit(putBack(desk, gone));
+        },
+      });
+    },
     /** Whether this piece lies here, under any of its keys. */
     holds(entry: DeskEntry): boolean {
       return desk.entries.some((e) => samePiece(e, entry));
-    },
-    /** The pages open side by side: they don't make room for others. */
-    setOpen(entries: readonly DeskEntry[]) {
-      open = entries;
     },
     /**
      * The order they stand in in the reader (the new desktop design), kept here too.
@@ -189,12 +187,6 @@ function createDeskStore() {
     arrange(entries: readonly DeskEntry[]) {
       row = entries;
       commit(arrangeDesk(desk, entries));
-    },
-    /** The reader left a page (the new desktop design): it lies here until it's finished. */
-    leave(entry: DeskEntry) {
-      if (isFinishedOrArchived(entry)) return;
-      const next = leaveOnDesk(desk, entry, open, row);
-      if (next) commit(next);
     },
     /** The reader opened `entry`: remember it for the toggle. */
     noteOpened(entry: DeskEntry, item: FeedDisplayItem) {
@@ -218,13 +210,13 @@ function createDeskStore() {
       return previousPiece(desk, currentKey);
     },
     /**
-     * Take finished and archived pieces off, except the open one: you may be
-     * reading its last lines. Run when the reader opens something.
+     * Take off what has been archived since, except the open one. Run when the
+     * reader opens something.
      */
     tidy(currentKey: string) {
       let next = desk;
       for (const entry of desk.entries) {
-        if (entry.key !== currentKey && isDone(entry)) next = removeFromDesk(next, entry.key);
+        if (entry.key !== currentKey && isPutAway(entry)) next = removeFromDesk(next, entry.key);
       }
       commit(next);
     },

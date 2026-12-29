@@ -277,7 +277,10 @@ test.describe('Two pages side by side', () => {
     const list = page.getByRole('region', { name: /beside your page$/ });
     await list.getByRole('button', { name: /^Third Piece/ }).click();
     await expect(titles(page)).toHaveText(['Third Piece']);
-    await expect(spine(page, 'Linked Piece')).toBeVisible();
+    // With room for no spine but the empty one, both are past it.
+    await page.getByRole('button', { name: '2 more on your Desk' }).click();
+    const more = page.getByRole('dialog', { name: 'More on your Desk' });
+    await expect(more.getByRole('listitem')).toHaveText([/Source Piece/, /Linked Piece/]);
   });
 
   test('three deep: a link finds its place, and closing the older page brings back the one before', async ({

@@ -1,9 +1,9 @@
 import { onDestroy, untrack } from 'svelte';
 import { SvelteMap } from 'svelte/reactivity';
-import { deskEntryForSave, deskStore, isFinishedOrArchived } from '$lib/stores/desk.svelte';
+import { deskEntryForSave, deskStore, isArchived } from '$lib/stores/desk.svelte';
 import { toastStore } from '$lib/stores/toast.svelte';
 import type { SavedItem } from '$lib/types';
-import { DESK_FULL_LINE, samePiece, type DeskEntry } from '$lib/utils/desk';
+import { samePiece, type DeskEntry } from '$lib/utils/desk';
 import { prefersReducedMotion } from '$lib/utils/motion';
 import { READ_PARAM } from '$lib/utils/readerLink';
 import { deskStep, landAlong } from '$lib/utils/readerStage';
@@ -71,7 +71,6 @@ export function useReaderDesk(options: ReaderDeskOptions) {
   let onDesk = $derived(deskStore.entries.findIndex((e) => samePiece(e, options.current())));
   let row = $derived(onDesk < 0 ? [options.current(), ...deskStore.entries] : deskStore.entries);
   let index = $derived(Math.max(0, onDesk));
-  let free = $derived(deskStore.room > (onDesk < 0 ? 1 : 0));
 
   const wait = (ms: number) =>
     new Promise((done) => setTimeout(done, prefersReducedMotion() ? 0 : ms));
@@ -80,7 +79,7 @@ export function useReaderDesk(options: ReaderDeskOptions) {
   /** What's a place along: a piece, the empty place, or nothing. */
   function beside(dir: 1 | -1): 'piece' | 'free' | null {
     if (row[index + dir]) return 'piece';
-    return dir === 1 && free ? 'free' : null;
+    return dir === 1 ? 'free' : null;
   }
 
   function reset() {
@@ -91,7 +90,7 @@ export function useReaderDesk(options: ReaderDeskOptions) {
   /** Moving on from a piece puts it on the Desk, so there's a way back to it. */
   function join() {
     const open = options.current();
-    if (onDesk < 0 && !isFinishedOrArchived(open)) deskStore.place(open, 0);
+    if (onDesk < 0 && !isArchived(open)) deskStore.place(open, 0);
   }
 
   // Before the page is drawn as the new piece: its card is in the middle now, so
@@ -195,7 +194,7 @@ export function useReaderDesk(options: ReaderDeskOptions) {
   }
 
   function openPicker() {
-    if (moving || !free || row[index + 1]) return;
+    if (moving || row[index + 1]) return;
     picking = true;
     if (stage.level !== 1) stage.settle(1);
     stage.slide(-1);
@@ -212,10 +211,7 @@ export function useReaderDesk(options: ReaderDeskOptions) {
     void move(async () => {
       const entry = deskEntryForSave(save);
       join();
-      if (!deskStore.place(entry, onDesk + 1)) {
-        toastStore.update(toastStore.add(''), 'error', DESK_FULL_LINE);
-        return false;
-      }
+      deskStore.place(entry, onDesk + 1);
       over = entry;
       picking = false;
       await wait(PICKER_MS);
@@ -229,10 +225,8 @@ export function useReaderDesk(options: ReaderDeskOptions) {
   function openLink(save: SavedItem) {
     const entry = deskStore.entryForSave(save) ?? deskEntryForSave(save);
     const { entries } = deskStore;
-    const joins = onDesk < 0 && !isFinishedOrArchived(options.current()) ? 1 : 0;
-    const adds = entries.includes(entry) ? 0 : 1;
-    // A full Desk, or no Desk here: it opens over the page, as it would anywhere.
-    if (moving || !options.enabled() || joins + adds > deskStore.room) {
+    // No Desk here: it opens over the page, as it would anywhere.
+    if (moving || !options.enabled()) {
       options.go(entry.key, true);
       return;
     }
@@ -311,9 +305,6 @@ export function useReaderDesk(options: ReaderDeskOptions) {
     get index() {
       return index;
     },
-    get free() {
-      return free;
-    },
     get onDesk() {
       return onDesk >= 0;
     },
@@ -334,7 +325,7 @@ export function useReaderDesk(options: ReaderDeskOptions) {
     /** 0–1: how far the picker has come in. */
     get reveal() {
       if (picking) return 1;
-      if (!free || row[index + 1]) return 0;
+      if (row[index + 1]) return 0;
       return Math.max(0, Math.min(1, (-stage.x - 0.35) / 0.65));
     },
     get ghost() {

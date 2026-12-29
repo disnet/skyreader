@@ -70,13 +70,13 @@ test.describe('A place beside the page', () => {
     await place(page, 'Queue').click();
     await expect(title(page)).toHaveText('First Piece');
     await expect(row(page, /^First Piece/)).toHaveAttribute('aria-current', 'true');
-    // Beside it, not over it.
+    // Beside it, not over it, with the Desk's empty spine between them.
     const overlap = () =>
       page.evaluate(() => {
         const right = (s: string) => document.querySelector(s)!.getBoundingClientRect();
         return right('.reader-sheet').left - right('.place-list').right;
       });
-    await expect.poll(overlap).toBe(20);
+    await expect.poll(overlap).toBe(78);
 
     await row(page, /^Second Piece/).click();
     await expect(title(page)).toHaveText('Second Piece');

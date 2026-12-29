@@ -1,19 +1,17 @@
 <script lang="ts">
   // The Desk at the top of Home (the new desktop design): the pieces the reader
   // has open, lying there as pages at the place each was left.
-  import { tick, untrack } from 'svelte';
   import Icon from '$lib/components/Icon.svelte';
-  import LaneTrack from '$lib/components/feed/LaneTrack.svelte';
   import DeskSheet from '$lib/components/feed/DeskSheet.svelte';
   import DeskFind from '$lib/components/feed/DeskFind.svelte';
+  import DeskRest from '$lib/components/feed/DeskRest.svelte';
+  import DeskTile from '$lib/components/feed/DeskTile.svelte';
   import { deskStore } from '$lib/stores/desk.svelte';
   import type { SavedItem } from '$lib/types';
   import type { FeedDisplayItem } from '$lib/stores/feedView.svelte';
+  import type { DeskEntry } from '$lib/utils/desk';
 
-  export interface DeskPiece {
-    key: string;
-    title: string;
-    source: string;
+  export interface DeskPiece extends DeskEntry {
     image: string | null;
     /** "6 min left", or how far through it is. */
     meta: string | null;
@@ -25,106 +23,106 @@
 
   interface Props {
     pieces: DeskPiece[];
-    /** The reader is open over it. */
-    reading: boolean;
-    onOpen: (piece: DeskPiece) => void;
-    onRemove: (piece: DeskPiece) => void;
+    onOpen: (key: string) => void;
     /** Put something in the empty place and read it; without it, there isn't one. */
     onPick?: (save: SavedItem) => void;
   }
 
-  let { pieces, reading, onOpen, onRemove, onPick }: Props = $props();
+  let { pieces, onOpen, onPick }: Props = $props();
 
-  // The piece read last is in sight, to see its page land.
-  let strip = $state<HTMLUListElement>();
-  let lastRead = $derived.by(() => {
-    const key = deskStore.latest?.key;
-    return pieces.some((p) => p.key === key) ? key : undefined;
-  });
-  $effect(() => {
-    // The reader may move it along while it's open, though taking one off here moves nothing.
-    const find = () => pieces.findIndex((p) => p.key === lastRead);
-    const at = reading ? find() : untrack(find);
-    const track = strip?.closest('.lane-track');
-    const card = strip?.children[at];
-    if (!lastRead || !track || !card) return;
-    const [seen, lies] = [track.getBoundingClientRect(), card.getBoundingClientRect()];
-    if (lies.left < seen.left) track.scrollLeft += lies.left - seen.left;
-    else if (lies.right > seen.right) track.scrollLeft += lies.right - seen.right;
-  });
+  // A piece, its ends (the empty place, and the rest in one), and between them. Pixels.
+  const PIECE = 320;
+  const END = 112;
+  const GAP = 24;
 
-  let picking = $state(false);
-  let input = $state<HTMLInputElement>();
-  let empty = $state<HTMLButtonElement | null>(null);
-  $effect(() => {
-    if (picking) input?.focus({ preventScroll: true });
+  let width = $state(0);
+  // As many as fit between the ends. The rest are in the last one, but for the piece
+  // read last: that's in sight wherever it lies, to see its page land.
+  let shown = $derived.by(() => {
+    const room = width + GAP - (onPick ? END + GAP : 0);
+    if (pieces.length * (PIECE + GAP) <= room) return pieces;
+    const fit = Math.max(1, Math.floor((room - END - GAP) / (PIECE + GAP)));
+    if (fit >= pieces.length) return pieces;
+    const last = pieces.findIndex((p) => p.key === deskStore.latest?.key);
+    return last < fit ? pieces.slice(0, fit) : [...pieces.slice(0, fit - 1), pieces[last]];
   });
-  function stopPicking() {
-    picking = false;
-    void tick().then(() => empty?.focus({ preventScroll: true }));
-  }
+  let rest = $derived(pieces.filter((p) => !shown.includes(p)));
 </script>
 
 <section aria-label="Your Desk">
   <h2>The Desk</h2>
-  <LaneTrack label="Your Desk" signature={pieces.map((p) => p.key).join('|')} resetOnChange={false}>
-    <ul class="strip" bind:this={strip}>
-      {#each pieces as piece (piece.key)}
-        <li>
-          <DeskSheet
-            pieceKey={piece.key}
-            title={piece.title}
-            source={piece.source}
-            image={piece.image}
-            place={piece.place}
-            progress={piece.progress}
-            item={piece.item}
-            onOpen={() => onOpen(piece)}
-          />
-          <button
-            type="button"
-            class="off"
-            aria-label={`Take “${piece.title}” off the Desk`}
-            title="Take off the Desk"
-            onclick={() => onRemove(piece)}
-          >
-            <Icon name="x" size={14} />
-          </button>
-          <span class="title">{piece.title}</span>
-          <span class="meta">
-            {[piece.source, piece.meta].filter(Boolean).join(' · ')}
-          </span>
-        </li>
-      {/each}
-      {#if onPick}
-        <li>
-          {#if picking}
-            <div class="place find" role="dialog" aria-label="Find something to read">
-              <DeskFind
-                bind:input
-                onchoose={(save) => {
-                  picking = false;
-                  onPick(save);
-                }}
-                onclose={stopPicking}
-              />
-            </div>
-          {:else}
-            <button type="button" class="place" bind:this={empty} onclick={() => (picking = true)}>
-              <Icon name="plus" size={22} />
-              Pick something to read
-            </button>
-          {/if}
-        </li>
-      {/if}
-    </ul>
-  </LaneTrack>
+  <ul class="strip" bind:clientWidth={width}>
+    {#if onPick}
+      <li class="end" class:only={pieces.length === 0}>
+        <DeskTile label="Pick something to read" dialog="Find something to read" dashed>
+          <Icon name="plus" size={22} />
+          <span>Pick something to read</span>
+          {#snippet panel(close)}
+            <DeskFind
+              onchoose={(save) => {
+                close(false);
+                onPick(save);
+              }}
+              onclose={close}
+            />
+          {/snippet}
+        </DeskTile>
+      </li>
+    {/if}
+    {#each shown as piece (piece.key)}
+      <li>
+        <DeskSheet
+          pieceKey={piece.key}
+          title={piece.title}
+          source={piece.source}
+          image={piece.image}
+          place={piece.place}
+          progress={piece.progress}
+          item={piece.item}
+          onOpen={() => onOpen(piece.key)}
+        />
+        <button
+          type="button"
+          class="off"
+          aria-label={`Take “${piece.title}” off the Desk`}
+          title="Take off the Desk"
+          onclick={() => deskStore.remove(piece.key)}
+        >
+          <Icon name="x" size={14} />
+        </button>
+        <span class="title">{piece.title}</span>
+        <span class="meta">
+          {[piece.source, piece.meta].filter(Boolean).join(' · ')}
+        </span>
+      </li>
+    {/each}
+    {#if rest.length > 0}
+      <li class="end">
+        <DeskTile
+          label={`${rest.length} more on your Desk`}
+          dialog="More on your Desk"
+          shift={END - PIECE}
+        >
+          <span>{rest.length} more</span>
+          {#snippet panel(close)}
+            <DeskRest
+              pieces={rest}
+              onopen={(key) => {
+                close(false);
+                onOpen(key);
+              }}
+            />
+          {/snippet}
+        </DeskTile>
+      </li>
+    {/if}
+  </ul>
 </section>
 
 <style>
   .strip {
     display: flex;
-    gap: 1.5rem;
+    gap: 24px;
     margin: 0;
     padding: 0.5rem 0 1.5rem;
     list-style: none;
@@ -133,8 +131,7 @@
   li {
     position: relative;
     flex: none;
-    width: 20rem;
-    scroll-snap-align: start;
+    width: 320px;
   }
 
   h2 {
@@ -144,41 +141,13 @@
     line-height: var(--leading-snug);
   }
 
-  .place {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 0.5rem;
-    width: 100%;
+  .end {
+    width: 112px;
     height: 24rem;
-    padding: 0;
-    overflow: hidden;
-    border: 2px dashed var(--ground-rule);
-    border-radius: 14px;
-    background: none;
-    color: var(--ground-dim);
-    font: inherit;
-    font-weight: var(--weight-medium);
-    cursor: pointer;
   }
 
-  .place.find {
-    display: flex;
-    align-items: stretch;
-    justify-content: flex-start;
-    gap: 0;
-    border: 0;
-    background: var(--color-bg);
-    box-shadow: var(--shadow-ground);
-    color: var(--color-text);
-    font-weight: inherit;
-    cursor: auto;
-  }
-
-  button.place:focus-visible {
-    outline: 2px solid var(--color-primary);
-    outline-offset: 3px;
+  .end.only {
+    width: 320px;
   }
 
   .title,
@@ -232,10 +201,6 @@
 
     .off:hover {
       color: var(--color-text);
-    }
-
-    button.place:hover {
-      border-color: var(--ground-dim);
     }
   }
 

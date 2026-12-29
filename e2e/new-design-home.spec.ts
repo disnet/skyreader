@@ -114,10 +114,7 @@ test.describe('Home as the Desk', () => {
     await expect(emptyPlace(page)).toBeInViewport();
   });
 
-  test('a finished or archived piece no longer lies there', async ({
-    authedPage: page,
-    testUser,
-  }) => {
+  test('an archived piece no longer lies there', async ({ authedPage: page, testUser }) => {
     const title = 'Read To The End';
     const key = await seedPiece(testUser, title, 12);
     await layDesk(page, testUser, [{ key, title }]);
@@ -174,44 +171,43 @@ test.describe('Home as the Desk', () => {
     await expect(reader(page)).toHaveCount(0);
   });
 
-  test('a full Desk can be moved along with a mouse', async ({ authedPage: page, testUser }) => {
-    const pieces = [];
-    for (let n = 1; n <= 6; n++) {
-      const title = `Piece ${n}`;
-      pieces.push({ key: await seedPiece(testUser, title), title });
-    }
-    await layDesk(page, testUser, pieces);
-    await page.goto('/home');
-    await expect(sheets(page)).toHaveCount(6);
-    await desk(page).hover();
-    await desk(page).getByRole('button', { name: 'Scroll Your Desk right' }).click();
-    await expect(desk(page).getByRole('listitem').last()).toBeInViewport({ ratio: 0.9 });
-  });
-
-  test('the piece just left is in sight, wherever it stands on the Desk', async ({
+  test('what does not fit is past the last, with the piece just left always in sight', async ({
     authedPage: page,
     testUser,
   }) => {
     const pieces = [];
-    for (let n = 1; n <= 6; n++) {
+    for (let n = 1; n <= 9; n++) {
       const title = `Piece ${n}`;
       pieces.push({ key: await seedPiece(testUser, title), title });
     }
     await layDesk(page, testUser, pieces);
     await page.goto('/home');
-    await expect(sheets(page)).toHaveCount(6);
-    await expect(sheets(page).last()).not.toBeInViewport();
-    await expect(sheets(page).nth(1)).toContainText('Paragraph 0 of');
-    await sheets(page).nth(1).click();
-    await page
-      .getByRole('navigation', { name: 'Your Desk' })
-      .getByRole('button', { name: /^Piece 6/ })
-      .click();
-    await expect(reader(page).locator('.reader-title')).toHaveText('Piece 6');
+    const more = desk(page).getByRole('button', { name: 'more on your Desk' });
+    const list = page.getByRole('dialog', { name: 'More on your Desk' });
+    await expect(sheets(page)).toHaveCount(3);
+    await expect(more).toHaveAccessibleName('6 more on your Desk');
+    await expect(more).toBeInViewport({ ratio: 1 });
+    await expect(sheets(page).first()).toContainText('Paragraph 0 of');
+
+    await more.click();
+    await expect(list.getByRole('listitem')).toHaveCount(6);
+    await list.getByRole('button', { name: /^Piece 8/ }).click();
+    await expect(reader(page).locator('.reader-title')).toHaveText('Piece 8');
     await page.goBack();
     await expect(reader(page)).toHaveCount(0);
-    await expect(sheets(page).last()).toHaveAccessibleName(/Piece 6/);
+    await expect(sheets(page)).toHaveCount(3);
+    await expect(sheets(page).last()).toHaveAccessibleName(/Piece 8/);
     await expect(sheets(page).last()).toBeInViewport({ ratio: 0.95 });
+
+    await more.click();
+    await list.getByRole('button', { name: 'Clear these' }).click();
+    await expect(more).toHaveCount(0);
+    await expect(sheets(page)).toHaveCount(3);
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await expect(more).toHaveAccessibleName('6 more on your Desk');
+    await page.setViewportSize({ width: 1040, height: 900 });
+    await expect(sheets(page)).toHaveCount(2);
+    await expect(more).toBeInViewport({ ratio: 1 });
   });
 
   test('the page scrolls away under the bar, which stays in reach', async ({

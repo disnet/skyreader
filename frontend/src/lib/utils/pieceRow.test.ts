@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DeskEntry } from './desk';
-import { keepRow, moveInRow, slotFor, spinesAround } from './pieceRow';
+import { keepRow, moveInRow, shareSlots, slotFor, spinesAround } from './pieceRow';
 
 const piece = (key: string, ...also: string[]): DeskEntry => ({
   key,
@@ -31,6 +31,14 @@ describe('keepRow', () => {
     expect(keys(keepRow(row, [a, b, c], [b, d]))).toBe('dabc');
     expect(keys(keepRow(row, [a, b, c], [b, d], b))).toBe('abdc');
     expect(keys(keepRow(row, [a, b, c], [d], b))).toBe('abdc');
+  });
+
+  it('takes in one put on the Desk where it lies there', () => {
+    // The open page isn't on the Desk itself yet: its link's page is first there.
+    const row = keepRow([], [a, b], [c]);
+    expect(keys(keepRow(row, [d, a, b], [c]))).toBe('cdab');
+    expect(keys(keepRow(row, [a, d, b], [c]))).toBe('cadb');
+    expect(keys(keepRow(row, [a, b, d, e], [c]))).toBe('cabde');
   });
 
   it('leaves two open pages where they stand, whichever was opened last', () => {
@@ -90,11 +98,32 @@ describe('spinesAround', () => {
     expect(around([b, c], 9)).toBe('a||de');
     expect(around([d, b], 9)).toBe('a|c|e');
   });
-  it('gives up the furthest when there is less room', () => {
-    expect(around([c], 2)).toBe('b||d');
-    expect(around([e], 2)).toBe('cd||');
+  it('shows the first of the row when there is less room, wherever the page stands', () => {
+    expect(around([c], 2)).toBe('ab||');
+    expect(around([e], 2)).toBe('ab||');
+    expect(around([a], 2)).toBe('||bc');
     expect(around([a], 0)).toBe('||');
-    expect(around([d, a], 2)).toBe('|bc|');
     expect(around([d, a], 1)).toBe('|b|');
+    expect(around([d, a], 3)).toBe('|bc|e');
+  });
+});
+
+describe('shareSlots', () => {
+  const share = (slots: number, others: number, withEmpty = true) => {
+    const { empty, pieces, rest } = shareSlots(slots, others, withEmpty);
+    return `${empty ? '+' : ''}${pieces}${rest ? '…' : ''}`;
+  };
+  it('has the empty place, all that fit, and the rest in one', () => {
+    expect(share(4, 3)).toBe('+3');
+    expect(share(4, 4)).toBe('+2…');
+    expect(share(4, 9)).toBe('+2…');
+    expect(share(4, 4, false)).toBe('4');
+    expect(share(1, 0)).toBe('+0');
+  });
+  it('has the pieces before the empty place where there is room for one thing', () => {
+    expect(share(1, 1)).toBe('1');
+    expect(share(1, 5)).toBe('0…');
+    expect(share(2, 5)).toBe('+0…');
+    expect(share(0, 5)).toBe('0');
   });
 });

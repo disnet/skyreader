@@ -4,6 +4,7 @@ import { SvelteMap } from 'svelte/reactivity';
 import LinkContextMenu from './LinkContextMenu.svelte';
 import { savesStore } from '$lib/stores/saves.svelte';
 import { toastStore } from '$lib/stores/toast.svelte';
+import type { DeskEntry } from '$lib/utils/desk';
 
 const authState = { signedIn: true };
 const openFor = vi.fn();
@@ -16,10 +17,7 @@ const savedRows = new SvelteMap<string, { rkey: string; url: string; uri?: strin
 // The Desk's rows, by key: reactive, as the store's are.
 type DeskRow = { key: string; source: string; progressKeys?: string[] };
 const deskRows = new SvelteMap<string, DeskRow>();
-const deskAdd = vi.fn((entry: { key: string; source: string }) => {
-  deskRows.set(entry.key, entry);
-  return true;
-});
+const deskAdd = vi.fn((entry: DeskRow, _after?: DeskRow) => void deskRows.set(entry.key, entry));
 const deskRemove = vi.fn((key: string) => deskRows.delete(key));
 const openKeyInReader = vi.fn((_key: string) => true);
 const goto = vi.fn();
@@ -69,11 +67,8 @@ vi.mock('$lib/stores/desk.svelte', () => ({
     get entries() {
       return [...deskRows.values()];
     },
-    get room() {
-      return 6 - deskRows.size;
-    },
     has: (key: string) => deskRows.has(key),
-    add: (entry: { key: string; source: string }) => deskAdd(entry),
+    add: (entry: DeskRow, after?: DeskRow) => deskAdd(entry, after),
     remove: (key: string) => deskRemove(key),
     entryForSave: (save: { rkey: string; url: string; uri?: string; itemGuid?: string }) =>
       [...deskRows.values()].find((e) =>
@@ -152,6 +147,7 @@ describe('LinkContextMenu', () => {
       savedFrom?: { url: string; title?: string };
       connectLabel?: string;
       onOpenBeside?: (save: unknown) => void;
+      deskAfter?: DeskEntry;
     } = {}
   ) {
     const onClose = vi.fn();
@@ -496,7 +492,8 @@ describe('LinkContextMenu', () => {
       item('Add to Desk')!.click();
       expect(savesStore.saveFromUrl).not.toHaveBeenCalled();
       expect(deskAdd).toHaveBeenCalledWith(
-        expect.objectContaining({ key: 'at://did:plc:reader/saved/r1', source: 'example.com' })
+        expect.objectContaining({ key: 'at://did:plc:reader/saved/r1', source: 'example.com' }),
+        undefined
       );
       expect(onClose).toHaveBeenCalledTimes(1);
       expect(toastStore.update).toHaveBeenLastCalledWith('toast', 'success', 'Added to your Desk');
@@ -523,7 +520,8 @@ describe('LinkContextMenu', () => {
         )
       );
       expect(deskAdd).toHaveBeenCalledWith(
-        expect.objectContaining({ key: 'at://did:plc:reader/saved/r2' })
+        expect.objectContaining({ key: 'at://did:plc:reader/saved/r2' }),
+        undefined
       );
     });
 
@@ -579,18 +577,16 @@ describe('LinkContextMenu', () => {
       expect(onClose).toHaveBeenCalledTimes(1);
     });
 
-    it('saves nothing when the Desk is full', () => {
-      for (let i = 0; i < 6; i++) deskRows.set(`k${i}`, { key: `k${i}`, source: '' });
-      const onClose = open(url);
-      expect(item('Add to Desk')?.textContent).toContain('Full');
+    it('puts it right after the piece it is in, however many are there', () => {
+      for (let i = 0; i < 9; i++) deskRows.set(`k${i}`, { key: `k${i}`, source: '' });
+      savedUrls.add(url);
+      savedRows.set(url, { rkey: 'r1', url, uri: 'at://did:plc:reader/saved/r1' });
+      const deskAfter = { key: 'k3', title: 'K3', source: '', progressKeys: ['k3'] };
+      open(url, undefined, { deskAfter });
       item('Add to Desk')!.click();
-      expect(savesStore.saveFromUrl).not.toHaveBeenCalled();
-      expect(deskAdd).not.toHaveBeenCalled();
-      expect(onClose).not.toHaveBeenCalled();
-      expect(toastStore.update).toHaveBeenLastCalledWith(
-        'toast',
-        'error',
-        'The Desk holds 6. Take one off first.'
+      expect(deskAdd).toHaveBeenCalledWith(
+        expect.objectContaining({ key: 'at://did:plc:reader/saved/r1' }),
+        deskAfter
       );
     });
 
@@ -629,7 +625,8 @@ describe('LinkContextMenu', () => {
         )
       );
       expect(deskAdd).toHaveBeenCalledWith(
-        expect.objectContaining({ key: 'at://did:plc:reader/saved/r3' })
+        expect.objectContaining({ key: 'at://did:plc:reader/saved/r3' }),
+        undefined
       );
     });
 

@@ -167,7 +167,14 @@
   // (the Desk carries it to other surfaces): its host's Save, Archive and Remove
   // would act on a save that doesn't exist, or make one, so it gets none.
   let isWelcome = $derived(isWelcomeKey(readerItem.key));
-  let onArchive = $derived(isWelcome ? undefined : onArchiveProp);
+  let onArchive = $derived.by(() => {
+    const act = onArchiveProp;
+    if (isWelcome || !act) return undefined;
+    return () => {
+      if (leaving) leaving.archived = !isArchived;
+      act();
+    };
+  });
   let onRemove = $derived(isWelcome ? undefined : onRemoveProp);
   let onToggleSave = $derived(isWelcome ? undefined : onToggleSaveProp);
 
@@ -764,7 +771,7 @@
     untrack(() => deskStore.noteOpened(entry, item));
   });
 
-  // Each newly opened piece clears the Desk of what's been read through or archived.
+  // Each newly opened piece clears the Desk of what's been archived.
   $effect(() => {
     if (!canDesk) return;
     const key = itemKey;
@@ -772,8 +779,13 @@
   });
 
   // In the new desktop design, leaving a page puts it on the Desk, unless it was
-  // taken off or unsaved while it was open.
-  let leaving: { entry: DeskEntry; item: FeedDisplayItem; held: boolean } | null = null;
+  // taken off, archived or unsaved while it was open.
+  let leaving: {
+    entry: DeskEntry;
+    item: FeedDisplayItem;
+    held: boolean;
+    archived?: boolean;
+  } | null = null;
   // An upload has neither guid nor address: only its rkey finds it.
   const isKept = (item: FeedDisplayItem) =>
     item.type === 'saved' &&
@@ -785,19 +797,24 @@
     const held = deskStore.holds(entry);
     untrack(() => {
       if (leaving && !samePiece(leaving.entry, entry)) putDown();
-      leaving = { entry, item, held: held || !!leaving?.held };
+      leaving = { ...leaving, entry, item, held: held || !!leaving?.held };
     });
   });
   function putDown() {
     const left = leaving;
     leaving = null;
-    if (!left || (left.held && !deskStore.holds(left.entry))) return;
+    if (left?.archived) takeOffDesk(left.entry);
+    if (!left || left.archived || (left.held && !deskStore.holds(left.entry))) return;
     // The welcome tour on the Desk would end the first run it's part of.
     if (isWelcomeKey(left.entry.key)) return;
     // Unsaved while it was open, or never saved (a room's or a shared link's
     // page): there'd be nothing to open it from after a reload.
     if (left.item.type === 'saved' && !isKept(left.item)) return;
-    deskStore.leave(left.entry);
+    deskStore.add(left.entry);
+  }
+  /** It may be there as its save, under another key. */
+  function takeOffDesk(entry: DeskEntry) {
+    for (const e of deskStore.entries) if (samePiece(e, entry)) deskStore.remove(e.key);
   }
   /**
    * Close the page. In the new desktop design that takes it off the Desk, as a
@@ -806,8 +823,7 @@
   function closePage() {
     if (!short || !canDesk) return onClose();
     if (leaving) leaving.held = true;
-    // It may be there as its save, under another key.
-    for (const e of deskStore.entries) if (samePiece(e, deskCurrent)) deskStore.remove(e.key);
+    takeOffDesk(deskCurrent);
     onClose();
   }
   // Once the close is done, though not yet painted: the Desk's own list can't take a
@@ -3731,6 +3747,7 @@
           savedFrom={sembleSource()}
           onOpenBeside={desk.enabled && !page.state.searchOpen ? desk.openLink : undefined}
           onAddToDesk={desk.fly}
+          deskAfter={canDesk ? deskCurrent : undefined}
           room={grounded
             ? { top: at.place.top, right: at.place.notesEnd ?? at.place.left + at.place.width }
             : undefined}

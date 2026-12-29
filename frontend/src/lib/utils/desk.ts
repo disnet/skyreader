@@ -1,16 +1,10 @@
-// The Desk: the few pieces a reader has open in one sitting, to flip between.
+// The Desk: the pieces a reader has open, to flip between.
 //
 // Pure list logic, kept apart from the store (`stores/desk.svelte.ts`) so it's
 // tested without Svelte. A Desk entry names a reader item by its display key
 // (the `?read=` key) and carries just enough to draw a row while the item itself
 // isn't loaded: its title, its source, and the keys its reading position may be
 // filed under (`readProgressKeys`), so a row can show how far through it is.
-
-/** How many pieces fit on the Desk. A sitting, not a second queue. */
-export const DESK_LIMIT = 6;
-
-/** What a full Desk says when asked to take one more. */
-export const DESK_FULL_LINE = `The Desk holds ${DESK_LIMIT}. Take one off first.`;
 
 /** How many recently opened pieces to remember, for the back-and-forth toggle. */
 const RECENT_LIMIT = 2;
@@ -22,15 +16,10 @@ export interface DeskEntry {
   /** Every key the item's `readProgress` may live under; `[key]` at the least. */
   progressKeys: string[];
   /**
-   * Put on the Desk already read through or archived (re-reading, or working
-   * from the Archive), so being done doesn't take it off again.
+   * Here though it was archived already (working from the Archive), so being
+   * archived doesn't take it off.
    */
   stays?: boolean;
-  /**
-   * Here because the reader left it, not because they put it here: it makes room when
-   * full, the lowest first. (`true` on a Desk stored before they were counted.)
-   */
-  left?: number | boolean;
 }
 
 const STORAGE_PREFIX = 'skyreader-desk:';
@@ -52,7 +41,7 @@ export function clearStoredDesks() {
 }
 
 export interface DeskState {
-  /** Pieces put on the Desk, in the order they were put there. */
+  /** Pieces on the Desk, the newest first unless the reader arranged them. */
   entries: DeskEntry[];
   /** Pieces opened in the reader, most recent first. */
   recent: DeskEntry[];
@@ -63,29 +52,6 @@ export const EMPTY_DESK: DeskState = { entries: [], recent: [] };
 /** Whether two rows are the same piece: a feed article and its save have different keys. */
 export function samePiece(a: DeskEntry, b: DeskEntry): boolean {
   return a.key === b.key || a.progressKeys.some((k) => b.progressKeys.includes(k));
-}
-
-/** The pieces open now, when they aren't just the last one opened: two pages can be. */
-type OpenNow = readonly DeskEntry[];
-
-/** Whether a piece makes room on a full Desk: one only left there does, unless it's open now. */
-function givesWay(state: DeskState, entry: DeskEntry, open: OpenNow): boolean {
-  return !!entry.left && ![...state.recent.slice(0, 1), ...open].some((e) => samePiece(entry, e));
-}
-
-/** How many more pieces the Desk can take. */
-export function deskRoom(state: DeskState, open: OpenNow = []): number {
-  return DESK_LIMIT - state.entries.filter((e) => !givesWay(state, e, open)).length;
-}
-
-/** Entries with a place free: on a full Desk, the piece left longest ago goes. Null when none can. */
-function withRoom(state: DeskState, open: OpenNow): DeskEntry[] | null {
-  if (state.entries.length < DESK_LIMIT) return state.entries;
-  const could = state.entries.filter((e) => givesWay(state, e, open));
-  if (!could.length) return null;
-  const longest = Math.min(...could.map((e) => Number(e.left)));
-  const goes = could.findLast((e) => Number(e.left) === longest);
-  return state.entries.filter((e) => e !== goes);
 }
 
 /**
@@ -107,67 +73,27 @@ function placeInRow(
 }
 
 /**
- * Add `entry` where it stands in `row`, or last, or refresh its title and source
- * when it's already there. Null when full.
+ * Add `entry` right after the piece `after`, or where it stands in `row`, or
+ * first. One there already keeps its place, and is refreshed.
  */
 export function addToDesk(
   state: DeskState,
   entry: DeskEntry,
-  open: OpenNow = [],
-  row: readonly DeskEntry[] = []
-): DeskState | null {
-  const at = state.entries.findIndex((e) => e.key === entry.key);
-  if (at >= 0) {
-    const entries = [...state.entries];
-    entries[at] = { ...entry, stays: entry.stays || state.entries[at].stays };
-    return { ...state, entries };
-  }
-  const entries = withRoom(state, open);
-  if (!entries) return null;
-  const place = placeInRow(entries, entry, row);
-  return { ...state, entries: entries.toSpliced(place < 0 ? entries.length : place, 0, entry) };
+  row: readonly DeskEntry[] = [],
+  after?: DeskEntry
+): DeskState {
+  const at = state.entries.findIndex((e) => samePiece(e, entry));
+  if (at >= 0) return { ...state, entries: state.entries.with(at, entry) };
+  const place = after
+    ? state.entries.findIndex((e) => samePiece(e, after)) + 1
+    : Math.max(0, placeInRow(state.entries, entry, row));
+  return { ...state, entries: state.entries.toSpliced(place, 0, entry) };
 }
 
-/** Put `entry` at place `at`, moving it there when it's on already. Null when full. */
-export function placeOnDesk(
-  state: DeskState,
-  entry: DeskEntry,
-  at: number,
-  open: OpenNow = []
-): DeskState | null {
-  const was = state.entries.find((e) => e.key === entry.key);
-  const kept = was ? state.entries.filter((e) => e !== was) : withRoom(state, open);
-  if (!kept) return null;
-  // One that made room from before the place moves it along.
-  const gone = was ? undefined : state.entries.findIndex((e) => !kept.includes(e));
-  const entries = [...kept];
-  entries.splice(gone !== undefined && gone >= 0 && gone < at ? at - 1 : at, 0, {
-    ...entry,
-    stays: entry.stays || was?.stays,
-  });
-  return { ...state, entries };
-}
-
-/**
- * Leaving a page puts it on the Desk where it stands in `row`, or first; one there
- * already keeps its place. Null when there's no room.
- */
-export function leaveOnDesk(
-  state: DeskState,
-  entry: DeskEntry,
-  open: OpenNow = [],
-  row: readonly DeskEntry[] = []
-): DeskState | null {
-  const left = Math.max(0, ...state.entries.map((e) => Number(e.left ?? 0))) + 1;
-  const was = state.entries.find((e) => samePiece(e, entry));
-  if (was) {
-    if (!was.left) return state;
-    return { ...state, entries: state.entries.map((e) => (e === was ? { ...was, left } : e)) };
-  }
-  const entries = withRoom(state, open);
-  if (!entries) return null;
-  const place = Math.max(0, placeInRow(entries, entry, row));
-  return { ...state, entries: entries.toSpliced(place, 0, { ...entry, left }) };
+/** Put `entry` at place `at`, moving it there when it's on already. */
+export function placeOnDesk(state: DeskState, entry: DeskEntry, at: number): DeskState {
+  const others = state.entries.filter((e) => e.key !== entry.key);
+  return { ...state, entries: others.toSpliced(at, 0, entry) };
 }
 
 /** The Desk in the order its pieces stand in `row`; any not in it come last. */
@@ -185,6 +111,12 @@ export function removeFromDesk(state: DeskState, key: string): DeskState {
   return { ...state, entries: state.entries.filter((e) => e.key !== key) };
 }
 
+/** Put pieces taken off back, last, but for any there again since. */
+export function putBack(state: DeskState, gone: readonly DeskEntry[]): DeskState {
+  const back = gone.filter((e) => !state.entries.some((o) => samePiece(o, e)));
+  return back.length ? { ...state, entries: [...state.entries, ...back] } : state;
+}
+
 /**
  * Note that `entry` is now open in the reader. It moves to the front of the
  * recent list, and its Desk entry picks up its fresher title, and its key where
@@ -199,7 +131,7 @@ export function noteOpened(state: DeskState, entry: DeskEntry): DeskState {
   const at = state.entries.findIndex((e) => samePiece(e, entry));
   if (at < 0) return { ...state, recent };
   const entries = state.entries.filter((e, i) => i === at || !samePiece(e, entry));
-  entries[at] = { ...entry, stays: state.entries[at].stays, left: state.entries[at].left };
+  entries[at] = { ...entry, stays: state.entries[at].stays };
   return { entries, recent };
 }
 
@@ -228,8 +160,7 @@ function isEntry(v: unknown): v is DeskEntry {
     typeof e.source === 'string' &&
     Array.isArray(e.progressKeys) &&
     e.progressKeys.every((k) => typeof k === 'string') &&
-    (e.stays === undefined || typeof e.stays === 'boolean') &&
-    (e.left === undefined || typeof e.left === 'boolean' || typeof e.left === 'number')
+    (e.stays === undefined || typeof e.stays === 'boolean')
   );
 }
 
@@ -241,9 +172,7 @@ export function parseDesk(raw: unknown): DeskState {
   const recent = Array.isArray(r.recent) ? r.recent.filter(isEntry) : [];
   const seen = new Set<string>();
   return {
-    entries: entries
-      .filter((e) => !seen.has(e.key) && (seen.add(e.key), true))
-      .slice(0, DESK_LIMIT),
+    entries: entries.filter((e) => !seen.has(e.key) && (seen.add(e.key), true)),
     recent: recent.slice(0, RECENT_LIMIT),
   };
 }

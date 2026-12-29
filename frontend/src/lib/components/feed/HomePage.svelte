@@ -95,12 +95,7 @@
   import { goto } from '$app/navigation';
   import { laneOpening, type LaneCardVM } from '$lib/components/feed/homeLane';
   import { savesStore } from '$lib/stores/saves.svelte';
-  import {
-    deskEntryForSave,
-    deskProgress,
-    deskStore,
-    isFinishedOrArchived,
-  } from '$lib/stores/desk.svelte';
+  import { deskEntryForSave, deskProgress, deskStore, isPutAway } from '$lib/stores/desk.svelte';
   import { newDesign } from '$lib/stores/newDesign.svelte';
   import { fetchReaderDocument, resolveReaderItem } from '$lib/utils/readerLink';
   import { fetchCollectionDoc } from '$lib/utils/collectionPiece';
@@ -825,9 +820,7 @@
 
   // What's on the Desk, for the new design (see "The Desk at the top").
   let deskEntries = $derived(
-    newDesign.active
-      ? deskStore.entries.filter((entry) => entry.stays || !isFinishedOrArchived(entry))
-      : []
+    newDesign.active ? deskStore.entries.filter((entry) => !isPutAway(entry)) : []
   );
 
   // First run: an account with no sources and nothing in its library. Home then
@@ -1085,7 +1078,7 @@
   }
 
   // --- The Desk at the top (the new desktop design) ---
-  // Finished in the reader that just closed: off the Desk itself, or the next
+  // Archived in the reader that just closed: off the Desk itself, or the next
   // cold start shows it until the labels are in.
   $effect(() => {
     if (newDesign.active && cacheHydrated && !readerItem) untrack(() => deskStore.tidy(''));
@@ -1119,9 +1112,7 @@
       const progress = deskProgress(entry);
       const vm = save && toVM(save, itemLabelsStore.getReadActivity(entry.progressKeys));
       return {
-        key: entry.key,
-        title: entry.title,
-        source: entry.source,
+        ...entry,
         image: vm?.image ?? null,
         meta: vm?.metaLabel ?? (progress === null ? null : `${Math.round(progress * 100)}% read`),
         place: placeIn(entry.progressKeys),
@@ -1141,7 +1132,8 @@
   /** The Desk's empty place: read a save, which goes to the front as any newly opened one does. */
   function pickForDesk(save: SavedItem) {
     const entry = deskStore.entryForSave(save) ?? deskEntryForSave(save);
-    if (deskStore.holds(entry) || deskStore.place(entry, 0)) openingDeskKey = entry.key;
+    deskStore.add(entry);
+    openingDeskKey = entry.key;
   }
   async function openDeskKey(key: string) {
     const item = itemByKey(key) ?? (await fetchReaderDocument(key, fetchCollectionDoc));
@@ -1684,13 +1676,7 @@
     </div>
 
     {#if deskPieces.length > 0 || (newDesign.active && (savesStore.articles.length > 0 || snapshotSections.some((section) => section.lane)))}
-      <HomeDesk
-        pieces={deskPieces}
-        reading={readerItem !== null}
-        onOpen={(piece) => (openingDeskKey = piece.key)}
-        onRemove={(piece) => deskStore.remove(piece.key)}
-        onPick={deskStore.room > 0 ? pickForDesk : undefined}
-      />
+      <HomeDesk pieces={deskPieces} onOpen={(key) => (openingDeskKey = key)} onPick={pickForDesk} />
     {/if}
 
     {#if showSnapshot}
