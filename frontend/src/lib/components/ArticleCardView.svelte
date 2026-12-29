@@ -629,7 +629,7 @@
               class:saved={isSaved}
               aria-label="Save"
               aria-pressed={isSaved}
-              title={isSaved ? 'Saved to your Queue. Tap to remove' : 'Save to your Queue'}
+              title={isSaved ? 'Saved. Tap to remove from your saves' : 'Save to your Queue'}
               onclick={(e) => {
                 e.stopPropagation();
                 onToggleSave?.();

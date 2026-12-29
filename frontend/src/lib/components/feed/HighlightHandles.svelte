@@ -57,13 +57,12 @@
   let grabDx = 0;
   let grabDy = 0;
   // A finger hides the words under it, so the end keeps that offset throughout. A
-  // mouse or pen shows exactly where it points: once it has left the line it grabbed
-  // the knob on, the end goes to the word under it. Until then the offset holds, or
-  // sliding a knob sideways would jump to the line it hangs over.
+  // mouse or pen shows exactly where it points, so this far above or below where it
+  // took the knob, the end goes to the word under it. Nearer, the offset holds: the
+  // knob hangs over the next line, and sliding it sideways shouldn't jump there.
   const AIM_AFTER = 8;
   let grabY = 0;
-  let aiming = false;
-  let viaPointer = false;
+  let viaPointer = $state(false);
   let dimmed: HTMLElement[] = [];
   let frame: number | null = null;
 
@@ -205,7 +204,6 @@
     grabDx = band ? e.clientX - band.x : 0;
     grabDy = band ? e.clientY - (band.top + band.height / 2) : 0;
     grabY = e.clientY;
-    aiming = false;
     // A live text selection under the handles would both fight the drag and
     // leave the reader a "highlight this" toolbar for text they didn't select.
     window.getSelection()?.removeAllRanges();
@@ -225,8 +223,8 @@
   function handlePointerMove(e: PointerEvent) {
     if (!drag) return;
     e.preventDefault();
-    if (e.pointerType !== 'touch' && Math.abs(e.clientY - grabY) > AIM_AFTER) aiming = true;
-    if (aiming) drag.moveTo(e.clientX, e.clientY);
+    if (e.pointerType !== 'touch' && Math.abs(e.clientY - grabY) > AIM_AFTER)
+      drag.moveTo(e.clientX, e.clientY);
     else drag.moveTo(e.clientX - grabDx, e.clientY - grabDy);
   }
 
@@ -317,7 +315,7 @@
   });
 </script>
 
-<div class="highlight-handles" class:adjusting={!!adjusting} bind:this={layerEl}>
+<div class="highlight-handles" class:dragging={viaPointer} bind:this={layerEl}>
   {#each previewBoxes as box, i (i)}
     <div
       class="preview"
@@ -445,7 +443,7 @@
 
   /* Out of the way of the hit test while an end is dragged: a mouse points at the
      words themselves, and a knob over them would answer instead. */
-  .adjusting .knob {
+  .dragging .knob {
     pointer-events: none;
   }
 

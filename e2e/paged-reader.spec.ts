@@ -883,6 +883,72 @@ test.describe('Adjusting a highlight', () => {
     }
   });
 
+  test('a handle dragged away and back again changes nothing', async ({ authedPage, testUser }) => {
+    await openPagedReader(authedPage, testUser);
+    const marks = authedPage.locator('.paged-content mark.highlight');
+    await dragSelect(authedPage, await textDragPoints(authedPage));
+    await authedPage.getByRole('button', { name: 'Save private highlight' }).click();
+    await expect(marks).toHaveCount(1);
+    const original = await highlightText(authedPage);
+    await selectHighlight(authedPage);
+    const knob = authedPage.getByRole('button', { name: 'Adjust where the highlight ends' });
+    await expect(knob).toBeVisible();
+
+    // Out to another line and back to where it was taken: nothing has changed.
+    const box = (await knob.boundingBox())!;
+    const grab = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    await authedPage.mouse.move(grab.x, grab.y);
+    await authedPage.mouse.down();
+    await authedPage.mouse.move(grab.x, grab.y - 60, { steps: 6 });
+    const preview = authedPage.locator('.highlight-handles .preview');
+    await expect(preview.first()).toBeVisible();
+    await authedPage.mouse.move(grab.x, grab.y, { steps: 6 });
+    await authedPage.mouse.up();
+    await expect(preview).toHaveCount(0);
+    await expect(knob).toBeVisible();
+    expect(await highlightText(authedPage)).toBe(original);
+  });
+
+  // Scrolled, not paged: there the arrow keys turn the page.
+  test('a handle still takes the mouse after the arrow keys', async ({
+    authedPage: page,
+    testUser,
+  }) => {
+    await seedSavedArticle(testUser, {
+      url: ARTICLE_URL,
+      title: ARTICLE_TITLE,
+      domain: 'example.com',
+      contentType: 'article',
+      content: '<p>The passage worth keeping says that reading adds up when it is kept.</p>',
+      wordCount: 14,
+    });
+    await page.goto('/?saved=true');
+    await page.getByText(ARTICLE_TITLE).first().click({ timeout: 15_000 });
+    const paragraph = page.locator('.reader-body p').first();
+    await expect(paragraph).toBeVisible({ timeout: 15_000 });
+    const text = (await paragraph.boundingBox())!;
+    const firstLine = text.y + 14;
+    await dragSelect(page, {
+      from: { x: text.x + 2, y: firstLine },
+      to: { x: text.x + text.width * 0.4, y: firstLine },
+    });
+    await page.getByRole('button', { name: 'Save private highlight' }).click();
+    await page.locator('.reader-body mark.highlight').first().click();
+    const knob = page.getByRole('button', { name: 'Adjust where the highlight ends' });
+    await knob.press('ArrowRight');
+    const preview = page.locator('.highlight-handles .preview');
+    await expect(preview.first()).toBeVisible();
+
+    const box = (await knob.boundingBox())!;
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x - 60, y, { steps: 6 });
+    await page.mouse.up();
+    await expect.poll(async () => (await knob.boundingBox())?.x).toBeLessThan(box.x - 20);
+  });
+
   // Hybrid machines (a touchscreen laptop) fire both event families, and one
   // stray tap is enough to arm the touch selection path for the rest of the
   // session. That path realises a highlight the moment a selection collapses —

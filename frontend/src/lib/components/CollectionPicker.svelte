@@ -542,7 +542,7 @@
         </span>
         {#if locked}
           <span class="collection-desc">
-            Keeps all your saves. {checked
+            Kept in step with your saves. {checked
               ? 'Unsave the article to remove it.'
               : 'Save the article to add it.'}
           </span>

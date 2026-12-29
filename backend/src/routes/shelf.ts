@@ -725,7 +725,7 @@ async function linkCollection(
       settings.backing.provider !== 'skyreader' &&
       settings.backing.collectionUri === uri
     ) {
-      return json({ error: 'That collection already backs your whole Library' }, 409);
+      return json({ error: 'That collection already holds all your saves' }, 409);
     }
     const taken = await env.DB.prepare(
       'SELECT id FROM shelf_collections WHERE user_did = ? AND link_uri = ? AND id != ?'

@@ -46,8 +46,9 @@ re-bounds it; releasing commits. There is no mode to be in or fall out of, and n
 anywhere else puts them down.
 
 A finger keeps the offset it grabbed the knob with, since it hides the words under
-it. A mouse or pen drops it once it has left the line it started on, and the end goes
-to the word pointed at, so knobs take no pointer while an end is dragged.
+it. A mouse or pen drops it more than a few pixels above or below where it took the knob,
+and the end goes to the word pointed at, so knobs take no pointer during a drag. The
+keyboard moves an end without one, and leaves the knobs grabbable.
 
 Nothing in the article is mutated during a drag. The highlight's own marks are
 dimmed with an inline `background-color`, the dragged bounds are painted as a
