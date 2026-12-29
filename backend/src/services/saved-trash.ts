@@ -1,28 +1,29 @@
 /**
- * The trash for saves another app took away.
+ * The trash: saves the reader deleted (`trashSaves`), and ones another app took
+ * out of their private space (services/spaces/backfill.ts, the settle phase).
  *
- * When another app deletes a save's record from the reader's private space, the
- * space pull (services/spaces/backfill.ts, the settle phase) takes the save out
- * of Skyreader. It used to delete it for good, with its text and files; a
- * listing cut short, or another app's mistake, could cost the reader saves they
- * never meant to lose. Now the row goes here for 30 days first, whole, with its
- * places in Shelf collections, and the files and snapshots it kept stay where
- * they are. The reader can put it back from Settings; the hourly cron deletes
- * what's older (`purgeSavedTrash`).
+ * The row goes here for 30 days, whole, with its places in Shelf collections,
+ * and the files and snapshots it kept stay where they are. The reader can put it
+ * back, from the toast after a delete or from Settings, or delete it for good
+ * there; the hourly cron deletes what's older (`purgeSavedTrash`).
  *
- * Only space removals land here. A reader's own unsave is still immediate.
+ * Saves backed by Semble or Margin don't land here: the row alone wouldn't bring
+ * back their place in that collection, so their delete is still for good.
  */
 import type { Env } from '../types';
-import { deleteSavedFile } from '../routes/saved-pdf';
-import { deleteSnapshots } from './archive/snapshots';
+import { enqueueJobs, JOB_CHUNK, JOB_DELAY_SECONDS, type Job } from './jobs';
+import { STORED_FILE_COLUMNS, storedFileRef, type StoredFileColumns } from './saved-file-store';
 import { markShelfLinkDirty } from './shelf-link';
 import { log, serializeError } from '../utils/logger';
 
 export const SAVED_TRASH_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 /** Most saves one restore request puts back (each may be mirrored to the space). */
 export const MAX_RESTORE_PER_REQUEST = 50;
-/** Saves the hourly cron deletes for good per run (each is a few D1 and R2 calls). */
-const PURGE_PER_RUN = 50;
+/** Saves the hourly cron deletes for good per run, and readers it does so for (a few D1 calls each). */
+const PURGE_PER_RUN = 2000;
+const PURGE_READERS_PER_RUN = 50;
+/** Saves one statement copies to the trash, their article text with them. */
+const TRASH_CHUNK = 50;
 
 /**
  * saved_articles' columns but `id`, read from the table each time (one cheap
@@ -73,6 +74,31 @@ export async function trashSavesStatement(
   ).bind(now, did, ...binds);
 }
 
+/**
+ * Delete saves the reader asked to: into the trash, and out of the list. One
+ * batch, so the trash holds exactly the rows deleted. Their places in
+ * collections are kept with them; the caller takes them out of the collections.
+ */
+export async function trashSaves(
+  env: Env,
+  did: string,
+  rkeys: string[],
+  now = Date.now()
+): Promise<void> {
+  const statements: D1PreparedStatement[] = [];
+  for (let i = 0; i < rkeys.length; i += TRASH_CHUNK) {
+    const list = JSON.stringify(rkeys.slice(i, i + TRASH_CHUNK));
+    statements.push(
+      await trashSavesStatement(env, did, 'SELECT value FROM json_each(?)', [list], now),
+      env.DB.prepare(
+        `DELETE FROM saved_articles
+          WHERE user_did = ? AND rkey IN (SELECT value FROM json_each(?))`
+      ).bind(did, list)
+    );
+  }
+  if (statements.length > 0) await env.DB.batch(statements);
+}
+
 export interface TrashedSave {
   rkey: string;
   url: string | null;
@@ -83,21 +109,25 @@ export interface TrashedSave {
   expiresAt: number;
 }
 
-/** Entries one list returns; `total` counts them all. */
-const LIST_LIMIT = 500;
+/** Entries one list returns (`total` counts them all), and one request deletes for good. */
+export const TRASH_LIST_LIMIT = 500;
 
 export async function listSavedTrash(
   env: Env,
   did: string
 ): Promise<{ saves: TrashedSave[]; total: number }> {
-  // Back already (another app wrote the record again, and the pull took it in).
+  // Back already: another app wrote the record again and the pull took it in, or
+  // the reader has saved the page again.
   const notBack = `NOT EXISTS (SELECT 1 FROM saved_articles s
-                    WHERE s.user_did = saved_trash.user_did AND s.rkey = saved_trash.rkey)`;
+                    WHERE s.user_did = saved_trash.user_did AND s.rkey = saved_trash.rkey)
+               AND NOT EXISTS (SELECT 1 FROM saved_articles s
+                    WHERE s.user_did = saved_trash.user_did AND s.url = saved_trash.url
+                      AND s.url <> '')`;
   const [rows, count] = await env.DB.batch([
     env.DB.prepare(
       `SELECT rkey, url, title, saved_at, trashed_at FROM saved_trash
         WHERE user_did = ? AND ${notBack}
-        ORDER BY trashed_at DESC, rkey ASC LIMIT ${LIST_LIMIT}`
+        ORDER BY trashed_at DESC, rkey ASC LIMIT ${TRASH_LIST_LIMIT}`
     ).bind(did),
     env.DB.prepare(`SELECT COUNT(*) AS n FROM saved_trash WHERE user_did = ? AND ${notBack}`).bind(
       did
@@ -263,39 +293,84 @@ export async function restoreSavedTrash(
 }
 
 /**
- * Delete for good what's been in the trash past its 30 days: the kept files and
- * snapshots go with it, as they would have when the save was taken away. Called
- * from the hourly cron; a backlog drains over the following runs.
+ * Delete saves in the trash for good, if they went in before `before`: their
+ * entries and their files' rows now, the files' bytes and their snapshots in a
+ * job (services/jobs.ts), queued first so nothing is orphaned if the queue can't
+ * take it. A save that's live again under the same key keeps its files.
+ */
+export async function deleteFromTrash(
+  env: Env,
+  did: string,
+  rkeys: string[],
+  before: number
+): Promise<void> {
+  const doomed = `SELECT t.rkey FROM saved_trash t
+                   WHERE t.user_did = ? AND t.trashed_at < ?
+                     AND t.rkey IN (SELECT value FROM json_each(?))
+                     AND NOT EXISTS (SELECT 1 FROM saved_articles s
+                                      WHERE s.user_did = t.user_did AND s.rkey = t.rkey)`;
+  const binds = [did, before, JSON.stringify(rkeys)];
+  const [gone, files] = await env.DB.batch([
+    env.DB.prepare(doomed).bind(...binds),
+    env.DB.prepare(
+      `SELECT rkey, ${STORED_FILE_COLUMNS} FROM saved_files
+        WHERE user_did = ? AND rkey IN (${doomed})`
+    ).bind(did, ...binds),
+  ]);
+  const fileFor = new Map(
+    (files.results as Array<StoredFileColumns & { rkey: string }>).map((f) => [
+      f.rkey,
+      storedFileRef(f),
+    ])
+  );
+  const goneRkeys = (gone.results as Array<{ rkey: string }>).map((r) => r.rkey);
+  const jobs: Job[] = [];
+  for (let i = 0; i < goneRkeys.length; i += JOB_CHUNK) {
+    const chunk = goneRkeys.slice(i, i + JOB_CHUNK);
+    jobs.push({
+      type: 'saved.cleanup',
+      did,
+      rkeys: chunk,
+      files: chunk.flatMap((rkey) => {
+        const ref = fileFor.get(rkey);
+        return ref ? [{ rkey, ref }] : [];
+      }),
+    });
+  }
+  await enqueueJobs(env, jobs, { delaySeconds: JOB_DELAY_SECONDS });
+  await env.DB.batch([
+    env.DB.prepare(`DELETE FROM saved_files WHERE user_did = ? AND rkey IN (${doomed})`).bind(
+      did,
+      ...binds
+    ),
+    env.DB.prepare(
+      `DELETE FROM saved_trash
+        WHERE user_did = ? AND trashed_at < ? AND rkey IN (SELECT value FROM json_each(?))`
+    ).bind(...binds),
+  ]);
+}
+
+/**
+ * Delete for good what's been in the trash past its 30 days. Called from the
+ * hourly cron; a backlog drains over the following runs.
  */
 export async function purgeSavedTrash(env: Env, now = Date.now()): Promise<number> {
+  const cutoff = now - SAVED_TRASH_RETENTION_MS;
   const due = await env.DB.prepare(
     `SELECT user_did, rkey FROM saved_trash WHERE trashed_at < ? ORDER BY trashed_at LIMIT ?`
   )
-    .bind(now - SAVED_TRASH_RETENTION_MS, PURGE_PER_RUN)
+    .bind(cutoff, PURGE_PER_RUN)
     .all<{ user_did: string; rkey: string }>();
-  const cutoff = now - SAVED_TRASH_RETENTION_MS;
+  const byReader = new Map<string, string[]>();
   for (const { user_did: did, rkey } of due.results) {
+    byReader.set(did, [...(byReader.get(did) ?? []), rkey]);
+  }
+  for (const [did, rkeys] of [...byReader].slice(0, PURGE_READERS_PER_RUN)) {
     try {
-      // The entry goes first, guarded on its age: a restore that got there
-      // first keeps it (and its files), and one that lands after finds nothing.
-      const taken = await env.DB.prepare(
-        'DELETE FROM saved_trash WHERE user_did = ? AND rkey = ? AND trashed_at < ?'
-      )
-        .bind(did, rkey, cutoff)
-        .run();
-      if (taken.meta.changes === 0) continue;
-      // A save under the same key again still owns its files.
-      const live = await env.DB.prepare(
-        'SELECT 1 FROM saved_articles WHERE user_did = ? AND rkey = ?'
-      )
-        .bind(did, rkey)
-        .first();
-      if (live) continue;
-      await deleteSavedFile(env, did, rkey);
-      await deleteSnapshots(env, did, [rkey]);
+      await deleteFromTrash(env, did, rkeys, cutoff);
     } catch (error) {
-      // One entry that fails doesn't hold up the rest; its files are left.
-      log.error('saved_trash_purge_failed', { rkey, ...serializeError(error) });
+      // One reader's that fails doesn't hold up the rest; the next run tries again.
+      log.error('saved_trash_purge_failed', { count: rkeys.length, ...serializeError(error) });
     }
   }
   return due.results.length;

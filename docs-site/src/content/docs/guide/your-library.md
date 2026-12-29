@@ -54,6 +54,14 @@ A collection holds up to 2,000 items. Collections are private to Skyreader unles
 
 To file many items at once, choose **Select** above the Queue or the Shelf (it's in the **⋯** menu once a pile is open on a computer, and behind the name **Queue** on a phone), tap the items you want (or **Select all**), then **Add to collection**. In a collection, **Remove** takes the selected items out of it. In the Queue's Inbox, **Archive** archives the selected items. **Delete** deletes the selected items from your Library, after you confirm.
 
+### Getting back something you deleted
+
+Deleted the wrong thing? Choose **Undo** in the message that appears for a few seconds afterwards. It comes back as it was, with its text, in the same collections.
+
+If the message has gone, open **Settings → Library & privacy → Saved articles**. Under **Recently deleted** is everything you've deleted in the last 30 days, on any device. Choose **Put back** beside the one you want. An article you've since saved again isn't in the list.
+
+If you've linked all your saves to Semble or Margin, deleting one also takes it out of that collection, and it can't be undone.
+
 ### Linking a collection to the Atmosphere
 
 A collection can stay in step with one of two things in your Atmosphere account:

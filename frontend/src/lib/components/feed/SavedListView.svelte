@@ -26,6 +26,7 @@
   import SelectionBar from '$lib/components/library/SelectionBar.svelte';
   import { librarySelection, saveForRow } from '$lib/stores/librarySelection.svelte';
   import { saveAge } from '$lib/utils/saveAge';
+  import { deleteSavesWithUndo } from '$lib/utils/deleteSaves';
   import type { SavedItem } from '$lib/types';
 
   interface Props {
@@ -151,35 +152,9 @@
   }
 
   function handleRemoveBookmark(item: FeedDisplayItem) {
-    if (item.type === 'article') {
-      itemLabelsStore.toggleSave(item.key, 'article', item.item.url, item.item.title, {
-        type: 'article',
-        guid: item.item.guid,
-        url: item.item.url,
-        title: item.item.title,
-        author: item.item.author,
-        summary: item.item.summary,
-        imageUrl: item.item.imageUrl,
-        publishedAt: item.item.publishedAt,
-      });
-    } else if (item.type === 'saved') {
-      savesStore.remove(item.item.rkey);
-    } else if (item.type === 'document') {
-      itemLabelsStore.toggleSave(
-        item.key,
-        'document',
-        item.item.canonicalUrl || item.item.path || '',
-        item.item.title,
-        {
-          type: 'document',
-          recordUri: item.item.recordUri,
-          url: item.item.canonicalUrl || item.item.path || '',
-          title: item.item.title,
-          description: item.item.description,
-          publishedAt: item.item.publishedAt,
-        }
-      );
-    }
+    // A feed article or document here is the save of it, listed under its guid.
+    const save = item.type === 'saved' ? item.item : savesStore.getByGuid(item.key);
+    if (save) void deleteSavesWithUndo([save.rkey]);
     reader.closeItem(item);
   }
 

@@ -39,6 +39,7 @@
   import { isFeedsHome, lastVisitLineIndex, riverItemTime } from '$lib/utils/lastVisit';
   import { page } from '$app/state';
   import { formatRelativeTime } from '$lib/utils/date';
+  import { deleteSavesWithUndo } from '$lib/utils/deleteSaves';
 
   // An article card's read state. Each card re-evaluates it only when its own
   // label changes (itemLabels tracks per key), so the dev-build count is how the
@@ -471,7 +472,7 @@
           selected={preferences.expandAllItems || feedViewStore.selectedKey === displayItem.key}
           expanded={feedViewStore.expandedKey === displayItem.key}
           highlighted={feedViewStore.selectedKey === displayItem.key}
-          onToggleSave={() => void savesStore.remove(save.rkey)}
+          onToggleSave={() => void deleteSavesWithUndo([save.rkey])}
           onToggleRead={() => {
             const archived = isSavedRowArchived(displayItem);
             // Archiving reads it, so it stays put until the view changes.

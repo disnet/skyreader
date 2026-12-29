@@ -649,7 +649,12 @@ describe('spaces backfill', () => {
         alreadySaved: ['3lsave0000004'],
         missing: [],
       });
-      expect((await listSavedTrash(env, DID)).saves.map((t) => t.rkey)).toEqual(['3lsave0000004']);
+      const left = await env.DB.prepare('SELECT rkey FROM saved_trash WHERE user_did = ?')
+        .bind(DID)
+        .all();
+      expect(left.results).toEqual([{ rkey: '3lsave0000004' }]);
+      // Not offered: there's nothing to put back.
+      expect((await listSavedTrash(env, DID)).total).toBe(0);
     });
 
     it('trashes a save whose text is near the row limit', async () => {

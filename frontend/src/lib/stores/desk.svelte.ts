@@ -241,6 +241,22 @@ function createDeskStore() {
         },
       });
     },
+    /**
+     * Before saves are deleted, which takes them off the Desk: returns how to put
+     * back the ones that come back, where they were.
+     */
+    rememberSaves(saves: readonly SavedItem[]): (back: Set<string>) => void {
+      const [from, before] = [owner, desk.entries];
+      return (back) => {
+        const keys = new Set(
+          saves.filter((s) => back.has(s.rkey)).flatMap((s) => savedItemLabelKeys(s))
+        );
+        const gone = before.filter(
+          (e) => pieceKeys(e).some((k) => keys.has(k)) && !lying(e) && !e.loose
+        );
+        if (gone.length && owner === from) commit(putBack(desk, gone, before));
+      };
+    },
     /** Whether this piece lies here, under any of its keys. */
     holds(entry: DeskEntry): boolean {
       return desk.entries.some((e) => samePiece(e, entry));

@@ -365,11 +365,11 @@ describe('highlightsSpaceLine', () => {
 });
 
 describe('saved trash copy', () => {
-  it('says how many another app removed, and for how long they stay', () => {
+  it('says how many were deleted, and for how long they stay', () => {
     expect(savedTrashIntro(1)).toBe(
-      'Another app removed 1 save from your private space. It stays here for 30 days in case you want it back.'
+      '1 save, deleted by you or by an app you allow. It stays here for 30 days in case you want it back.'
     );
-    expect(savedTrashIntro(3)).toMatch(/^Another app removed 3 saves .* want them back\.$/);
+    expect(savedTrashIntro(3)).toMatch(/^3 saves, .* want it back\.$/);
   });
 
   it('names a save by title, else by its link', () => {

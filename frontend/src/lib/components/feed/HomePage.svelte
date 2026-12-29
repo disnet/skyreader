@@ -143,6 +143,7 @@
   import { socialStore } from '$lib/stores/social.svelte';
   import { contentLabelVerdict } from '$lib/utils/contentLabels';
   import { pickNewFromFollows, type FollowPick } from '$lib/utils/newFromFollows';
+  import { deleteSavesWithUndo } from '$lib/utils/deleteSaves';
   import {
     datePresetToMs,
     isSavedRowArchived,
@@ -1069,7 +1070,7 @@
   }
 
   function handleRemove(item: FeedDisplayItem) {
-    if (item.type === 'saved') savesStore.remove(item.item.rkey);
+    if (item.type === 'saved') void deleteSavesWithUndo([item.item.rkey]);
     reader.closeItem(item);
   }
 

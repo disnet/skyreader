@@ -1,16 +1,14 @@
 <script lang="ts">
-  // Saves another app removed from the reader's private space, kept 30 days so
-  // they can be put back (backend services/saved-trash.ts). Shown in Settings →
-  // Saved articles under the private space line; nothing at all when empty.
+  // Saves the reader deleted, or another app removed from their private space, kept
+  // 30 days so they can be put back (backend services/saved-trash.ts). Shown in
+  // Settings → Saved articles under the private space line; nothing at all when empty.
   import { onMount } from 'svelte';
   import { api } from '$lib/services/api';
   import { savesStore } from '$lib/stores/saves.svelte';
   import { syncStore } from '$lib/stores/sync.svelte';
   import { formatRelativeTime } from '$lib/utils/date';
+  import { RESTORE_BATCH } from '$lib/utils/deleteSaves';
   import { savedTrashIntro, trashedSaveLabel, type TrashedSave } from '$lib/utils/spaceBackup';
-
-  // At most this many at once, the server's limit per restore.
-  const RESTORE_BATCH = 50;
 
   let saves = $state<TrashedSave[]>([]);
   let total = $state(0);
@@ -45,9 +43,25 @@
             : `${result.alreadySaved.length} are already in your saves again, so they're left here.`;
       }
       // Brings the restored saves onto this device.
-      if (result.restored.length > 0) void savesStore.load();
+      if (result.restored.length > 0) void savesStore.loadRestored(result.restored);
     } catch {
       note = "Couldn't put them back. Try again in a moment.";
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function deleteForGood() {
+    const n = saves.length;
+    const what = n === 1 ? 'this save' : `these ${n.toLocaleString()} saves`;
+    if (!confirm(`Delete ${what} for good?\n\nThis can't be undone.`)) return;
+    busy = true;
+    note = null;
+    try {
+      await api.deleteFromSavedTrash(saves.map((s) => s.rkey));
+      await refresh();
+    } catch {
+      note = "Couldn't delete them. Try again in a moment.";
     } finally {
       busy = false;
     }
@@ -56,6 +70,7 @@
 
 {#if saves.length > 0}
   <div class="trash">
+    <h4>Recently deleted</h4>
     <p class="intro">{savedTrashIntro(total)}</p>
     <ul>
       {#each saves as save (save.rkey)}
@@ -68,7 +83,7 @@
             {:else}
               {trashedSaveLabel(save)}
             {/if}
-            <span class="when">Removed {formatRelativeTime(save.trashedAt)}</span>
+            <span class="when">Deleted {formatRelativeTime(save.trashedAt)}</span>
           </span>
           <button
             type="button"
@@ -81,16 +96,21 @@
         </li>
       {/each}
     </ul>
-    {#if restorable.length > 1}
-      <button
-        type="button"
-        class="link-button"
-        disabled={busy}
-        onclick={() => restore(restorable.map((s) => s.rkey))}
-      >
-        Put {restorable.length > RESTORE_BATCH ? `${RESTORE_BATCH}` : 'them all'} back
+    <div class="all">
+      {#if restorable.length > 1}
+        <button
+          type="button"
+          class="link-button"
+          disabled={busy}
+          onclick={() => restore(restorable.map((s) => s.rkey))}
+        >
+          Put {restorable.length > RESTORE_BATCH ? `${RESTORE_BATCH}` : 'them all'} back
+        </button>
+      {/if}
+      <button type="button" class="link-button" disabled={busy} onclick={deleteForGood}>
+        Delete {saves.length === 1 ? 'it' : 'them'} for good
       </button>
-    {/if}
+    </div>
     {#if note}<p class="note" role="status">{note}</p>{/if}
   </div>
 {/if}
@@ -100,6 +120,20 @@
     margin: 0.75rem 0 0 0;
     font-size: var(--text-md);
     color: var(--color-text-secondary);
+  }
+
+  h4 {
+    margin: 0 0 0.25rem 0;
+    font-size: inherit;
+    font-weight: 600;
+    color: var(--color-text);
+  }
+
+  .all {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.25rem;
+    margin: 0 0 0.5rem 0;
   }
 
   .intro,

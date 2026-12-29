@@ -45,3 +45,8 @@ ordered groups held server-side (`/api/shelf/collections`), keyed by the save's 
 whole once per account after boot and cached in Dexie `metadata`. Their writes are optimistic,
 online and account-only, and roll back with a toast instead of queueing. Taking a save off the Shelf
 also removes it from its collections. See `docs/plans/SHELF_PLAN.md`.
+
+**Deleting a save** goes through `utils/deleteSaves.ts` (`deleteSavesWithUndo`), which offers Undo and
+puts the save back in its collections and on the Desk. `savesStore.remove` / `unsaveByGuid` alone are for
+the Save button's toggle, where pressing it again is the way back. Both land in the server's 30-day trash,
+listed in Settings by `library/SavedTrash`, unless Semble or Margin backs the saves.

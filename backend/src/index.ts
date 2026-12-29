@@ -1065,7 +1065,9 @@ async function route(
       if (!session) return unauthorizedResponse(headers);
       response = await handleGetSavedUpdates(request, env);
       break;
-    case url.pathname === '/api/saved/trash' || url.pathname === '/api/saved/trash/restore':
+    case url.pathname === '/api/saved/trash' ||
+      url.pathname === '/api/saved/trash/restore' ||
+      url.pathname === '/api/saved/trash/delete':
       if (!session) return unauthorizedResponse(headers);
       response = await handleSavedTrash(request, env, session, ctx);
       break;
@@ -1884,7 +1886,7 @@ async function runScheduled(
         reportError(error, { tags: { source: 'cron', phase: 'label-tombstone-purge' } });
       }
 
-      // Saves another app took away, past their 30 days in the trash
+      // Deleted saves, past their 30 days in the trash
       // (services/saved-trash.ts): deleted for good, with their files.
       try {
         await purgeSavedTrash(env, now);

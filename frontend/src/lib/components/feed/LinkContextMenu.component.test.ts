@@ -22,6 +22,8 @@ const deskRemove = vi.fn((key: string) => deskRows.delete(key));
 const openKeyInReader = vi.fn((_key: string) => true);
 const goto = vi.fn();
 
+const deleteSavesWithUndo = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock('$lib/utils/deleteSaves', () => ({ deleteSavesWithUndo }));
 vi.mock('$lib/utils/openInReader', () => ({
   openKeyInReader: (key: string) => openKeyInReader(key),
 }));
@@ -58,7 +60,6 @@ vi.mock('$lib/stores/saves.svelte', () => ({
     isSaved: (url: string) => savedUrls.has(url),
     find: (url: string) => savedRows.get(url),
     saveFromUrl: vi.fn(() => Promise.resolve({})),
-    remove: vi.fn(() => Promise.resolve()),
   },
 }));
 
@@ -127,7 +128,7 @@ describe('LinkContextMenu', () => {
     vi.mocked(toastStore.update).mockClear();
     vi.mocked(toastStore.add).mockClear();
     vi.mocked(savesStore.saveFromUrl).mockClear();
-    vi.mocked(savesStore.remove).mockClear();
+    deleteSavesWithUndo.mockClear();
     savedRows.clear();
     deskRows.clear();
     deskAdd.mockClear();
@@ -279,7 +280,7 @@ describe('LinkContextMenu', () => {
 
     (document.querySelector('.save-panel .unsave') as HTMLButtonElement).click();
     expect(onClose).toHaveBeenCalledTimes(1);
-    expect(savesStore.remove).toHaveBeenCalledWith('r1');
+    expect(deleteSavesWithUndo).toHaveBeenCalledWith(['r1']);
   });
 
   it('opens a saved link in the reader', () => {
@@ -372,7 +373,7 @@ describe('LinkContextMenu', () => {
     expect(document.querySelector('.save-panel')).toBeNull();
     expect(item('Open link')).toBeDefined();
     expect(onClose).not.toHaveBeenCalled();
-    expect(savesStore.remove).not.toHaveBeenCalled();
+    expect(deleteSavesWithUndo).not.toHaveBeenCalled();
   });
 
   it('says when the link is already in Semble or Margin', async () => {

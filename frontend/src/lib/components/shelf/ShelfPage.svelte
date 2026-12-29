@@ -63,6 +63,7 @@
   import { useScrollDirection } from '$lib/hooks/useScrollDirection.svelte';
   import { useReaderStack } from '$lib/hooks/useReaderStack.svelte';
   import { savedItemLabelKeys } from '$lib/utils/savedPile';
+  import { deleteSavesWithUndo } from '$lib/utils/deleteSaves';
   import {
     continueReading,
     filterShelf,
@@ -333,7 +334,7 @@
     if (item.type !== 'saved') return;
     const rkey = item.item.rkey;
     reader.closeItem(item);
-    void savesStore.remove(rkey);
+    void deleteSavesWithUndo([rkey]);
   }
 
   // --- Collections ---
