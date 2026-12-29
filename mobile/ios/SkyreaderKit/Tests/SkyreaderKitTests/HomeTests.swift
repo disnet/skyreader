@@ -33,7 +33,7 @@ final class HomeTests: XCTestCase {
     XCTAssertEqual(library(a, b, c, .sample("d")).dueBack(now: now).map(\.rkey), ["b", "a"])
   }
 
-  func testHalfReadAndRecentlySaved() {
+  func testRecentlySaved() {
     func save(_ rkey: String, _ day: Int, read: Int? = nil, at: Double = 0) -> Save {
       var save = Save.sample(rkey, savedAt: "2026-01-0\(day)")
       save.progress = read.map { .init(paragraphIndex: $0, totalParagraphs: 100, lastReadAt: at) }
@@ -44,8 +44,6 @@ final class HomeTests: XCTestCase {
     let library = library(
       save("a", 1, read: 5, at: 1), save("b", 2, read: 50, at: 2), save("c", 3, read: 99, at: 3),
       save("d", 4), save("e", 5), archived)
-    XCTAssertEqual(library.halfRead(3).map(\.rkey), ["b", "a"])
-    XCTAssertEqual(library.halfRead(1).map(\.rkey), ["b"])
     XCTAssertEqual(library.recentlySaved(2, besides: ["e"]).map(\.rkey), ["d", "c"])
     XCTAssertEqual(Set(library.fromFurtherDown(2, besides: ["c"]).map(\.rkey)), ["d", "e"])
     XCTAssertEqual(library.fromFurtherDown(9, besides: []).count, 5)

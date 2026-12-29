@@ -133,11 +133,13 @@ The article is a web page inside the app; everything around it is native.
   `PublicActs` in the app) are done while the reader looks on, or fail and say so. The panel under
   Share says that anyone can see them. A permission belongs to a session, so one that's missing means
   signing in again with `features` (`Session.allow`), and the new session takes the old one's place.
-- **Beside the page is the Desk** (`Desk` in the kit, `DeskCards`): up to six saves open in one
-  sitting, by the web app's rules, kept on the phone. One screen shows them all in turn, each with a
-  `ReaderController` of its own; the last few stay loaded. What's open but not on it is shown as if
-  it were first, and joins when the reader goes on from it. Everything a swipe does along it can
-  also be done with a tap or a VoiceOver action.
+- **Beside the page is the Desk** (`Desk` in the kit, `DeskCards`), by the web app's rules, kept on
+  the phone. What's opened lies there loose (`loose`), drawn at a slight angle, and the next one
+  opened takes its place. Going on from it to another keeps it, and so does the pin on Home or the
+  switch under More. Not going back from a link's page to the one the link was in, and not a
+  highlight only looked at. One screen shows them all in turn, each with a `ReaderController` of its
+  own; the last few stay loaded. Everything a swipe does along it can also be done with a tap or a
+  VoiceOver action.
 - **Home is the Desk from a step further back** (`ios/Skyreader/Home/`). What's opened there isn't
   pushed: `OpenedPage` is over the tabs, a `ReaderScreen` that grows out of its place (`HomeReading`
   says from where and how far, `spot` where each place is) and goes back to it, under a finger or by

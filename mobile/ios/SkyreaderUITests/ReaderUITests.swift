@@ -284,6 +284,7 @@ final class ReaderUITests: XCTestCase {
     XCTAssertTrue(after.waitForExistence(timeout: 5))
     XCTAssertTrue(after.label.hasPrefix("How bark heals"), after.label)
     sleep(1)
+    XCTAssertEqual(after.value as? String, "Loose", "going back from it hasn't kept it")
     snapshot("desk")
     // The strip's own is still there to be found, faded out.
     let archives = app.buttons.matching(identifier: "Archive").allElementsBoundByIndex
@@ -316,13 +317,12 @@ final class ReaderUITests: XCTestCase {
     strip.tap()
     XCTAssertTrue(app.buttons["desk-before"].waitForExistence(timeout: 5))
     app.buttons["More"].firstMatch.tap()
-    let row = app.buttons["desk"]
+    let row = app.switches["desk"]
     XCTAssertTrue(row.waitForExistence(timeout: 5))
-    XCTAssertTrue(row.label.contains("Take off your Desk"), row.label)
+    XCTAssertEqual(row.value as? String, "On", "what's picked is kept")
     snapshot("desk-row")
     row.tap()
-    expectation(
-      for: NSPredicate(format: "label CONTAINS 'Put on your Desk'"), evaluatedWith: row)
+    expectation(for: NSPredicate(format: "value == 'Off'"), evaluatedWith: row)
     waitForExpectations(timeout: 5)
   }
 

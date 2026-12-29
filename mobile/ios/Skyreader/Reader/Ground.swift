@@ -303,14 +303,6 @@ struct Ground: View {
 
   // MARK: The rest
 
-  private var deskDetail: String {
-    if !desk.isOpenOnIt, library.desk.isFull { return DeskAround.full }
-    let count = library.desk.pieces.count
-    return count == 0
-      ? "To keep it beside what you read next"
-      : count == 1 ? "1 piece there" : "\(count) pieces there"
-  }
-
   private var rest: some View {
     VStack(spacing: 0) {
       GroundRow(
@@ -331,10 +323,18 @@ struct Ground: View {
       .accessibilityAddTraits(.isToggle)
       .accessibilityValue(save.shelved ? "On" : "Off")
       if !desk.isOfPosts {
+        let isKept = desk.isOpenKept
         GroundRow(
-          desk.isOpenOnIt ? "Take off your Desk" : "Put on your Desk", icon: "rectangle.stack",
-          detail: deskDetail, desk.toggle
-        )
+          "Keep on your Desk", icon: isKept ? "pin.fill" : "pin",
+          detail: "Or the next one takes its place"
+        ) {
+          desk.keep(!isKept)
+        } trailing: {
+          Toggle("", isOn: .constant(isKept)).labelsHidden().allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+        .accessibilityAddTraits(.isToggle)
+        .accessibilityValue(isKept ? "On" : "Off")
         .accessibilityIdentifier("desk")
       }
       ComeBackRow(save: save, perform: perform) { sheet = .day }

@@ -4,40 +4,80 @@ import XCTest
 
 @MainActor
 final class DeskTests: XCTestCase {
+  private func lie(_ desk: Desk) -> [String] {
+    desk.pieces.map { $0 == desk.loose ? "~" + $0 : $0 }
+  }
+
   func testPiecesGoNextToTheOneTheyCameFrom() {
     var desk = Desk()
     XCTAssertEqual(desk.around("a"), ["a"])
-    for rkey in ["a", "b", "c"] { XCTAssertTrue(desk.put(rkey)) }
-    XCTAssertTrue(desk.put("d", after: "a"))
+    for rkey in ["a", "b", "c"] { desk.put(rkey) }
+    desk.put("d", after: "a")
     XCTAssertEqual(desk.pieces, ["a", "d", "b", "c"])
-    XCTAssertTrue(desk.put("a", after: "c"), "moved, when it's there already")
-    XCTAssertEqual(desk.pieces, ["d", "b", "c", "a"])
-    XCTAssertTrue(desk.put("b", after: "b"))
+    desk.put("a", after: "c")
+    XCTAssertEqual(desk.pieces, ["d", "b", "c", "a"], "moved, when it's there already")
+    desk.put("b", after: "b")
     XCTAssertEqual(desk.pieces, ["d", "b", "c", "a"])
     XCTAssertEqual(desk.around("b"), desk.pieces)
     XCTAssertEqual(desk.around("z"), ["z", "d", "b", "c", "a"])
-    XCTAssertEqual(desk.around("c", and: ["y", "a"]), ["y", "d", "b", "c", "a"])
-    XCTAssertEqual(desk.around("y", and: ["x", "y"]), ["x", "y", "d", "b", "c", "a"])
+    desk.take("c")
+    desk.put("c", at: 1)
+    XCTAssertEqual(desk.pieces, ["d", "c", "b", "a"])
+    desk.put("c", at: 9)
+    XCTAssertEqual(desk.pieces, ["d", "c", "b", "a"], "only moved by putting it next to another")
   }
 
-  func testItHoldsSix() {
+  func testWhatIsOpenedLiesLooseUntilTheNext() {
     var desk = Desk()
-    for rkey in ["a", "b", "c", "d", "e"] { XCTAssertTrue(desk.put(rkey)) }
-    XCTAssertTrue(desk.await("https://a.test"))
-    XCTAssertFalse(desk.await("https://b.test"), "with the one that's coming")
-    XCTAssertTrue(desk.put("f"), "one that's here goes before one that isn't")
-    XCTAssertFalse(desk.put("g"))
-    XCTAssertFalse(desk.put("g", at: 0))
-    desk.take("f")
-    XCTAssertTrue(desk.put("a", after: "b"))
-    desk.take("c")
-    XCTAssertTrue(desk.put("g", at: 2))
-    XCTAssertEqual(desk.pieces, ["b", "a", "g", "d", "e"])
-    // Refused, or taken out of the Library elsewhere.
+    desk.put("k")
+    desk.lay("a")
+    XCTAssertEqual(lie(desk), ["~a", "k"])
+    desk.lay("b")
+    XCTAssertEqual(lie(desk), ["~b", "k"])
+    desk.lay("k")
+    desk.lay("b")
+    XCTAssertEqual(lie(desk), ["~b", "k"], "opened again, each is as it was")
+    // A link's page goes next to its source, which is kept.
+    desk.lay("l", after: "b")
+    XCTAssertEqual(lie(desk), ["b", "~l", "k"])
+    desk.lay("m", after: "k")
+    XCTAssertEqual(lie(desk), ["b", "k", "~m"])
+    desk.keep("m")
+    desk.lay("n")
+    XCTAssertEqual(lie(desk), ["~n", "b", "k", "m"])
+    desk.put("n", after: "b")
+    XCTAssertEqual(lie(desk), ["b", "n", "k", "m"], "moved, it's kept")
+  }
+
+  func testOnlyOneIsLoose() {
+    var desk = Desk()
+    desk.put("k")
+    desk.lay("a")
+    desk.loosen("k")
+    XCTAssertEqual(lie(desk), ["~k"])
+    desk.loosen("z")
+    XCTAssertEqual(lie(desk), ["~k"])
+    desk.keep("z")
+    XCTAssertEqual(lie(desk), ["z", "~k"])
+    desk.take("k")
+    XCTAssertNil(desk.loose)
+    desk.putBack("k", at: 1, loose: true)
+    XCTAssertEqual(lie(desk), ["z", "~k"], "as it was")
+    desk.lay("n")
+    desk.putBack("k", at: 1, loose: true)
+    XCTAssertEqual(lie(desk), ["~n", "k", "z"], "another is loose by now")
+    // Taken out of the Library elsewhere.
+    desk.take("k")
+    desk.lay("g")
     desk.settle(
       isArchived: { $0 != "g" ? false : nil }, saved: { _ in nil }, isComing: { _ in false })
-    XCTAssertEqual(desk.pieces, ["b", "a", "d", "e"])
-    XCTAssertEqual(desk.awaited, [])
+    XCTAssertEqual(lie(desk), ["z"])
+  }
+
+  func testOneFromBeforeThereWasALooseOneIsAllKept() async throws {
+    let old = #"{"pieces": ["a", "b"], "staying": ["b"], "awaited": []}"#
+    let desk = try JSONDecoder().decode(Desk.self, from: Data(old.utf8))
+    XCTAssertEqual(lie(desk), ["a", "b"])
   }
 
   func testItIsKeptAndLosesWhatIsFinishedWith() async throws {
@@ -59,11 +99,13 @@ final class DeskTests: XCTestCase {
     let model = try await open()
     await model.sync()
     for rkey in ["a", "b", "c"] { model.changeDesk { $0.put(rkey) } }
+    model.changeDesk { $0.loosen("c") }
     model.perform(.archive(save: "b", true))
     XCTAssertEqual(model.desk.pieces, ["a", "c"])
 
     let again = try await open()
     XCTAssertEqual(again.desk.pieces, ["a", "c"])
+    XCTAssertEqual(again.desk.loose, "c")
     // Re-reading one from the Archive.
     again.changeDesk { $0.put("b") }
     var elsewhere = try XCTUnwrap(server.save("c"))

@@ -43,7 +43,10 @@ final class UpkeepTests: XCTestCase {
   func testTheSameIsDoneToEachAndUndone() async throws {
     server.set(.sample("a"), .sample("b"), .sample("c"))
     let model = try await open()
-    XCTAssertTrue(model.changeDesk { $0.put("a") && $0.put("c") })
+    model.changeDesk {
+      $0.put("a")
+      $0.put("c")
+    }
     XCTAssertEqual(model.perform(.archive(save: "", true), toAll: ["a", "b"]), 0)
     XCTAssertEqual(model.library.inbox.map(\.rkey), ["c"])
     XCTAssertEqual(model.desk.pieces, ["c"])

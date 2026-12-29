@@ -31,7 +31,7 @@ struct LinkMenu: View {
   @State private var isShown = true
   @Environment(\.dismiss) private var dismiss
 
-  private enum Done { case copied, saved, failed, saving, away, onDesk, deskFull }
+  private enum Done { case copied, saved, failed, saving, away, onDesk }
 
   var body: some View {
     let save = library.save(of: link.address)
@@ -50,7 +50,6 @@ struct LinkMenu: View {
       case .saving: row("Saving…", "hourglass") {}
       case .away: row("Saved, for when you’re online", "wifi.slash") {}
       case .onDesk: row("On your Desk", "checkmark") {}
-      case .deskFull: row("\(DeskAround.full)", "exclamationmark.triangle") {}
       case .saved: row("Saving to your Queue", "checkmark") {}
       case .failed: row("Couldn’t save it", "exclamationmark.triangle") {}
       default:
@@ -62,7 +61,8 @@ struct LinkMenu: View {
           }
         } else if let save, save.rkey != source?.rkey {
           row("Open in Skyreader", "book") { read(save) }
-          if !library.desk.pieces.contains(save.rkey) {
+          // A loose one is only there until the next.
+          if !library.desk.pieces.contains(save.rkey) || library.desk.loose == save.rkey {
             row("Add to Desk", "rectangle.stack.badge.plus") { sendToDesk(save) }
           }
         } else if save == nil, let source {
@@ -116,15 +116,11 @@ struct LinkMenu: View {
 
   private func sendToDesk(_ save: Save?) {
     guard let source else { return }
-    let after = library.desk.pieces.contains(source.rkey) ? source.rkey : nil
-    let hasRoom =
-      if let save {
-        library.changeDesk { $0.put(save.rkey, after: after) }
-      } else {
-        !library.desk.isFull
-          && library.putOnDesk(link.address, called: link.text, from: source)
-      }
-    guard hasRoom else { return finish(library.desk.isFull ? .deskFull : .failed) }
+    if let save {
+      library.changeDesk { $0.put(save.rkey, after: source.rkey) }
+    } else if !library.putOnDesk(link.address, called: link.text, from: source) {
+      return finish(.failed)
+    }
     then(sentToDesk)
     finish(.onDesk)
   }
@@ -145,7 +141,7 @@ struct LinkMenu: View {
   private func finish(_ result: Done) {
     done = result
     Task {
-      try? await Task.sleep(for: .seconds([.away, .deskFull].contains(result) ? 2.5 : 0.9))
+      try? await Task.sleep(for: .seconds(result == .away ? 2.5 : 0.9))
       dismiss()
     }
   }

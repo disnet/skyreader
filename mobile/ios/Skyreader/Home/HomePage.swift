@@ -28,8 +28,7 @@ struct HomePage: View {
 
   var body: some View {
     let _ = scenePhase
-    let onDesk = model.desk.pieces.compactMap { model.library.saves[$0] }
-    let pieces = onDesk.isEmpty ? model.library.halfRead(3) : onDesk
+    let pieces = model.desk.pieces.compactMap { model.library.saves[$0] }
     NavigationStack(path: $opened) {
       ScrollView {
         VStack(alignment: .leading, spacing: 0) {
@@ -46,11 +45,12 @@ struct HomePage: View {
             }
             .frame(maxWidth: .infinity, minHeight: 360)
           } else {
-            HomeDesk(pieces: pieces, hasRoom: !model.desk.isFull, home: home)
+            HomeDesk(pieces: pieces, loose: model.desk.loose, home: home)
               .padding(.top, 18)
               .accessibilityElement(children: .contain)
-              .accessibilityLabel(onDesk.isEmpty ? "Left half read" : "Your Desk")
-            sections(besides: Set(pieces.map(\.rkey)))
+              .accessibilityLabel("Your Desk")
+            // The loose one is in its list too, to go back to.
+            sections(besides: Set(pieces.map(\.rkey).filter { $0 != model.desk.loose }))
             if hasOnlyThisWayToHighlights {
               Button("All highlights") { opened = [.highlights] }
                 .padding(.horizontal, 18).frame(maxWidth: .infinity, minHeight: 44)
@@ -69,8 +69,10 @@ struct HomePage: View {
       .scrollDismissesKeyboard(.interactively)
       .refreshes(model)
       .toolbar(.hidden, for: .navigationBar)
-      .task(id: sitting(pieces)) {
-        let sitting = sitting(pieces)
+      // Opened from a list, or in another tab: it's the one to see.
+      .onChange(of: model.desk.loose) { if let loose = $1 { home.centered = loose } }
+      .task(id: sitting(near(pieces))) {
+        let sitting = sitting(near(pieces))
         guard sitting.isWanted else { return }
         await home.pictures.take(sitting.poses, in: sitting.order, of: model)
       }
@@ -86,6 +88,13 @@ struct HomePage: View {
     var order: [String]
     var poses: [String: PagePictures.Pose]
     var isWanted: Bool
+  }
+
+  /// The one in the middle and those around it: a picture is a whole screen's.
+  private func near(_ pieces: [Save]) -> [Save] {
+    let atEnd = home.centered == HomeDesk.emptyPlace ? pieces.count - 1 : 0
+    let middle = pieces.firstIndex { $0.rkey == home.centered } ?? atEnd
+    return Array(pieces.dropFirst(max(0, min(middle - 2, pieces.count - 6))).prefix(6))
   }
 
   private func sitting(_ pieces: [Save]) -> Sitting {

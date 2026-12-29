@@ -10,10 +10,8 @@ struct ReaderScreen: View {
   @State private var reader: ReaderController
   /// Those open before it, which are ready to go back to.
   @State private var others: [ReaderController] = []
-  /// Taken off the Desk while open, so going on from it doesn't put it there again.
-  @State private var takenOff: Set<String> = []
-  /// Open in this sitting too, with no room for them on the Desk.
-  @State private var guests: [String] = []
+  /// The page last opened from a link, and the one the link was in.
+  @State private var linked: (page: String, source: String)?
   @State private var flying: Flying?
   @Environment(LibraryPrompts.self) private var prompts
   @Environment(\.dismiss) private var dismiss
@@ -57,9 +55,10 @@ struct ReaderScreen: View {
         }
         CloseVideo(reader: reader)
       }
-      .modifier(FromHome(home: home, library: library, reader: reader, readOn: keepOnDesk))
+      .modifier(FromHome(home: home, library: library, reader: reader, readOn: layOnDesk))
       .animation(reducesMotion ? nil : .easeOut(duration: 0.25), value: isLifted)
       .animation(reducesMotion ? nil : .easeOut(duration: 0.15), value: reader.highlightBox)
+      .onAppear { layOnDesk() }
       .task(id: reader.rkey) { await reader.load() }
       .task(id: reader.rkey) {
         isSlow = false
@@ -226,12 +225,12 @@ struct ReaderScreen: View {
     if save.isArchived { return library.perform(.archive(save: save.rkey, false)) }
     let (next, side) = nextOnDesk
     let place = library.desk.pieces.firstIndex(of: save.rkey)
+    let wasLoose = library.desk.loose == save.rkey
     step.leave(past: layout.height) {
       library.perform(.archive(save: save.rkey, true))
-      guests.removeAll { $0 == save.rkey }
       prompts.done = Done("Archived") {
         library.perform(.archive(save: save.rkey, false))
-        if let place { library.changeDesk { $0.put(save.rkey, at: place) } }
+        if let place { library.changeDesk { $0.putBack(save.rkey, at: place, loose: wasLoose) } }
         // Unless they've begun to read the next one, or gone back to the list.
         guard next != nil, step.stop == .back, !step.isMovingAlong, !step.isPicking else { return }
         show(save.rkey)
@@ -247,9 +246,12 @@ struct ReaderScreen: View {
 
   /// The open one is gone.
   private func leave() {
-    guard let next = library.onDesk(around: reader.rkey, and: guests).first?.rkey else {
-      return close()
-    }
+    // As when it's archived: see `nextOnDesk`.
+    let source = linked?.page == reader.rkey ? linked?.source : nil
+    let onDesk = library.onDesk(around: reader.rkey).map(\.rkey)
+    guard let next = onDesk.first(where: { $0 == source }) ?? onDesk.first,
+      next == source || !prompts.wasDeletedLoose
+    else { return close() }
     show(next)
     step.rest(at: .back)
     step.comeIn(from: 1)
@@ -259,51 +261,53 @@ struct ReaderScreen: View {
 
   private var desk: DeskAround {
     let open = reader.rkey
-    let isOpenOnIt = library.desk.pieces.contains(open)
-    var withIt = library.desk
-    let hasRoom = isOpenOnIt || takenOff.contains(open) || withIt.put(open)
     return DeskAround(
-      library: library, open: open, pieces: library.onDesk(around: open, and: guests),
-      isOpenOnIt: isOpenOnIt,
-      hasRoom: hasRoom && !withIt.isFull,
+      library: library, open: open, pieces: library.onDesk(around: open),
       picture: { rkey in
         others.first { $0.rkey == rkey }?.picture ?? home?.pictures.kept[rkey]?.picture
       },
       show: { next in
-        keepOnDesk()
+        goOn(to: next)
         show(next)
       },
       choose: { next in
-        keepOnDesk()
-        library.changeDesk { $0.put(next, after: $0.pieces.contains(open) ? open : nil) }
-        takenOff.remove(next)
+        goOn(to: next)
+        library.changeDesk { $0.put(next) }
         step.pick { show(next) }
       },
-      toggle: {
-        if isOpenOnIt {
-          takenOff.insert(open)
-          library.changeDesk {
-            $0.take(open)
-            return true
-          }
-        } else if library.changeDesk({ $0.put(open, at: 0) }) {
-          takenOff.remove(open)
-        }
+      keep: { isKept in
+        library.changeDesk { if isKept { $0.keep(open) } else { $0.loosen(open) } }
       })
   }
 
   private var nextOnDesk: (rkey: String?, side: Int) {
     let desk = desk
+    // A loose one was only looked into: back to the page its link was in, or to the list.
+    if library.desk.loose == reader.rkey {
+      guard let linked, linked.page == reader.rkey,
+        desk.pieces.contains(where: { $0.rkey == linked.source })
+      else { return (nil, 0) }
+      return (linked.source, -1)
+    }
     return desk.after.map { ($0.rkey, 1) } ?? desk.before.map { ($0.rkey, -1) } ?? (nil, 0)
   }
 
-  /// Going on to another from it, it's to come back to.
-  private func keepOnDesk() {
+  /// The one that's open lies there loose, unless it was only looked into.
+  private func layOnDesk() {
+    guard reader.save != nil, reader.look == nil else { return }
+    library.changeDesk { $0.lay(reader.rkey) }
+  }
+
+  /// Going on to another from it, it's to come back to. Not from a link's page to the one the
+  /// link was in: that's only going back.
+  private func goOn(to next: String) {
     let open = reader.rkey
-    guard reader.save != nil, !takenOff.contains(open) else { return }
-    if !library.changeDesk({ $0.put(open, at: 0) }), !guests.contains(open) {
-      guests.insert(open, at: 0)
+    guard let save = reader.save, linked?.page != open || linked?.source != next else { return }
+    // Archived meanwhile somewhere else, it's off the Desk.
+    guard !save.isArchived || reader.look != nil || library.desk.pieces.contains(open) else {
+      return
     }
+    library.changeDesk { $0.keep(open) }
   }
 
   private func show(_ rkey: String) {
@@ -330,19 +334,16 @@ struct ReaderScreen: View {
   private func open(_ rkey: String) {
     let here = reader.rkey
     guard rkey != here else { return }
-    let hasRoom = library.changeDesk {
-      (takenOff.contains(here) || $0.put(here, at: 0))
-        && $0.put(rkey, after: $0.pieces.contains(here) ? here : nil)
-    }
-    // As on the web, a full Desk doesn't keep anything from being read.
-    if !hasRoom {
-      keepOnDesk()
-      let place = guests.firstIndex(of: here).map { $0 + 1 } ?? 0
-      if !guests.contains(rkey), !library.desk.pieces.contains(rkey) {
-        guests.insert(rkey, at: place)
+    goOn(to: rkey)
+    linked = (page: rkey, source: here)
+    library.changeDesk {
+      if $0.pieces.contains(rkey), $0.loose != rkey {
+        $0.put(rkey, after: here)
+      } else {
+        $0.take(rkey)
+        $0.lay(rkey, after: here)
       }
     }
-    takenOff.remove(rkey)
     reader.putControlsAway()
     if reducesMotion || desk.after?.rkey != rkey { return show(rkey) }
     reader.takePicture()

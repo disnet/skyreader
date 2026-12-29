@@ -137,12 +137,6 @@ extension Library {
     }
   }
 
-  /// Begun and not finished, the last read first.
-  public func halfRead(_ limit: Int) -> [Save] {
-    Array(inbox.filter { $0.fractionUnderWay != nil }.sorted { $0.lastReadAt > $1.lastReadAt }
-      .prefix(limit))
-  }
-
   /// What was saved last, without `others`.
   public func recentlySaved(_ limit: Int, besides others: Set<String>) -> [Save] {
     Array(inbox.lazy.filter { !others.contains($0.rkey) }.prefix(limit))

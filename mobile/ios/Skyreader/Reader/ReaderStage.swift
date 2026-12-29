@@ -214,7 +214,7 @@ struct ReaderStage<Page: View>: View {
         desk.go(side)
         if toRead { step.rest(at: .reading) }
       }
-    } else if side > 0, desk.hasRoom {
+    } else if side > 0, desk.hasEmptyPlace {
       step.openPicker()
     } else {
       step.slideBack()
@@ -226,7 +226,7 @@ struct ReaderStage<Page: View>: View {
     if step.isPicking { return step.slide(by: 1 - max(0, value.translation.width) / width) }
     let along = -value.translation.width / width
     let side = along > 0 ? 1 : -1
-    let gives = hasCard(side) ? 1 : side > 0 && desk.hasRoom ? 0.6 : 0.2
+    let gives = hasCard(side) ? 1 : side > 0 && desk.hasEmptyPlace ? 0.6 : 0.2
     step.slide(by: min(1, max(-1, along * gives)))
   }
 
@@ -261,7 +261,7 @@ struct ReaderStage<Page: View>: View {
                   .rect(
                     cornerRadius: layout.cornerRadius * min(1, max(0, 3 * back)),
                     style: .continuous))
-            } else if side > 0, desk.hasRoom {
+            } else if side > 0, desk.hasEmptyPlace {
               EmptyPlace(cornerRadius: layout.cornerRadius).opacity(back)
             }
           }
@@ -269,12 +269,19 @@ struct ReaderStage<Page: View>: View {
           .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .disabled(save == nil && !(side > 0 && desk.hasRoom))
-        .accessibilityHidden(save == nil && !(side > 0 && desk.hasRoom))
+        .disabled(save == nil && !(side > 0 && desk.hasEmptyPlace))
+        .accessibilityHidden(save == nil && !(side > 0 && desk.hasEmptyPlace))
         .accessibilityLabel(save?.displayTitle ?? "Find something to read")
+        .accessibilityValue(save.map(desk.isLoose) == true ? "Loose" : "")
         .accessibilityHint(save == nil || desk.isOfPosts ? "" : "On your Desk")
         .accessibilityIdentifier(side > 0 ? "desk-after" : "desk-before")
         .scaleEffect(backdrop.scale(back: back, corner: 0))
+        // Straight by the time it's in the middle, to be read.
+        .rotationEffect(
+          .degrees(
+            save.map(desk.isLoose) == true
+              ? Desk.tilt * back * min(1, abs(Double(side) - along)) : 0)
+        )
         .offset(x: (Double(side) - along) * place.width, y: place.height)
       }
     }
@@ -472,7 +479,7 @@ struct ReaderStage<Page: View>: View {
       }
     } else if let after = desk.after {
       Button("Next on your Desk, \(after.displayTitle)") { go(1) }
-    } else if desk.hasRoom {
+    } else if desk.hasEmptyPlace {
       Button("Find something to read") { go(1) }
     }
     if !desk.isOfPosts, let before = desk.before {

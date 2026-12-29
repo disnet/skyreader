@@ -131,10 +131,7 @@ public final class LibraryModel {
       }
     }
     if !finished.isEmpty {
-      changeDesk { desk in
-        finished.forEach { desk.take($0) }
-        return true
-      }
+      changeDesk { desk in finished.forEach { desk.take($0) } }
     }
     Task { await sync() }
     return refused
