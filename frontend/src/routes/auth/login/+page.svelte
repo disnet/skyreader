@@ -20,6 +20,7 @@
   // SSR, where it'd be empty).
   let recentUsers = $state<LastUser[]>([]);
   let showForm = $state(false);
+  let choosingAccount = $derived(recentUsers.length > 0 && !showForm);
   // Handles whose cached avatar URL failed to load (rotated/deleted since we
   // remembered it). We fall back to the placeholder swatch for these.
   let brokenAvatars = $state<Set<string>>(new Set());
@@ -305,7 +306,9 @@
       <h1>Skyreader</h1>
     </div>
 
-    <p class="tagline">Sign in with your Bluesky account</p>
+    <p class="tagline">
+      {choosingAccount ? 'Choose an account to sign in' : 'Sign in with your Bluesky account'}
+    </p>
 
     {#if hasGuestFeeds}
       <p class="guest-note">
@@ -317,23 +320,25 @@
       </p>
     {/if}
 
-    <button
-      type="button"
-      class="explainer-toggle"
-      aria-expanded={explainerOpen}
-      onclick={() => (explainerOpen = !explainerOpen)}
-    >
-      Why a Bluesky account?
-      <Icon name={explainerOpen ? 'chevron-up' : 'chevron-down'} size={14} />
-    </button>
+    {#if !choosingAccount}
+      <button
+        type="button"
+        class="explainer-toggle"
+        aria-expanded={explainerOpen}
+        onclick={() => (explainerOpen = !explainerOpen)}
+      >
+        Why a Bluesky account?
+        <Icon name={explainerOpen ? 'chevron-up' : 'chevron-down'} size={14} />
+      </button>
 
-    {#if explainerOpen}
-      <p class="explainer">
-        Skyreader has no passwords of its own. It runs on the Atmosphere, the open network behind
-        Bluesky, so you sign in with an account that's yours to use in other apps too. Bluesky is
-        the most popular provider, but any will work. What you save and what you mark stay private
-        unless you share them.
-      </p>
+      {#if explainerOpen}
+        <p class="explainer">
+          Skyreader runs on the Atmosphere, the open network behind Bluesky, so you sign in with an
+          account that's yours to use in other apps too, not a separate Skyreader password. Bluesky
+          is the most popular provider, but any will work. What you save and what you mark stay
+          private unless you share them.
+        </p>
+      {/if}
     {/if}
 
     {#if frameSignIn}
@@ -343,7 +348,7 @@
       </p>
     {/if}
 
-    {#if recentUsers.length > 0 && !showForm}
+    {#if choosingAccount}
       <div class="continue-as">
         <ul class="account-list">
           {#each recentUsers as account (account.handle)}
@@ -585,6 +590,7 @@
   }
 
   .continue-as {
+    margin-top: 1.25rem;
     margin-bottom: 0.5rem;
   }
 
