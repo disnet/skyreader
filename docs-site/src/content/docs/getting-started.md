@@ -1,6 +1,6 @@
 ---
 title: Getting started
-description: Sign in with your Atmosphere account, find your way around, and install the app.
+description: Sign in with your Bluesky account or make one, find your way around, and install the app.
 ---
 
 ## Signing in
@@ -11,9 +11,9 @@ On [skyreader.app](https://skyreader.app), **Start Reading** takes you to sign-i
 
 **If you have a Bluesky account, sign in with your Bluesky handle** (like `you.bsky.social`). That's all most people need to know.
 
-The longer answer: Skyreader uses your **Atmosphere account**, the login for the open network Skyreader and Bluesky both run on. Your account lives with a provider you choose, not locked inside one app. Bluesky is the most popular provider, but any provider works.
+**If you don't have an account, make one from the sign-in page.** Choose **Create a Bluesky account**. It's free, it brings you back to Skyreader when you're done, and you never have to post or use Bluesky itself. The arrow beside the button offers other providers.
 
-If you're new to the Atmosphere, the sign-in page has a sign-up path that creates an account with the provider of your choice.
+Why Bluesky, for a reading app? Skyreader uses your **Atmosphere account**, the login for the open network Skyreader and Bluesky both run on. Your account lives with a provider you choose, not locked inside one app. Bluesky is the most popular provider, but any provider works.
 
 There is no separate Skyreader password. Sign-in happens on your provider's page, and Skyreader never sees your credentials.
 

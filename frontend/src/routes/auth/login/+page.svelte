@@ -290,7 +290,7 @@
 
     const trimmedHandle = handle.trim();
     if (!trimmedHandle) {
-      error = 'Please enter your Bluesky handle';
+      error = 'Enter your Bluesky or Atmosphere handle';
       return;
     }
 
@@ -305,7 +305,7 @@
       <h1>Skyreader</h1>
     </div>
 
-    <p class="tagline">Log in with your Atmosphere account</p>
+    <p class="tagline">Sign in with your Bluesky account</p>
 
     {#if hasGuestFeeds}
       <p class="guest-note">
@@ -323,15 +323,16 @@
       aria-expanded={explainerOpen}
       onclick={() => (explainerOpen = !explainerOpen)}
     >
-      What's an Atmosphere account?
+      Why a Bluesky account?
       <Icon name={explainerOpen ? 'chevron-up' : 'chevron-down'} size={14} />
     </button>
 
     {#if explainerOpen}
       <p class="explainer">
-        It's your login for the open network Skyreader runs on. Your account lives with a provider
-        you choose, not locked inside one app, so your reading life travels with you. Bluesky is the
-        most popular provider, but any will work.
+        Skyreader has no passwords of its own. It runs on the Atmosphere, the open network behind
+        Bluesky, so you sign in with an account that's yours to use in other apps too. Bluesky is
+        the most popular provider, but any will work. What you save and what you mark stay private
+        unless you share them.
       </p>
     {/if}
 
@@ -394,7 +395,7 @@
     {:else}
       <form onsubmit={handleSubmit}>
         <div class="form-group" bind:this={containerRef}>
-          <label for="handle">Your handle</label>
+          <label for="handle">Your Bluesky or Atmosphere handle</label>
           <div class="input-wrapper">
             <input
               type="text"
@@ -446,7 +447,7 @@
         {/if}
 
         <button type="submit" class="btn btn-primary" disabled={busy}>
-          {isLoading ? 'Connecting...' : 'Log in'}
+          {isLoading ? 'Connecting...' : 'Sign in'}
         </button>
 
         {#if recentUsers.length > 0}
@@ -460,7 +461,7 @@
     {/if}
 
     <div class="signup">
-      <p class="signup-prompt">New to the Atmosphere?</p>
+      <p class="signup-prompt">No account yet?</p>
       <div class="signup-split" bind:this={signupRef}>
         <button
           type="button"
@@ -468,7 +469,7 @@
           disabled={busy}
           onclick={() => startSignup(providers[0].pds)}
         >
-          Sign up with {providers[0].name}
+          Create a {providers[0].name} account
         </button>
         <button
           type="button"
@@ -494,6 +495,7 @@
           </div>
         {/if}
       </div>
+      <p class="signup-hint">It's free, brings you back here, and you never have to post.</p>
     </div>
 
     <a href="/" class="back-link">Back to Home</a>
@@ -999,6 +1001,7 @@
   }
 
   .signup-hint {
+    text-wrap: balance;
     margin: 0.75rem 0 0;
     color: var(--color-text-secondary);
     font-size: var(--text-md);
