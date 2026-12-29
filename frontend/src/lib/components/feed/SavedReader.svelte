@@ -1,7 +1,7 @@
 <script lang="ts">
   import { formatReadTime } from '$lib/utils/readTime';
   import { goto } from '$app/navigation';
-  import { type FeedDisplayItem } from '$lib/stores/feedView.svelte';
+  import { isSavedRowArchived, type FeedDisplayItem } from '$lib/stores/feedView.svelte';
   import {
     normalizeDisplayItem,
     getAuthorLabel,
@@ -738,7 +738,7 @@
     }
   });
 
-  let isArchived = $derived(itemLabelsStore.isArchived(itemKey));
+  let isArchived = $derived(isSavedRowArchived(readerItem));
 
   // The Desk (stores/desk.svelte.ts): the pieces open in this sitting. Offered
   // only on a reader stack, since switching swaps the stack's open level, and not

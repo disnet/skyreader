@@ -164,7 +164,7 @@ On a phone, the Desk sits to either side of the article you're reading. Tap the 
 
 - **Move along**: swipe the small page left or right, or tap the one beside it to open it. You can also swipe the strip at the bottom without making the page small first. Dots on the strip show where you are among them.
 - **Find something else to read**: the dashed outline at the end is an empty place. Tap it or swipe to it to see what you saved lately, or search your Library. Choosing something opens it beside what you were reading, and both are kept.
-- **Follow a link**: tap a link and choose **Open in Skyreader**, or **Save and open** if you haven't saved it. The linked article opens beside the one you're reading, which is kept. The linked one is loose until you keep it or go on from it.
+- **Follow a link**: tap a link and choose **Open in Skyreader**, or **Save and open** if you haven't saved it. The linked article opens beside the one you're reading, which is kept. The linked one isn't pinned until you pin it or go on from it.
 - **Finish as you go**: when you choose **Done** for a piece that's on your Desk, the next one takes its place. **Undo** puts it back.
 
 If you'd rather not swipe, **Switch to another piece** under **More** lists everything on your Desk, and that's where you take pieces off.

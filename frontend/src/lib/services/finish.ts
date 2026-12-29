@@ -1,5 +1,4 @@
 import { goto } from '$app/navigation';
-import { page } from '$app/state';
 import {
   isSavedRowArchived,
   saveBehind,
@@ -7,6 +6,7 @@ import {
   type FeedDisplayItem,
 } from '$lib/stores/feedView.svelte';
 import { deskStore } from '$lib/stores/desk.svelte';
+import { savesStore } from '$lib/stores/saves.svelte';
 import { toastStore } from '$lib/stores/toast.svelte';
 import type { DeskEntry } from '$lib/utils/desk';
 import { flyToShelf } from '$lib/utils/flyToShelf';
@@ -36,13 +36,16 @@ export function setDone(
   { place = deskPlace(item.key), fly = true }: { place?: DeskPlace; fly?: boolean } = {}
 ): void {
   // A post that was put on the Desk without being saved isn't on the Shelf.
-  const shelved = done && !!saveBehind(item);
+  const saved = saveBehind(item);
+  const shelved = done && !!saved;
   if (shelved && fly) flyToShelf(item.key);
   void setSavedRowArchived(item, done);
 
   if (toast !== null) toastStore.remove(toast);
   const id = (toast = toastStore.add(''));
   const undo = () => {
+    // Deleted since: there's nothing to put back.
+    if (saved && !savesStore.articles.some((s) => s.rkey === saved.rkey)) return;
     void setSavedRowArchived(item, !done);
     if (!done || !place || deskStore.has(place.entry.key)) return;
     const { entry, at } = place;
@@ -58,7 +61,7 @@ export function setDone(
       label: 'Undo',
       run: undo,
       also:
-        shelved && page.url.pathname !== SHELF_PATH
+        shelved && location.pathname !== SHELF_PATH
           ? { label: 'Show', run: () => void goto(DONE_PATH) }
           : undefined,
     }

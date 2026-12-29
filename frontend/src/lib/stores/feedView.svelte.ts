@@ -224,7 +224,8 @@ export async function setSavedRowArchived(item: FeedDisplayItem, archived: boole
       const mutate = desired ? itemLabelsStore.archiveItem : itemLabelsStore.unarchiveItem;
       return mutate(key, 'saved');
     },
-    [item.key]
+    // Every copy's key when it goes back, whichever row it was done from.
+    archived ? [item.key] : [item.key, ...shelfStore.rowKeysDone(save)]
   );
 }
 

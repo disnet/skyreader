@@ -27,7 +27,9 @@ function isArchivedKey(key: string): boolean {
   return fixtures.archived.includes(key);
 }
 
-vi.mock('./shelf.svelte', () => ({ shelfStore: { isReference: () => false } }));
+vi.mock('./shelf.svelte', () => ({
+  shelfStore: { isReference: () => false, rowKeysDone: () => [] },
+}));
 vi.mock('./saves.svelte', () => ({
   savesStore: {
     get articles() {

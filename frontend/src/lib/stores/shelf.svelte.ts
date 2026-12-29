@@ -611,6 +611,11 @@ function createShelfStore() {
       .map(({ key }) => key);
   }
 
+  /** When it was done with (0 while it's in the Queue). */
+  function doneAt(save: SavedItem): number {
+    return itemLabelsStore.archivedAt(savedItemLabelKeys(save));
+  }
+
   async function setDone(save: SavedItem, done: boolean) {
     await setSavedItemArchived(
       save,
@@ -738,6 +743,8 @@ function createShelfStore() {
     collectionIdsFor,
     isDone,
     setDone,
+    doneAt,
+    rowKeysDone,
     isReference,
     letGo,
     itemsIn,

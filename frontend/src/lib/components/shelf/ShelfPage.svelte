@@ -51,7 +51,7 @@
   import { savedConnectionsStore } from '$lib/stores/savedConnections.svelte';
   import { savedWatchesStore } from '$lib/stores/savedWatches.svelte';
   import { type FeedDisplayItem } from '$lib/stores/feedView.svelte';
-  import { toggleDone } from '$lib/services/finish';
+  import { setDone, toggleDone } from '$lib/services/finish';
   import { auth } from '$lib/stores/auth.svelte';
   import { ownCollectionHref } from '$lib/services/rooms';
   import { sidebarStore } from '$lib/stores/sidebar.svelte';
@@ -105,7 +105,9 @@
 
   // The new design: the piles, or one of them open.
   let hasPiles = $derived(
-    newDesign.on && (shelfStore.collections.length > 0 || shelfStore.kept.length > 0)
+    newDesign.on &&
+      // Kept stays a page of its own once its last piece is out.
+      (shelfStore.collections.length > 0 || shelfStore.kept.length > 0 || collectionId === KEPT)
   );
   let front = $derived(hasPiles && !collectionId);
   let keptOpen = $derived(collectionId === KEPT);
@@ -272,15 +274,23 @@
     queue: found.length - finished.size,
     done: finished.size,
   });
-  let entries = $derived(
-    sortShelf(
-      show === 'all' ? found : found.filter((e) => finished.has(e) === (show === 'done')),
-      sort
-    )
-  );
+  let shown = $derived.by(() => {
+    if (show === 'all') return found;
+    if (show === 'queue') return found.filter((e) => !finished.has(e));
+    // Finishing one counts as reading it, so the last one done is first.
+    return [...finished].map((e) => ({
+      ...e,
+      lastActivityAt: Math.max(e.lastActivityAt, shelfStore.doneAt(e.save)),
+    }));
+  });
+  let entries = $derived(sortShelf(shown, sort));
   let entrySaves = $derived(entries.map((e) => e.save));
   let filtering = $derived(kind !== 'all' || show !== 'all' || query.trim().length > 0);
-  let inProgress = $derived(isEverything && !filtering ? continueReading(allEntries) : []);
+  let inProgress = $derived(
+    isEverything && !filtering
+      ? continueReading(allEntries.filter((e) => !shelfStore.isDone(e.save)))
+      : []
+  );
   let foundCollections = $derived.by(() => {
     const q = query.trim().toLowerCase();
     return front && q ? shelfStore.collections.filter((c) => c.name.toLowerCase().includes(q)) : [];
@@ -966,7 +976,7 @@
       {:else if keptOpen}
         <EmptyState
           title="Nothing kept here"
-          description="Everything you save is on your Shelf, under Everything."
+          description="Everything you save is still on your Shelf."
         />
       {:else}
         <EmptyState
@@ -993,7 +1003,7 @@
             isLast={index === entries.length - 1}
             onOpen={() => open(entry.save)}
             inKept={keptOpen}
-            onSetDone={(done) => void shelfStore.setDone(entry.save, done)}
+            onSetDone={(done) => setDone(displayItemFor(entry.save), done, { fly: false })}
             onDelete={() => void deleteSave(entry.save)}
             {selecting}
             selected={selecting && librarySelection.has(entry.save.rkey)}

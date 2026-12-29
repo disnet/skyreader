@@ -15,8 +15,8 @@ The **Shelf** (`/shelf`) is every save. The **Queue** (`/saved`) is the part sti
 `archived` label underneath) takes a save out of it, and it's still on the Shelf. The words are Done and
 **Put back in the Queue**, never archive or inbox, though the code keeps those names. Anything that finishes a
 piece from a page goes through `services/finish.ts` (`setDone`, `toggleDone`): one toast, with Undo and the way to
-the Shelf, and the piece seen flying there (`utils/flyToShelf.ts`). Where the piece stays in sight and says so
-itself (a Shelf card, the Save panel's box), it's `shelfStore.setDone`.
+the Shelf, and the piece seen flying there (`utils/flyToShelf.ts`). Only the Save panel's box, which says so
+itself, is `shelfStore.setDone`.
 
 The Queue has no view of what's done, only its search looks there too (`feedViewStore.savedView`, back to `inbox`
 when the search ends), and its foot links to `DONE_PATH`. A saved channel still has both views, **To read** and

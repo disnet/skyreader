@@ -1,6 +1,12 @@
 import { test, expect } from './fixtures';
 import { fromMore } from './reader-row';
-import { seedSavedArticle, seedShelfCollection } from './seed';
+import {
+  seedFeedItems,
+  seedItemLabel,
+  seedSavedArticle,
+  seedShelfCollection,
+  seedSubscription,
+} from './seed';
 
 // The Shelf: everything saved, read or not (the Queue is the part still to read),
 // and the collections that group it.
@@ -45,6 +51,63 @@ test.describe('Shelf', () => {
     await expect(
       authedPage.getByRole('button', { name: 'A Plain Webpage', exact: true })
     ).toHaveCount(0);
+  });
+
+  test('a piece done from its feed post goes back in the Queue from the Shelf', async ({
+    authedPage,
+    testUser,
+  }) => {
+    const feedUrl = `https://put-back-${testUser.did.split(':').pop()}.example/feed`;
+    const url = feedUrl.replace('/feed', '/post');
+    const guid = `${url}/`;
+    await seedSubscription(testUser, { feedUrl, title: 'Put Back' });
+    await seedFeedItems(feedUrl, [{ guid, url: guid, title: 'Finished Post' }]);
+    // The save answers to its own address, the feed's copy to the guid. Labelled
+    // by each, as Done on the feed's copy does.
+    const rkey = await seedSavedArticle(testUser, { url, title: 'Finished Post' });
+    for (const itemKey of [guid, rkey]) {
+      await seedItemLabel(testUser, { itemKey, itemType: 'saved', label: 'archived' });
+    }
+
+    await authedPage.goto('/feeds');
+    await expect(authedPage.getByText('Finished Post').first()).toBeVisible({ timeout: 15_000 });
+    await authedPage.goto('/shelf?show=done');
+    await authedPage.getByRole('button', { name: 'Finished Post', exact: true }).click();
+    const reader = authedPage.locator('.reader-overlay');
+    await expect(reader.getByRole('button', { name: /^Put back/ }).first()).toBeVisible();
+    await authedPage.keyboard.press('e');
+    await expect(authedPage.locator('.toast-container')).toContainText('Back in your Queue');
+    await authedPage.goto('/saved');
+    await expect(authedPage.locator('.bookmark-card')).toHaveText(/Finished Post/);
+  });
+
+  test('Done on the Shelf can be undone, and what was finished last is first', async ({
+    authedPage,
+    testUser,
+  }) => {
+    const day = 86_400_000;
+    for (const [i, title] of ['Newer One', 'Newer Two', 'Old One'].entries()) {
+      const url = `https://example.com/order-${i}`;
+      await seedSavedArticle(testUser, { url, title, savedAt: Date.now() - (i + 2) * day });
+      if (i < 2)
+        await seedItemLabel(testUser, { itemKey: url, itemType: 'saved', label: 'archived' });
+    }
+    await authedPage.goto('/shelf?show=queue');
+    const card = authedPage.locator('.shelf-card');
+    const finish = async () => {
+      await card.filter({ hasText: 'Old One' }).hover();
+      await card.filter({ hasText: 'Old One' }).locator('.menu-trigger').click();
+      await authedPage.getByRole('menuitem', { name: 'Done', exact: true }).click();
+      await expect(authedPage.getByRole('status')).toContainText("Done. It's on your Shelf");
+      await expect(card).toHaveCount(0);
+    };
+    await finish();
+    await authedPage.getByRole('status').getByRole('button', { name: 'Undo' }).click();
+    await expect(card).toHaveCount(1);
+    await finish();
+    await authedPage.getByRole('button', { name: /^Done/ }).click();
+    await expect(card).toHaveCount(3);
+    await expect(card.first()).toContainText('Old One');
   });
 
   test('Done in the Queue leaves a save on the Shelf, marked done', async ({
