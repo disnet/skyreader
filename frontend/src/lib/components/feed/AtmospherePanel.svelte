@@ -1271,7 +1271,7 @@
                 </div>
               {/each}
             </dl>
-            <p>
+            <div class="meanings-note">
               Anyone can see what you add. Your Atmosphere account, the one you’re signed in with
               here, works in Bluesky, Margin and Semble too.
               <a
@@ -1280,7 +1280,7 @@
                 rel="noopener"
                 onclick={(e) => e.stopPropagation()}>More about these words</a
               >
-            </p>
+            </div>
           </div>
         {/if}
       </div>
@@ -2897,7 +2897,7 @@
     margin: 0 0 0 0.25rem;
   }
 
-  .compose-meanings p {
+  .meanings-note {
     margin: 0.5rem 0 0;
   }
 
