@@ -218,9 +218,10 @@
     view = open ? 'share' : 'toolbar';
     await tick();
     positionMenu();
-    menuEl
-      ?.querySelector<HTMLElement>(open ? '.share-choice:not(.back)' : '.share-btn')
-      ?.focus({ preventScroll: true });
+    // The list itself, not its first choice: a held Enter, or a Space meant to
+    // scroll, would publish.
+    const to = open ? menuEl : menuEl?.querySelector<HTMLElement>('.share-btn');
+    to?.focus({ preventScroll: true });
   }
 
   // A step moves the passage (and may grow it onto more lines): follow it.
@@ -233,6 +234,8 @@
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
+      // Held, it steps back once.
+      if (e.repeat) return;
       if (view === 'share') void showShare(false);
       else onClose();
     }
@@ -318,6 +321,13 @@
   bind:this={menuEl}
   onclick={(e) => e.stopPropagation()}
   onmousedown={(e) => e.stopPropagation()}
+  role={view === 'share' ? 'group' : undefined}
+  aria-label={view === 'share' ? 'Share this passage' : undefined}
+  tabindex={view === 'share' ? -1 : undefined}
+  onkeydown={(e) => {
+    // The list's keys are its own, not the page's behind it.
+    if (view === 'share' && !e.metaKey && !e.ctrlKey && !e.altKey) e.stopPropagation();
+  }}
 >
   {#if view === 'note'}
     <textarea
@@ -368,21 +378,26 @@
       {/if}
     </div>
   {:else if view === 'share'}
-    <button class="share-choice back" onclick={() => showShare(false)}>
+    <!-- A list opened by a click can land under the pointer: the second click of
+         a double click is not a choice. -->
+    <button
+      class="share-choice back"
+      aria-label="Back from Share"
+      onclick={(e) => e.detail <= 1 && showShare(false)}
+    >
       <Icon name="chevron-left" size={18} />
       <span class="share-text">
         <span class="share-label">Share</span>
-        {#if mode !== 'create'}
-          <span class="share-hint">
-            {marginSaved ? 'Already public on Margin' : 'Only you can see this highlight now'}
-          </span>
-        {/if}
+        <span class="share-hint">
+          {marginSaved ? 'Public on Margin' : 'Nothing is sent until you choose'}
+        </span>
       </span>
     </button>
     {#each shareChoices as choice (choice.label)}
       <button
         class="share-choice"
-        onclick={() => {
+        onclick={(e) => {
+          if (e.detail > 1) return;
           choice.run();
           onClose();
         }}
@@ -862,10 +877,15 @@
     gap: 0;
     width: max-content;
     max-width: min(20rem, calc(100vw - 1rem));
+    max-height: calc(100dvh - 1rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    outline: none;
   }
 
   .share-choice {
     display: flex;
+    flex-shrink: 0;
     align-items: center;
     gap: 0.75rem;
     padding: 0.5rem 0.625rem;

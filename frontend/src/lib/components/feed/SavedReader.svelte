@@ -1944,6 +1944,8 @@
     // And so does the list beside the page, for what moves in it.
     const inList = !!target?.closest('.place-list');
     if (inList && /^(Escape|Enter| |j|k|ArrowUp|ArrowDown)$/.test(e.key)) return;
+    // And a highlight's Share list.
+    if (target?.closest('.highlight-popover.share-view')) return;
     // The details editor floats over the reader: its keys are its own.
     if (savesStore.editing) return;
     // So are the link menu's, and the Save panel it opens: Escape there puts

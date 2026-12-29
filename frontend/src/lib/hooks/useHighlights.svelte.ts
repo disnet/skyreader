@@ -1698,7 +1698,6 @@ export function useHighlights(params: HighlightParams) {
     applyHighlights,
     popoverAnchorRect,
     createHighlightFromPopover,
-    createHighlightFromPopoverToMargin,
     saveNoteFromPopover,
     removeHighlightFromPopover,
     adjustHighlightRange,
@@ -1711,6 +1710,9 @@ export function useHighlights(params: HighlightParams) {
     closePopover,
     toggleParagraphHighlight,
     // A Margin note is anchored on the article's link, so it needs a URL.
+    get createHighlightFromPopoverToMargin() {
+      return !params.itemUrl?.() ? undefined : createHighlightFromPopoverToMargin;
+    },
     get savePopoverHighlightToMargin() {
       return !params.itemUrl?.() ? undefined : savePopoverHighlightToMargin;
     },

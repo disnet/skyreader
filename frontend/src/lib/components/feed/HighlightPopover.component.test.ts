@@ -53,7 +53,8 @@ describe('HighlightPopover sharing', () => {
       'Post to Bluesky',
       'Download as image',
     ]);
-    expect(document.body.textContent).toContain('Only you can see this highlight now');
+    // Focus is on the list, not a choice: the next key press publishes nothing.
+    expect(document.activeElement).toBe(document.querySelector('.highlight-popover'));
     expect(calls.onSaveToMargin).not.toHaveBeenCalled();
 
     await press('Publish to Margin');
@@ -66,16 +67,28 @@ describe('HighlightPopover sharing', () => {
     expect(document.querySelector('.popover-status')?.textContent?.trim()).toBe('Public');
     await press('Share');
     expect(names()).not.toContain('Publish to Margin');
-    expect(document.body.textContent).toContain('Already public on Margin');
+    expect(document.body.textContent).toContain('Public on Margin');
+  });
+
+  it('ignores the second click of a double click on Share', async () => {
+    const calls = open();
+    await press('Share');
+    const second = new MouseEvent('click', { bubbles: true, detail: 2 });
+    buttons().at(-1)!.dispatchEvent(second);
+    expect(calls.onDownloadImage).not.toHaveBeenCalled();
+    expect(calls.onClose).not.toHaveBeenCalled();
   });
 
   it('goes back to the toolbar on Escape, then closes', async () => {
     const calls = open();
     await press('Share');
-    const escape = () =>
-      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    const escape = (repeat = false) =>
+      document.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, repeat })
+      );
     escape();
     await tick();
+    escape(true);
     expect(names()).toContain('Note');
     expect(calls.onClose).not.toHaveBeenCalled();
     escape();

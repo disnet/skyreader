@@ -22,7 +22,7 @@ With Skyreader you can:
 
 Double-tap or double-click any paragraph to quickly make a highlight. Take a note in the margin to start deeply engaging with the text. Try it here!
 
-Your highlights and notes are private by default, but you can also share them publicly to start a conversation. Tap the Margin button to make it public or the Bluesky button to draft a Bluesky post with the quoted text.
+Your highlights and notes are private by default, but you can also share them publicly to start a conversation. Tap a highlight and choose **Share**. **Publish to Margin** puts the highlight where anyone can see it, on Margin, an app for notes on web pages. **Post to Bluesky** drafts a post with the quoted text.
 
 ## Saving articles to read later
 

@@ -114,7 +114,7 @@ Selecting text brings up **Words · Sentence · Paragraph** and **Highlight** (p
 Click or tap a highlight for everything else:
 
 - **Note** adds your own thoughts beside it.
-- **Share** lists the places you can send it: publish it to Margin, connect the article on Semble, post the passage to Bluesky, or download it as an image. The first three are public, and each says so. Opening **Share** doesn't send anything; the highlight stays private until you choose **Publish to Margin**.
+- **Share** lists the places you can send it: publish it to Margin, connect the article on Semble, post the passage to Bluesky, or download it as an image. The first three are public, and each says so. Opening **Share** doesn't send anything; you choose from the list first.
 - The trash can removes the highlight.
 
 A highlight you've published says **Public** beside **Note**. Drag the handles at either end of a highlight to adjust what it covers.
