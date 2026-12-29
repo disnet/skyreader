@@ -87,7 +87,11 @@
               class="keep"
               aria-label={`Keep “${piece.title}” on the Desk`}
               title="Keep it on your Desk, or the next piece you open takes its place"
-              onclick={() => deskStore.keep(piece)}
+              onclick={(e) => {
+                // The button goes, and the focus with it.
+                e.currentTarget.closest('li')?.querySelector<HTMLElement>('.off')?.focus();
+                deskStore.keep(piece);
+              }}
             >
               <Icon name="pin" size={14} />
               Keep
@@ -119,7 +123,12 @@
     {/if}
     {#if onPick}
       <li class="end" class:only={pieces.length === 0}>
-        <DeskTile label="Pick something to read" dialog="Find something to read" dashed>
+        <DeskTile
+          label="Pick something to read"
+          dialog="Find something to read"
+          shift={pieces.length > 0 ? END - PIECE : 0}
+          dashed
+        >
           <Icon name="plus" size={22} />
           <span>Pick something to read</span>
           {#snippet panel(close)}

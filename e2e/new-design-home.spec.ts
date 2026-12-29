@@ -222,6 +222,11 @@ test.describe('Home as the Desk', () => {
     await expect(more).toHaveAccessibleName('6 more on your Desk');
     await expect(more).toBeInViewport({ ratio: 1 });
     await expect(sheets(page).first()).toContainText('Paragraph 0 of');
+    await emptyPlace(page).click();
+    await expect(page.getByRole('dialog', { name: 'Find something to read' })).toBeInViewport({
+      ratio: 1,
+    });
+    await page.keyboard.press('Escape');
 
     await more.click();
     await expect(list.getByRole('listitem')).toHaveCount(6);

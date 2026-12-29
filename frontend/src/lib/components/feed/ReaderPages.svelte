@@ -417,7 +417,8 @@
     });
     if (back || !moved) return;
     deskStore.arrange(kept);
-    deskStore.keep(moved);
+    // An open page may be one that can't lie on the Desk, or was taken off it.
+    if (deskStore.holds(moved)) deskStore.keep(moved);
   }
 
   /** Make a change to where things stand, and have them go there from where they are. */

@@ -2948,9 +2948,10 @@
     onArchive?.();
     offerUndo(item, was, place);
   }
-  /** From the stepped back page, the next piece on the Desk takes its place. */
+  /** From the stepped back page, the next piece on the Desk takes its place. A loose
+   *  one was only looked into, from the list it goes back to. */
   async function archiveFromStage() {
-    const { next } = desk;
+    const next = loose ? undefined : desk.next;
     if (next && (await desk.step(next))) return;
     // Null once it's done: they left for another piece, or closed the reader, on the way.
     if (!next || archiving) archiveWithUndo();

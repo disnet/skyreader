@@ -747,6 +747,15 @@ test.describe('Reading on the ground', () => {
     await page.reload();
     await expect(reader(page).locator('.reader-title')).toHaveText('First Piece');
     expect(await desk()).toEqual(['~First Piece', 'Third Piece', 'Second Piece']);
+
+    // What's kept in one tab isn't written over by another.
+    const other = await page.context().newPage();
+    await openQueue(other);
+    await reader(page).getByRole('button', { name: 'Keep', exact: true }).click();
+    await open(other, 'Fourth Piece');
+    await expect
+      .poll(desk)
+      .toEqual(['~Fourth Piece', 'First Piece', 'Third Piece', 'Second Piece']);
   });
 
   test('Escape puts a highlight’s menu away before the page, and held it closes one thing', async ({

@@ -356,6 +356,23 @@ test('archiving brings the next one in, still small, with a way back', async ({
   await expect(page.locator('.bookmark-title', { hasText: NAMES[1] })).toBeVisible();
 });
 
+test('one only looked into goes back to its list when archived', async ({
+  authedPage: page,
+  testUser,
+}) => {
+  await seed(testUser);
+  await open(page, NAMES[0]);
+  await choose(page, NAMES[1]);
+  await page.goBack();
+  await page.locator('.bookmark-title', { hasText: NAMES[2] }).click();
+  await settled(page);
+  await stepBack(page);
+  await expect(dots(page)).toHaveCount(3);
+  await drag(page, [195, 400], [195, 200]);
+  await expect(overlay(page)).toHaveCount(0);
+  await expect(page.locator('.bookmark-title', { hasText: NAMES[2] })).toHaveCount(0);
+});
+
 test('leaving on the way to another piece closes the reader', async ({
   authedPage: page,
   testUser,

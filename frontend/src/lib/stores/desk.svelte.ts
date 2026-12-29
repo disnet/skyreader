@@ -128,6 +128,14 @@ function createDeskStore() {
       madeWay = link = null;
       desk = next ? readStored(next) : EMPTY_DESK;
     });
+    // Another tab's change: writing over it would take off what was kept there.
+    $effect(() => {
+      const changed = (e: StorageEvent) => {
+        if (owner && e.key === deskStorageKey(owner)) desk = readStored(owner);
+      };
+      window.addEventListener('storage', changed);
+      return () => window.removeEventListener('storage', changed);
+    });
   });
 
   // Taken out of the Library, from wherever that was done.
@@ -162,6 +170,7 @@ function createDeskStore() {
     /** Lay down a piece just opened, loose, right after the one whose link it is. */
     lay(entry: DeskEntry, after?: DeskEntry) {
       if (lying(entry)) return;
+      if (!after) link = null;
       madeWay = desk.entries.find((e) => e.loose) ?? null;
       commit(layOnDesk(desk, asPut(entry), row, after));
     },
@@ -174,7 +183,10 @@ function createDeskStore() {
     keep,
     /** Let the next piece opened take this one's place. */
     loosen(entry: DeskEntry) {
-      if (lying(entry)) commit(loosenOnDesk(desk, entry));
+      const there = lying(entry);
+      if (!there || there.loose) return;
+      madeWay = desk.entries.find((e) => e.loose) ?? null;
+      commit(loosenOnDesk(desk, entry));
     },
     /**
      * The reader goes on from `entry` to `key`, which keeps it. Going back to the

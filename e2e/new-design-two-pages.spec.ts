@@ -530,6 +530,11 @@ test.describe('On a wide window', () => {
     await reader(page, 'First Piece').getByRole('button', { name: 'Keep', exact: true }).click();
     await reader(page, 'Second Piece').getByText('Paragraph 3 of').click();
     await expect.poll(desk).toEqual(['~Second Piece', 'First Piece']);
+    // Letting it go puts the other out, until that one's gone to again.
+    await reader(page, 'First Piece').getByRole('button', { name: 'Kept', exact: true }).click();
+    await expect.poll(desk).toEqual(['~First Piece']);
+    await reader(page, 'Second Piece').getByText('Paragraph 5 of').click();
+    await expect.poll(desk).toEqual(['~Second Piece']);
   });
 
   test('a Desk piece that is gone leaves the open page open', async ({
