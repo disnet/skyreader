@@ -617,8 +617,8 @@
   {/if}
 {/snippet}
 
-<div class="highlights-page" class:lies-on-ground={newDesign.active}>
-  {#if newDesign.active}
+<div class="highlights-page" class:lies-on-ground={newDesign.on}>
+  {#if newDesign.on}
     <div class="title-row">
       <PageTitle title="Highlights">{@render review()}</PageTitle>
     </div>
@@ -1720,6 +1720,14 @@
     .highlights-page {
       padding-top: 0.5rem;
       padding-bottom: calc(var(--bottom-bar-height) + var(--safe-area-bottom) + 1rem);
+    }
+
+    :global(html.new-design) .highlights-page {
+      padding-top: 0;
+    }
+
+    .title-row {
+      padding: 0;
     }
 
     /* The page itself scrolls here, up under the status bar. */

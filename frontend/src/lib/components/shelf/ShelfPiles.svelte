@@ -235,6 +235,15 @@
     list-style: none;
   }
 
+  /* Two side by side on a phone. */
+  @media (--shell-mobile) {
+    .piles {
+      --pile-height: 8.5rem;
+      grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+      gap: 1.5rem 0.875rem;
+    }
+  }
+
   li {
     position: relative;
     min-width: 0;
@@ -272,6 +281,12 @@
 
   .pile:hover .cover {
     transform: translate(calc(var(--under, 0) * 1.0625rem), calc(var(--under, 0) * -0.8125rem));
+  }
+
+  @media (--shell-mobile) {
+    .cover {
+      inset: 1.125rem 1.25rem 0 0;
+    }
   }
 
   .cover.empty {

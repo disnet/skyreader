@@ -1148,13 +1148,14 @@
 <div class="review-page">
   <!-- Above the shell breakpoint the bar moves into the toolbar strip, like
        every other page's; below it, it stays on the page, because the mobile
-       bottom bar has nowhere to put the deck's progress or its settings. The
+       bottom bar has nowhere to put the deck's progress or its settings. (In the
+       new design it's beside the page's name on both.) The
        two are rendered one at a time rather than moved back and forth, so only
        one copy of the controls is ever live. -->
-  {#if mobileStore.isMobile}
-    <header class="review-header">{@render reviewBar()}</header>
-  {:else if newDesign.active}
+  {#if newDesign.on}
     <div use:shellToolbar><PageTitle title="Review">{@render deckControls()}</PageTitle></div>
+  {:else if mobileStore.isMobile}
+    <header class="review-header">{@render reviewBar()}</header>
   {:else}
     <header class="review-header in-shell" use:shellToolbar>{@render reviewBar()}</header>
   {/if}

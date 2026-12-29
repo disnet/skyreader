@@ -1449,13 +1449,13 @@
           </div>
           <div class="row">
             <SettingToggle
-              label="Use the new desktop design"
+              label="Use the new design"
               checked={preferences.newDesign}
               onchange={(on) => preferences.setNewDesign(on)}
             >
-              Your places are in a bar at the top, and what you read opens as a page beside your
-              notes and the rest of your Desk. Turn it off to go back to the sidebar for now. For
-              wide windows, and only on this device.
+              Your places are in a bar, at the top of a wide window and at the bottom on a phone,
+              and what you're reading lies open on Home. Turn it off to go back to the old design
+              for now, only on this device.
             </SettingToggle>
           </div>
         </div>

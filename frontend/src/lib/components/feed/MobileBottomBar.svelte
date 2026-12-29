@@ -1,4 +1,7 @@
 <script lang="ts">
+  // The bar at the bottom of a phone's page. In the new design it's the places in
+  // a pill, and the rest is at the top right (PlacesEnd) and beside the page's name.
+  import { page } from '$app/stores';
   import Icon from '$lib/components/Icon.svelte';
   import { sidebarStore } from '$lib/stores/sidebar.svelte';
   import { notificationsStore } from '$lib/stores/notifications.svelte';
@@ -6,6 +9,9 @@
   import { searchStore } from '$lib/stores/search.svelte';
   import { canUseSearch } from '$lib/utils/search';
   import { appManager } from '$lib/stores/app.svelte';
+  import { newDesign } from '$lib/stores/newDesign.svelte';
+  import { useNewInFeeds } from '$lib/hooks/useNewInFeeds.svelte';
+  import { PLACES, placeFor } from '$lib/utils/newDesign';
   import { bottomRail } from '$lib/stores/bottomRail.svelte';
   import { bottomBarInset } from '$lib/stores/bottomBarInset.svelte';
 
@@ -40,6 +46,19 @@
     searchActive = false,
   }: Props = $props();
 
+  let current = $derived(placeFor($page.url));
+  const feeds = useNewInFeeds(
+    () => $page.url,
+    () => newDesign.on && current !== 'feeds'
+  );
+
+  /** The place you're at already goes back to its top. */
+  function goTo(e: MouseEvent, href: string) {
+    if ($page.url.pathname + $page.url.search !== href) return;
+    e.preventDefault();
+    onScrollToTop();
+  }
+
   // Full-text search rides the bar on every page that has one, so it's a thumb
   // away wherever you are — the phone has no `/` key.
   let fullTextSearch = $derived(canUseSearch(auth.user));
@@ -69,7 +88,7 @@
   });
 
   $effect(() => {
-    if (!controlsVisible) return;
+    if (!controlsVisible || newDesign.on) return;
     return bottomRail.claim();
   });
 
@@ -84,94 +103,118 @@
   });
 </script>
 
-<div class="mobile-bottom-bar" class:hidden={!controlsVisible} bind:clientHeight={barHeight}>
-  <div class="bar-rail" class:refreshing class:completing aria-hidden="true">
-    <div class="bar-rail-sweep"></div>
+{#if newDesign.on}
+  <div
+    class="mobile-bottom-bar floats"
+    class:hidden={!controlsVisible}
+    bind:clientHeight={barHeight}
+  >
+    <nav class="places" aria-label="Places">
+      {#each PLACES as { place, label, href, icon } (place)}
+        <a
+          {href}
+          aria-current={current === place ? 'page' : undefined}
+          onclick={(e) => goTo(e, href)}
+        >
+          <Icon name={icon} size={20} />
+          {label}
+          {#if place === 'feeds' && feeds.isNew}
+            <span class="new-dot" role="img" aria-label="New since your last visit"></span>
+          {/if}
+        </a>
+      {/each}
+    </nav>
   </div>
+{:else}
+  <div class="mobile-bottom-bar" class:hidden={!controlsVisible} bind:clientHeight={barHeight}>
+    <div class="bar-rail" class:refreshing class:completing aria-hidden="true">
+      <div class="bar-rail-sweep"></div>
+    </div>
 
-  <div class="bar-row">
-    <button class="view-switcher" onclick={onOpenFeedSwitcher} aria-label="Switch feed">
-      <Icon name="layers" size={20} />
-      <span class="view-name">{currentTitle}</span>
-    </button>
+    <div class="bar-row">
+      <button class="view-switcher" onclick={onOpenFeedSwitcher} aria-label="Switch feed">
+        <Icon name="layers" size={20} />
+        <span class="view-name">{currentTitle}</span>
+      </button>
 
-    <div class="bar-actions">
-      <!-- Opens the Add modal (add/AddModal.svelte), which the sidebar renders
+      <div class="bar-actions">
+        <!-- Opens the Add modal (add/AddModal.svelte), which the sidebar renders
            once for the whole app. -->
-      <button
-        class="bar-btn"
-        class:active={sidebarStore.addModalTab !== null}
-        onclick={() => sidebarStore.openAddModal()}
-        aria-haspopup="dialog"
-        aria-label="Add"
-        title="Add"
-      >
-        <Icon name="plus" size={20} />
-      </button>
-      <button
-        class="bar-btn"
-        onclick={onOpenNotifications}
-        aria-label={notificationsStore.unreadCount > 0
-          ? `Notifications, ${notificationsStore.unreadCount} unread`
-          : 'Notifications'}
-        title="Notifications"
-      >
-        <Icon name="bell" size={20} />
-        {#if notificationsStore.unreadCount > 0}
-          <span class="notif-count"
-            >{notificationsStore.unreadCount > 99 ? '99+' : notificationsStore.unreadCount}</span
+        <button
+          class="bar-btn"
+          class:active={sidebarStore.addModalTab !== null}
+          onclick={() => sidebarStore.openAddModal()}
+          aria-haspopup="dialog"
+          aria-label="Add"
+          title="Add"
+        >
+          <Icon name="plus" size={20} />
+        </button>
+        <button
+          class="bar-btn"
+          onclick={onOpenNotifications}
+          aria-label={notificationsStore.unreadCount > 0
+            ? `Notifications, ${notificationsStore.unreadCount} unread`
+            : 'Notifications'}
+          title="Notifications"
+        >
+          <Icon name="bell" size={20} />
+          {#if notificationsStore.unreadCount > 0}
+            <span class="notif-count"
+              >{notificationsStore.unreadCount > 99 ? '99+' : notificationsStore.unreadCount}</span
+            >
+          {/if}
+        </button>
+        {#if fullTextSearch}
+          <button
+            class="bar-btn"
+            class:active={searchStore.isOpen}
+            onclick={() => searchStore.open()}
+            aria-label="Search"
+            title="Search"
           >
+            <Icon name="search" size={20} />
+          </button>
+        {:else if onOpenSearch}
+          <button
+            class="bar-btn"
+            class:has-filters={searchActive}
+            onclick={onOpenSearch}
+            aria-label="Search saved items"
+            title="Search saved"
+          >
+            <Icon name="search" size={20} />
+            {#if searchActive}
+              <span class="filter-dot"></span>
+            {/if}
+          </button>
         {/if}
-      </button>
-      {#if fullTextSearch}
+        {#if !hideFilterButton}
+          <button
+            class="bar-btn"
+            class:has-filters={hasActiveFilters}
+            onclick={onOpenFilterSheet}
+            aria-label="View options"
+            title="View options"
+          >
+            <Icon name="sliders" size={20} />
+            {#if hasActiveFilters}
+              <span class="filter-dot"></span>
+            {/if}
+          </button>
+        {/if}
         <button
           class="bar-btn"
-          class:active={searchStore.isOpen}
-          onclick={() => searchStore.open()}
-          aria-label="Search"
-          title="Search"
+          onclick={onScrollToTop}
+          aria-label="Scroll to top"
+          title="Scroll to top"
         >
-          <Icon name="search" size={20} />
+          <Icon name="arrow-up" size={20} />
         </button>
-      {:else if onOpenSearch}
-        <button
-          class="bar-btn"
-          class:has-filters={searchActive}
-          onclick={onOpenSearch}
-          aria-label="Search saved items"
-          title="Search saved"
-        >
-          <Icon name="search" size={20} />
-          {#if searchActive}
-            <span class="filter-dot"></span>
-          {/if}
-        </button>
-      {/if}
-      {#if !hideFilterButton}
-        <button
-          class="bar-btn"
-          class:has-filters={hasActiveFilters}
-          onclick={onOpenFilterSheet}
-          aria-label="View options"
-          title="View options"
-        >
-          <Icon name="sliders" size={20} />
-          {#if hasActiveFilters}
-            <span class="filter-dot"></span>
-          {/if}
-        </button>
-      {/if}
-      <button
-        class="bar-btn"
-        onclick={onScrollToTop}
-        aria-label="Scroll to top"
-        title="Scroll to top"
-      >
-        <Icon name="arrow-up" size={20} />
-      </button>
+      </div>
     </div>
   </div>
-</div>
+{/if}
 
 <style>
   /* Flat, opaque, edge to edge — built like the reader's bar: a rail across the
@@ -191,6 +234,69 @@
     background: var(--color-bg);
     z-index: 10;
     transition: transform 0.25s ease;
+  }
+
+  /* The new design's: a pill over the page, which shows on either side of it. */
+  .mobile-bottom-bar.floats {
+    padding: 0 0.75rem calc(0.5rem + env(safe-area-inset-bottom, 0px));
+    background: none;
+    pointer-events: none;
+  }
+
+  .places {
+    display: flex;
+    width: 100%;
+    max-width: 26rem;
+    margin: 0 auto;
+    padding: 4px;
+    border-radius: 999px;
+    background: var(--ground-card);
+    box-shadow:
+      0 8px 28px rgba(15, 31, 46, 0.18),
+      0 0 0 1px color-mix(in srgb, var(--ground-dim) 25%, transparent);
+    pointer-events: auto;
+  }
+
+  .hidden .places {
+    pointer-events: none;
+  }
+
+  .places a {
+    position: relative;
+    flex: 1 1 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    min-width: 0;
+    padding: 0.375rem 0 0.3125rem;
+    border-radius: 999px;
+    color: var(--color-text);
+    font-size: var(--text-2xs);
+    font-weight: var(--weight-medium);
+    line-height: 1.3;
+    text-decoration: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .places a[aria-current='page'] {
+    background: var(--color-sidebar-active);
+    color: var(--color-primary);
+  }
+
+  .places a:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: -2px;
+  }
+
+  .new-dot {
+    position: absolute;
+    top: 0.375rem;
+    left: calc(50% + 0.625rem);
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--color-primary);
   }
 
   /* The rail: the bar's top edge and its refresh indicator in one element. Idle

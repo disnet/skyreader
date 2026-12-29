@@ -220,19 +220,19 @@
 
 <div
   class="bookmark-list"
-  class:tiles={newDesign.active}
-  class:lies-on-ground={newDesign.active}
+  class:tiles={newDesign.on}
+  class:lies-on-ground={newDesign.on}
   class:hidden-behind-reader={readerItem !== null}
   class:selecting
 >
   {#each feedViewStore.savedItems as displayItem, index (displayItem.key)}
     {@const age = ages[index] !== ages[index - 1] ? ages[index] : null}
-    {#if age && !newDesign.active}<h2 class="age">{age}</h2>{/if}
+    {#if age && !newDesign.on}<h2 class="age">{age}</h2>{/if}
     <div class="slot" bind:this={articleElements[index]}>
-      {#if age && newDesign.active}<h2 class="age">{age}</h2>{/if}
+      {#if age && newDesign.on}<h2 class="age">{age}</h2>{/if}
       <SavedCard
         {displayItem}
-        tile={newDesign.active}
+        tile={newDesign.on}
         selected={feedViewStore.selectedKey === displayItem.key}
         onOpen={() => openReader(displayItem)}
         onHover={() => handleSelect(index)}
@@ -307,6 +307,22 @@
     grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
     gap: 2.25rem 1rem;
     padding: 1.75rem 1rem 1.5rem;
+  }
+
+  @media (--shell-mobile) {
+    .bookmark-list.tiles {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0.625rem;
+      padding-top: 0.25rem;
+    }
+
+    .slot:has(> .age):not(:first-child) {
+      margin-top: 0.875rem;
+    }
+
+    .bookmark-list.tiles .age {
+      position: static;
+    }
   }
 
   .tiles > :global(:not(.slot)) {

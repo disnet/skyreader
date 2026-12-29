@@ -6,6 +6,7 @@
   import DeskFind from '$lib/components/feed/DeskFind.svelte';
   import DeskSpine from '$lib/components/feed/DeskSpine.svelte';
   import DeskTile from '$lib/components/feed/DeskTile.svelte';
+  import { mobileStore } from '$lib/stores/mediaQuery.svelte';
   import { deskStore } from '$lib/stores/desk.svelte';
   import type { SavedItem } from '$lib/types';
   import type { FeedDisplayItem } from '$lib/stores/feedView.svelte';
@@ -33,7 +34,13 @@
   let { pieces, onOpen, onPick }: Props = $props();
 
   let width = $state(0);
-  let layout = $derived(homeDeskLayout(width, pieces.length, !!onPick));
+  // A phone's Desk is swiped across, every piece open.
+  let swiped = $derived(mobileStore.isMobile);
+  let layout = $derived(
+    swiped
+      ? { open: pieces.length, spine: SPINE, scroll: null }
+      : homeDeskLayout(width, pieces.length, !!onPick)
+  );
   let scroll = $derived(layout.scroll);
   let closed = $derived(pieces.slice(layout.open));
 
@@ -69,7 +76,7 @@
       </button>
     {/if}
   </div>
-  <ul class="strip" bind:clientWidth={width} bind:this={strip}>
+  <ul class="strip" class:swiped bind:clientWidth={width} bind:this={strip}>
     {#each pieces.slice(0, layout.open) as piece (piece.key)}
       <li class:loose={piece.loose}>
         <DeskSheet
@@ -143,11 +150,11 @@
         <DeskTile
           label="Find something to read"
           dialog="Find something to read"
-          shift={pieces.length > 0 ? SPINE - PIECE : 0}
+          shift={pieces.length > 0 && !swiped ? SPINE - PIECE : 0}
           dashed
         >
           <Icon name="plus" size={22} />
-          {#if pieces.length === 0}<span>Find something to read</span>{/if}
+          {#if pieces.length === 0 || swiped}<span>Find something to read</span>{/if}
           {#snippet panel(close)}
             <DeskFind
               onchoose={(save) => {
@@ -170,6 +177,32 @@
     margin: 0;
     padding: 0.5rem 0 1.5rem;
     list-style: none;
+  }
+
+  /* One page in the middle, and the edge of the next beside it. */
+  .swiped {
+    --page: min(76vw, 320px);
+    gap: 14px;
+    /* Out to the screen's edges, past Home's own padding. */
+    margin-inline: -0.75rem;
+    padding: 0.75rem calc((100vw - var(--page)) / 2) 1rem;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+  }
+
+  .swiped > li {
+    width: var(--page);
+    scroll-snap-align: center;
+  }
+
+  .strip.swiped > .end {
+    width: var(--page);
+  }
+
+  .swiped > .end :global(.panel) {
+    width: 100%;
   }
 
   li {

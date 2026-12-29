@@ -259,7 +259,7 @@
   }
 
   // Feeds in the new design has no list at its side: channels and sources are tabs over it.
-  let showTabs = $derived(newDesign.active && mode === 'feed');
+  let showTabs = $derived(newDesign.on && mode === 'feed');
 
   // Edit modal state
   let editingSubscription = $state<Subscription | null>(null);
@@ -271,6 +271,18 @@
       editingSubscription = sub;
       editModalOpen = true;
     }
+  }
+
+  function openSwitcher() {
+    perfBegin(PERF_SHEET_OPEN);
+    feedSwitcherOpen = true;
+  }
+
+  function openOptions() {
+    filterSheetInitialTab = 'filters';
+    editingChannelId = feedViewStore.activeFilteredView?.id ?? null;
+    channelCreateMode = false;
+    filterSheetOpen = true;
   }
 
   function closeEditModal() {
@@ -737,11 +749,14 @@
 {#snippet backing()}<QueueBacking />{/snippet}
 
 {#snippet queueTools()}
-  <RefreshButton
-    lastRefreshAt={appManager.lastRefreshAt}
-    isRefreshing={appManager.isRefreshing}
-    onRefresh={handleRefreshWithToast}
-  />
+  <!-- A phone pulls the list down to refresh. -->
+  {#if !mobileStore.isMobile || !syncStore.isOnline}
+    <RefreshButton
+      lastRefreshAt={appManager.lastRefreshAt}
+      isRefreshing={appManager.isRefreshing}
+      onRefresh={handleRefreshWithToast}
+    />
+  {/if}
   <button
     class="search-saved"
     aria-label="Search saved items"
@@ -767,7 +782,7 @@
       ? 'var(--bottom-bar-height)'
       : '0px'}
   >
-    {#if !readerOpen && !(newDesign.active && isSavedView)}
+    {#if !readerOpen && !(newDesign.on && isSavedView)}
       <FeedPageHeader
         title={pageTitle}
         feedId={feedViewStore.feedFilter ? parseInt(feedViewStore.feedFilter) : undefined}
@@ -781,6 +796,8 @@
           ? markAllAsReadInCurrentView
           : undefined}
         {showTabs}
+        onOpenSwitcher={mode === 'linkblog' ? undefined : openSwitcher}
+        onOpenOptions={openOptions}
         onEdit={feedViewStore.feedFilter || showTabs ? handleEditFeed : undefined}
         onDelete={feedViewStore.feedFilter || showTabs ? removeFeed : undefined}
         showSourceFilter={mode !== 'linkblog' &&
@@ -797,9 +814,9 @@
         <LinkblogIntro />
       {/if}
       {#if isSavedView && !readerOpen}
-        {#if newDesign.active}
+        {#if newDesign.on}
           <!-- A channel of saves is one of Feeds' channels; the Queue is a place. -->
-          {#if feedViewStore.isSavedChannel}
+          {#if feedViewStore.isSavedChannel && !mobileStore.isMobile}
             <div use:shellToolbar>
               <FeedTabs title={pageTitle} onEditSource={handleEditFeed} onRemoveSource={removeFeed}>
                 {@render queueTools()}
@@ -807,7 +824,12 @@
             </div>
           {:else}
             <div class="lies-on-ground">
-              <PageTitle title={pageTitle} note={backing}>{@render queueTools()}</PageTitle>
+              <PageTitle
+                title={pageTitle}
+                note={feedViewStore.isSavedChannel ? undefined : backing}
+                onopen={feedViewStore.isSavedChannel ? openSwitcher : undefined}
+                >{@render queueTools()}</PageTitle
+              >
             </div>
           {/if}
         {:else}
@@ -818,7 +840,7 @@
         {/if}
         <!-- A saved channel is a slice of the Queue; where the Queue lives is
              said once, on the Queue itself. -->
-        {#if !feedViewStore.isSavedChannel && !newDesign.active}
+        {#if !feedViewStore.isSavedChannel && !newDesign.on}
           <div class="library-backing-row"><QueueBacking /></div>
         {/if}
         <SavedFromBanner />
@@ -1007,22 +1029,14 @@
         controlsVisible={scrollDirection.controlsVisible}
         currentTitle={pageTitle}
         onScrollToTop={scrollToTop}
-        onOpenFeedSwitcher={() => {
-          perfBegin(PERF_SHEET_OPEN);
-          feedSwitcherOpen = true;
-        }}
+        onOpenFeedSwitcher={openSwitcher}
         onOpenNotifications={() => {
           notifSheetOpen = true;
           // Load the enriched list; the badge already polled the source list. Items
           // stay highlighted while the sheet is open, then mark seen on close.
           void notificationsStore.load();
         }}
-        onOpenFilterSheet={() => {
-          filterSheetInitialTab = 'filters';
-          editingChannelId = feedViewStore.activeFilteredView?.id ?? null;
-          channelCreateMode = false;
-          filterSheetOpen = true;
-        }}
+        onOpenFilterSheet={openOptions}
         {hasActiveFilters}
         onOpenSearch={isSavedView ? () => savedSearchStore.openSearch() : undefined}
         searchActive={savedSearchStore.active}
@@ -1031,13 +1045,14 @@
       <BottomSheet
         open={feedSwitcherOpen}
         onclose={() => (feedSwitcherOpen = false)}
-        title="Switch Feed"
+        title={newDesign.on ? 'Feeds' : 'Switch Feed'}
         keepMounted
       >
         <MobileFeedSwitcher
           open={feedSwitcherOpen}
           onclose={() => (feedSwitcherOpen = false)}
           currentTitle={pageTitle}
+          onlyFeeds={newDesign.on}
           onEditChannel={handleEditChannel}
           onCreateChannel={handleCreateChannel}
         />
@@ -1192,6 +1207,10 @@
     .feed-page {
       padding-top: 0.5rem;
       padding-bottom: calc(var(--bottom-bar-height) + var(--safe-area-bottom) + 1rem);
+    }
+
+    :global(html.new-design) .feed-page {
+      padding-top: 0;
     }
   }
 </style>

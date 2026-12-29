@@ -174,6 +174,13 @@
     margin-bottom: 2.25rem;
   }
 
+  /* In line with the lanes. */
+  @media (--shell-mobile) {
+    .look-back {
+      margin-inline: 0.25rem;
+    }
+  }
+
   section {
     display: flex;
     flex-direction: column;

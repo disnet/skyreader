@@ -22,7 +22,7 @@ test.describe('new desktop design', () => {
     await expect(places(page)).toBeVisible();
     await expect(page.locator('.sidebar')).toBeHidden();
 
-    await page.getByRole('checkbox', { name: 'Use the new desktop design' }).click();
+    await page.getByRole('checkbox', { name: 'Use the new design' }).click();
     await expect(page.locator('.sidebar')).toBeVisible();
     await expect(places(page)).toHaveCount(0);
 

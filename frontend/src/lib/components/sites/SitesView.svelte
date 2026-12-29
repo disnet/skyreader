@@ -402,7 +402,7 @@
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
   class="sites"
-  class:lies-on-ground={newDesign.active}
+  class:lies-on-ground={newDesign.on}
   class:hidden-behind-reader={reader.isOpen}
   bind:this={pageEl}
   onfocusin={keepPlace}
