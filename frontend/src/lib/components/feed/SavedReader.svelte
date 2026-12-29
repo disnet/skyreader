@@ -4446,8 +4446,10 @@
 
   /* What the overlay needs `.screen-edge` (app.css) for: Safari keeps its last
      colour when the element at the edge fills the screen, and after a lift that
-     was the ground's. */
+     was the ground's. Over the page's own, which comes later when the reader is
+     opened from search. */
   .screen-edge {
+    z-index: 100;
     background-color: var(--mag-bg, var(--color-bg, #fff));
   }
 

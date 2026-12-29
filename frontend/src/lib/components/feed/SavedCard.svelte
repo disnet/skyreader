@@ -1240,7 +1240,8 @@
     }
 
     /* The card grows with it, so all of it shows. */
-    .tile .bookmark-meta {
+    .tile .bookmark-meta,
+    .tile .bookmark-meta:has(.meta-from) {
       max-height: none;
     }
   }

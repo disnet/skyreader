@@ -122,6 +122,29 @@ test.describe('Full-text search', () => {
     await expect(authedPage.getByTestId('search-overlay')).toHaveCount(0);
   });
 
+  test('on a phone, the Queue has one search button, which closes its saved search too', async ({
+    authedPage,
+    testUser,
+  }) => {
+    await enableSearchFor(testUser);
+    await authedPage.setViewportSize({ width: 390, height: 844 });
+    await authedPage.goto('/saved');
+    await authedPage.waitForLoadState('networkidle');
+    const search = authedPage.getByRole('button', { name: /^Search/ });
+    await expect(search).toHaveCount(1);
+    await expect(search).toHaveAccessibleName('Search');
+
+    // Offline, search hands over to the saves on this device.
+    await authedPage.context().setOffline(true);
+    await search.click();
+    await authedPage.getByRole('button', { name: 'Search saved items on this device' }).click();
+    await expect(authedPage.getByTestId('saved-search-input')).toBeVisible();
+    await search.click();
+    await expect(authedPage.getByTestId('saved-search-input')).toHaveCount(0);
+    await expect(search).toHaveAccessibleName('Search');
+    await authedPage.context().setOffline(false);
+  });
+
   test('without search, / keeps opening the switcher and /search explains the plan', async ({
     authedPage,
   }) => {

@@ -347,15 +347,15 @@ html.new-design {
 }
 
 /* Tells iOS Safari what to paint behind its address bar. Safari takes that from
-   the fixed element at the screen's bottom edge, so this says it, over everything
-   else there. It draws nothing (the colour is clipped to text it doesn't have),
+   the fixed element at the screen's bottom edge, so this says it, over the bar
+   there. It draws nothing (the colour is clipped to text it doesn't have),
    and must be over 10px tall to count. */
 .screen-edge {
   position: fixed;
   right: 0;
   bottom: 0;
   left: 0;
-  z-index: 100;
+  z-index: 10;
   height: 12px;
   background-color: var(--ground);
   -webkit-background-clip: text;

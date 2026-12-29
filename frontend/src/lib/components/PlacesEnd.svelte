@@ -56,7 +56,8 @@
 <svelte:window onpointerdown={onPointerDown} onkeydowncapture={onKeydown} />
 
 <div class="bar-end">
-  {#if mobileStore.isMobile && canUseSearch(auth.user)}
+  <!-- Offline, full search hands over to saved search, which this then closes. -->
+  {#if mobileStore.isMobile && canUseSearch(auth.user) && !savedSearchStore.open}
     <button class="search" aria-label="Search" onclick={() => searchStore.open()}>
       <Icon name="search" size={18} />
     </button>
@@ -214,6 +215,10 @@
       border-radius: 50%;
       background: none;
       color: var(--color-text);
+    }
+
+    .search[aria-pressed='true'] {
+      color: var(--color-primary);
     }
 
     .account {

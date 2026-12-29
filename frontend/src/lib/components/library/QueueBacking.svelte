@@ -28,7 +28,7 @@
   // (the Shelf's built-in collection, where a collection's own link would be).
   // Settings links here (`?backing`, which opens the dialog).
   // See docs/plans/EXTERNAL_BACKED_SAVES_PLAN.md.
-  import { onMount } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
   import { replaceState } from '$app/navigation';
   import { page } from '$app/state';
   import Icon from '$lib/components/Icon.svelte';
@@ -119,6 +119,9 @@
   }
 
   let busy = $state(false);
+
+  // The page holds `linkOpen` and outlives this: it mustn't reopen on coming back.
+  onDestroy(() => (linkOpen = false));
 
   async function unlink() {
     if (!linked || busy) return;
