@@ -3,6 +3,7 @@
   import { preferences } from '$lib/stores/preferences.svelte';
   import { mobileStore } from '$lib/stores/mediaQuery.svelte';
   import Icon from '$lib/components/Icon.svelte';
+  import { PUBLIC_APP_HINTS } from '$lib/constants/publicApps';
   import PopoverMenu from '$lib/components/PopoverMenu.svelte';
   import BottomSheet from '$lib/components/common/BottomSheet.svelte';
   import StyleMenu from './StyleMenu.svelte';
@@ -105,6 +106,7 @@
   let overflowItems = $derived.by(() => {
     const items: {
       label: string;
+      hint?: string;
       icon?: string;
       variant?: 'default' | 'danger';
       keepOpen?: boolean;
@@ -123,10 +125,20 @@
       items.push({ label: isSaved ? 'Unsave' : 'Save', icon: 'bookmark', onclick: onToggleSave });
     }
     if (onSaveToSemble) {
-      items.push({ label: 'Save to Semble', icon: 'semble', onclick: onSaveToSemble });
+      items.push({
+        label: 'Save to Semble',
+        hint: PUBLIC_APP_HINTS.semble,
+        icon: 'semble',
+        onclick: onSaveToSemble,
+      });
     }
     if (onSaveToMargin) {
-      items.push({ label: 'Save to Margin', icon: 'margin', onclick: onSaveToMargin });
+      items.push({
+        label: 'Save to Margin',
+        hint: PUBLIC_APP_HINTS.margin,
+        icon: 'margin',
+        onclick: onSaveToMargin,
+      });
     }
     if (onRemove) {
       items.push({
@@ -392,7 +404,9 @@
                 styleSheetOpen = false;
               }}
             >
-              <Icon name="semble" size={18} /><span>Save to Semble</span>
+              <Icon name="semble" size={18} /><span class="sheet-text"
+                >Save to Semble<small>{PUBLIC_APP_HINTS.semble}</small></span
+              >
             </button>
           {/if}
           {#if onSaveToMargin}
@@ -403,7 +417,9 @@
                 styleSheetOpen = false;
               }}
             >
-              <Icon name="margin" size={18} /><span>Save to Margin</span>
+              <Icon name="margin" size={18} /><span class="sheet-text"
+                >Save to Margin<small>{PUBLIC_APP_HINTS.margin}</small></span
+              >
             </button>
           {/if}
           <button
@@ -615,6 +631,14 @@
     color: var(--color-text);
     font-size: var(--text-lg);
     text-align: left;
+  }
+  .sheet-text {
+    display: flex;
+    flex-direction: column;
+  }
+  .sheet-text small {
+    font-size: var(--text-sm);
+    color: var(--color-text-secondary);
   }
   .sheet-action-btn:last-child {
     border-bottom: 0;

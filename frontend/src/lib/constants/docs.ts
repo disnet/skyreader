@@ -31,6 +31,7 @@ export const docsPages = {
   privateSpace: '/your-data/#your-private-space',
   atmosphericSync: '/your-data/#subscriptions-and-a-public-feed-list',
   supporter: '/supporter/',
+  words: '/words/',
   faq: '/faq/',
 } as const;
 

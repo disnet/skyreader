@@ -44,6 +44,8 @@
   import { SvelteSet } from 'svelte/reactivity';
   import Icon from '$lib/components/Icon.svelte';
   import { safeHref } from '$lib/utils/sanitize';
+  import { docsUrl } from '$lib/constants/docs';
+  import { LANE_MEANINGS } from '$lib/constants/publicApps';
   import { linkPageUrl } from '$lib/constants/linkPages';
   import type { IconName } from '$lib/components/Icon.svelte';
   import type {
@@ -186,6 +188,8 @@
   const CITED_BY_PREVIEW = 5;
 
   let streamExpanded = $state(false);
+  /** What the ways to add yours are, for a reader who doesn't know the names. */
+  let meaningsOpen = $state(false);
   let linksExpanded = $state(false);
 
   // ── A row's words, whole on request ─────────────────────────────────────
@@ -246,6 +250,7 @@
       expandedFor = itemUrl;
       streamExpanded = false;
       linksExpanded = false;
+      meaningsOpen = false;
       activeTab = 'conversation';
       openRows.clear();
     }
@@ -740,7 +745,7 @@
     }}
   >
     <Icon name="link" size={12} />
-    {connectionGroups.length ? 'Connect this to something' : 'Draw the first connection'}
+    Connect this to another article on Semble
   </button>
 {/snippet}
 
@@ -1221,7 +1226,7 @@
 
         {#if hasComposeRow}
           <div class="discussion-compose">
-            <span class="compose-label">Add yours</span>
+            <span class="compose-label">Add yours publicly</span>
             {#if composeLead}{@render composeLead()}{/if}
             {#each creatable as lane (lane.id)}
               <button
@@ -1238,6 +1243,44 @@
                 <span>{lane.label}</span>
               </button>
             {/each}
+            <button
+              type="button"
+              class="semble-disclose compose-help"
+              aria-expanded={meaningsOpen}
+              aria-controls="{tabBase}-meanings"
+              onclick={(e) => {
+                e.stopPropagation();
+                meaningsOpen = !meaningsOpen;
+              }}
+            >
+              What are these?
+            </button>
+          </div>
+          <div id="{tabBase}-meanings" class="compose-meanings" hidden={!meaningsOpen}>
+            <dl>
+              {#if composeLead}
+                <div>
+                  <dt>Your linkblog</dt>
+                  <dd>{LANE_MEANINGS.linkblog}</dd>
+                </div>
+              {/if}
+              {#each creatable as lane (lane.id)}
+                <div>
+                  <dt>{lane.label}</dt>
+                  <dd>{LANE_MEANINGS[lane.id]}</dd>
+                </div>
+              {/each}
+            </dl>
+            <div class="meanings-note">
+              Anyone can see what you add. Your Atmosphere account, the one you’re signed in with
+              here, works in Bluesky, Margin and Semble too.
+              <a
+                href={docsUrl('words')}
+                target="_blank"
+                rel="noopener"
+                onclick={(e) => e.stopPropagation()}>More about these words</a
+              >
+            </div>
           </div>
         {/if}
       </div>
@@ -2817,6 +2860,49 @@
     transition:
       border-color 0.15s ease,
       color 0.15s ease;
+  }
+
+  .compose-help {
+    align-self: center;
+    margin: 0;
+  }
+
+  @media (hover: none) and (pointer: coarse) {
+    .compose-help {
+      padding: 0.5rem 0;
+    }
+  }
+
+  .compose-meanings {
+    margin-top: 0.75rem;
+    font-size: var(--text-sm);
+    line-height: var(--leading-normal);
+    color: var(--color-text-secondary);
+  }
+
+  .compose-meanings dl {
+    display: grid;
+    gap: 0.25rem;
+    margin: 0;
+  }
+
+  .compose-meanings dt {
+    display: inline;
+    font-weight: var(--weight-medium);
+    color: var(--color-text);
+  }
+
+  .compose-meanings dd {
+    display: inline;
+    margin: 0 0 0 0.25rem;
+  }
+
+  .meanings-note {
+    margin: 0.5rem 0 0;
+  }
+
+  .compose-meanings a {
+    color: var(--color-primary);
   }
 
   .compose-btn:hover {

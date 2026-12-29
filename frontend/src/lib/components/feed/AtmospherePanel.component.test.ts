@@ -4,6 +4,7 @@
 // direction the edge actually points: the arrow is the sentence. An incoming
 // "A refutes this" rendered as "refutes → A → this" reverses the claim for
 // anyone reading the line rather than the aria-label.
+import { SvelteMap } from 'svelte/reactivity';
 import { describe, it, expect, afterEach, beforeEach } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import AtmospherePanel from './AtmospherePanel.svelte';
@@ -68,6 +69,7 @@ function connection(direction: 'in' | 'out'): SembleContextVM['connections'][num
  */
 function render(
   props: {
+    canCreate?: boolean;
     sembleContext?: SembleContextVM;
     stream?: { loading: boolean; failed?: boolean; entries: DiscussionEntryVM[] };
     filters?: DiscussionFilterVM[];
@@ -88,7 +90,7 @@ function render(
   const component = mount(AtmospherePanel, {
     target,
     props: {
-      laneRow: [sembleLane],
+      laneRow: [{ ...sembleLane, canCreate: props.canCreate ?? sembleLane.canCreate }],
       filters: props.filters ?? [],
       activeFilter: 'all',
       stream: props.stream ?? { loading: false, entries: [] },
@@ -263,9 +265,48 @@ describe('AtmospherePanel Semble connections', () => {
     expect(target.querySelector('[role="tablist"]')).toBeNull();
     const cta = target.querySelector('.semble-connect') as HTMLButtonElement;
     expect(cta).not.toBeNull();
-    expect(cta.textContent?.trim()).toBe('Draw the first connection');
+    expect(cta.textContent?.trim()).toBe('Connect this to another article on Semble');
     cta.click();
     expect(clicks.length).toBe(1);
+  });
+
+  it('says what the ways to add yours are, when asked', () => {
+    const target = render({ canCreate: true });
+    const help = target.querySelector('.compose-help') as HTMLButtonElement;
+    const meanings = target.querySelector<HTMLElement>('.compose-meanings')!;
+    expect(help.getAttribute('aria-expanded')).toBe('false');
+    expect(meanings.hidden).toBe(true);
+    help.click();
+    flushSync();
+    expect(help.getAttribute('aria-expanded')).toBe('true');
+    expect(meanings.hidden).toBe(false);
+    // Only the ways this surface offers.
+    expect([...meanings.querySelectorAll('dt')].map((d) => d.textContent)).toEqual(['Semble']);
+    expect(meanings.textContent).toContain('An app for collecting links');
+    expect(meanings.textContent).toContain('Your Atmosphere account');
+  });
+
+  it('puts what they are away for another article', () => {
+    const article = new SvelteMap([['url', 'https://example.com/a']]);
+    const props = {
+      laneRow: [{ ...sembleLane, canCreate: true }],
+      filters: [],
+      activeFilter: 'all' as const,
+      stream: { loading: false, entries: [] },
+      get itemUrl() {
+        return article.get('url');
+      },
+    };
+    const target = document.createElement('div');
+    document.body.appendChild(target);
+    mounted.push(mount(AtmospherePanel, { target, props }));
+    flushSync();
+    target.querySelector<HTMLButtonElement>('.compose-help')!.click();
+    flushSync();
+    expect(target.querySelector<HTMLElement>('.compose-meanings')!.hidden).toBe(false);
+    article.set('url', 'https://example.com/b');
+    flushSync();
+    expect(target.querySelector<HTMLElement>('.compose-meanings')!.hidden).toBe(true);
   });
 
   it('offers it too when the context came back with nothing in it', () => {
@@ -811,7 +852,7 @@ describe('AtmospherePanel clamped highlights', () => {
     likeCount: null,
     key: 'margin|did:plc:reader|',
     lane: 'margin',
-    laneLabel: 'margin.at',
+    laneLabel: 'Margin',
     laneIcon: 'margin',
     headVerb: 'highlighted',
     relativeTime: '2d ago',

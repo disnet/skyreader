@@ -30,6 +30,7 @@
   import { decodeEntities } from '$lib/utils/entities';
   import { extractSembleMetadata, extractMarginMetadata } from '$lib/utils/displayItem';
   import Icon from '$lib/components/Icon.svelte';
+  import { PUBLIC_APP_HINTS } from '$lib/constants/publicApps';
   import PopoverMenu from '$lib/components/PopoverMenu.svelte';
   import TagMenu from '$lib/components/feed/TagMenu.svelte';
   import { shelfStore } from '$lib/stores/shelf.svelte';
@@ -597,6 +598,7 @@
   let popoverMenuItems = $derived.by(() => {
     const items: {
       label: string;
+      hint?: string;
       icon?: string;
       variant?: 'default' | 'danger';
       active?: boolean;
@@ -668,12 +670,14 @@
     if (auth.user) {
       items.push({
         label: 'Save to Semble',
+        hint: PUBLIC_APP_HINTS.semble,
         icon: 'semble',
         onclick: () =>
           integrationSaveStore.openPicker('semble', extractSembleMetadata(displayItem)),
       });
       items.push({
         label: 'Save to Margin',
+        hint: PUBLIC_APP_HINTS.margin,
         icon: 'margin',
         onclick: () =>
           integrationSaveStore.openPicker('margin', extractMarginMetadata(displayItem)),

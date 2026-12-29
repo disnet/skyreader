@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { LINK_SAVES_HINT } from '$lib/constants/publicApps';
   import { isArchiveFeedSource } from '$lib/utils/newsletters';
   import { appScrollTo } from '$lib/utils/appScroll';
   import { onMount, onDestroy, tick, untrack } from 'svelte';
@@ -348,6 +349,7 @@
             {
               icon: 'link',
               label: 'Link to Semble or Margin',
+              hint: LINK_SAVES_HINT,
               disabled: !syncStore.isOnline,
               onclick: () => (backingOpen = true),
             },

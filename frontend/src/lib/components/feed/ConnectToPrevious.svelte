@@ -24,6 +24,7 @@
     <Icon name="semble" size={13} />
     Connect this to something you've read
   </h2>
+  <p class="connect-previous-hint">Public on Semble, an app for collecting links</p>
   <ReadCards items={reads} labelledby={labelId} onpick={suggestion.onConnect} />
   <button
     type="button"
@@ -55,6 +56,12 @@
     font-weight: var(--weight-medium);
     line-height: inherit;
     color: var(--color-text);
+  }
+
+  .connect-previous-hint {
+    margin: -0.375rem 0 0;
+    font-size: var(--text-xs);
+    color: var(--color-text-secondary);
   }
 
   .connect-previous-other {

@@ -87,7 +87,7 @@
       capped: false,
       icon: 'bluesky' as const,
     },
-    { id: 'margin' as const, label: 'margin.at', count: 2, capped: false, icon: 'margin' as const },
+    { id: 'margin' as const, label: 'Margin', count: 2, capped: false, icon: 'margin' as const },
     { id: 'semble' as const, label: 'Semble', count: 4, capped: false, icon: 'semble' as const },
   ];
   const entries = [
