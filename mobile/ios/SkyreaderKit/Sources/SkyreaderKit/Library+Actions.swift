@@ -49,7 +49,7 @@ extension Library {
       return createCollection(id, name, description)
     case .editCollection(let id, let edits): return editCollection(id, edits)
     case .deleteCollection(let id):
-      for rkey in collections[id]?.saves ?? [] { saves[rkey]?.collections.removeAll { $0 == id } }
+      for rkey in collections[id]?.saves ?? [] { leave(id, rkey) }
       collections[id] = nil
       return true
     case .orderCollection(let id, let rkeys):
@@ -174,8 +174,15 @@ extension Library {
       save.collections.removeAll { leaving.contains($0) }
     }
     save.shelved = shelved || !save.collections.isEmpty
+    unfiled.remove(rkey)
     saves[rkey] = save
     return true
+  }
+
+  private mutating func leave(_ id: String, _ rkey: String) {
+    guard saves[rkey]?.collections.contains(id) == true else { return }
+    saves[rkey]?.collections.removeAll { $0 == id }
+    if saves[rkey]?.collections.isEmpty == true { unfiled.insert(rkey) }
   }
 
   private mutating func collect(
@@ -185,7 +192,7 @@ extension Library {
     guard on else {
       if clocks[filed] ?? 0 <= at {
         collections[id]?.saves.removeAll { $0 == rkey }
-        saves[rkey]?.collections.removeAll { $0 == id }
+        leave(id, rkey)
         // Whether it's on the Shelf by itself too, the server knows. It stays until told.
       }
       return true

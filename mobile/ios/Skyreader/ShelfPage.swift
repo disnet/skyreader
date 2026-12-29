@@ -37,7 +37,7 @@ struct ShelfPage: View {
       .toolbar {
         ToolbarItemGroup(placement: .topBarTrailing) {
           if !hasTiles {
-            ListTools(saves: all, picking: $picking)
+            ListTools(saves: all.only(part), picking: $picking)
           }
           if !picking.isOn { AccountMenu(handle: handle) }
         }
@@ -46,14 +46,13 @@ struct ShelfPage: View {
       // The first can be made for what's picked, which the tiles don't show.
       .onChange(of: hasTiles) { picking = Picking() }
       // At once too: this tab may not have been open before.
-      .onChange(of: prompts.isShowingDone, initial: true) { showDone() }
+      .onChange(of: prompts.timesDoneShown, initial: true) { showDone() }
       .opensSaves(of: model, $opened)
     }
   }
 
   private func showDone() {
-    guard prompts.isShowingDone else { return }
-    prompts.isShowingDone = false
+    guard prompts.timesDoneShown > 0 else { return }
     picking = Picking()
     if hasTiles {
       opened = [.done]
@@ -191,6 +190,7 @@ struct CollectionScreen: View {
   @State var part = ShelfPart.all
   @Binding var opened: [Opened]
   @Environment(LibraryModel.self) private var model
+  @Environment(LibraryPrompts.self) private var prompts
   @State private var picking = Picking()
   @State private var prompt = CollectionPrompt()
 
@@ -239,6 +239,12 @@ struct CollectionScreen: View {
     .picks($picking, from: saves, in: collection)
     .asks($prompt)
     .onChange(of: isGone) { leaveIfGone() }
+    // Asked for again, it may be open already, at another part.
+    .onChange(of: prompts.timesDoneShown) {
+      guard opened.first == .done else { return }
+      part = .done
+      picking = Picking()
+    }
     .onAppear { leaveIfGone() }
   }
 

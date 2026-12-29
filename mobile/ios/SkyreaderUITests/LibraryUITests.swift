@@ -79,6 +79,19 @@ final class LibraryUITests: XCTestCase {
     XCTAssertTrue(row("How bark heals").waitForExistence(timeout: 5))
     XCTAssertTrue(row("Walking").exists)
     snapshot("everything")
+
+    // Asked for from the Queue once the Shelf is open, with the list at another part.
+    for _ in 0..<2 {
+      app.tabBars.buttons["Queue"].tap()
+      XCTAssertTrue(row("How bark heals").waitForExistence(timeout: 5))
+      if !app.buttons["show-done"].isHittable { app.swipeUp() }
+      app.buttons["show-done"].tap()
+      XCTAssertTrue(app.navigationBars["Everything"].waitForExistence(timeout: 5))
+      XCTAssertTrue(row("How bark heals").waitForNonExistence(timeout: 5))
+      XCTAssertTrue(row("Walking").exists)
+      app.segmentedControls.buttons.element(boundBy: 1).tap()
+      XCTAssertTrue(row("How bark heals").waitForExistence(timeout: 5))
+    }
     app.navigationBars.buttons.firstMatch.tap()
 
     XCTAssertTrue(row("Trees").waitForExistence(timeout: 5))

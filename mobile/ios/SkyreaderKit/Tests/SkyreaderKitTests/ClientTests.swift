@@ -116,6 +116,21 @@ final class ClientTests: XCTestCase {
     XCTAssertEqual(library.shelf.only(.toRead).map(\.rkey), ["a", "b"])
     XCTAssertEqual(library.shelf.only(.done).map(\.rkey), ["d", "c"], "the last one done first")
     XCTAssertEqual(library.kept.map(\.rkey), ["b"], "by hand, and in no collection")
+
+    // Unfiled, only the server knows whether it was put there by hand too.
+    library.collections["trees"] = ShelfCollection(
+      id: "trees", name: "Trees", description: nil, position: 0, pinned: false, saves: ["a"])
+    var emptied = library
+    emptied.apply(Action(.deleteCollection(id: "trees"), at: 10))
+    XCTAssertEqual(emptied.kept.map(\.rkey), ["b"])
+    library.apply(Action(.collect(collection: "trees", save: "a", on: false), at: 10))
+    XCTAssertEqual(library.kept.map(\.rkey), ["b"])
+    old.collections = []
+    library.take(
+      LibraryPage(
+        full: false, saves: [old], collections: [], removedSaves: [], removedCollections: [],
+        cursor: "", more: false))
+    XCTAssertEqual(library.kept.map(\.rkey), ["b", "a"])
     XCTAssertEqual(old.fractionRead, 0.5)
     XCTAssertEqual(
       Save.sample("d", title: "Salt &amp; &#8220;light&#x201d; &nope;").displayTitle,

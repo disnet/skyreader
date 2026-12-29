@@ -178,7 +178,7 @@ public final class LibraryModel {
         } catch is URLError {
           problem = nil
         } catch {
-          problem = "Couldn’t update your library."
+          problem = "Couldn’t update what you’ve saved."
           sendFiles()
         }
       } while isWantedAgain

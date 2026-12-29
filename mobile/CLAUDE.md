@@ -77,8 +77,8 @@ The article is a web page inside the app; everything around it is native.
   (`Session.settleDeletion`).
 - **The Shelf is every save, and the Queue is what's still to read**, with the web app's words and rules
   (`frontend/.claude/rules/library.md`): **Done** is the `archived` state, never called archive or inbox.
-  Every way of finishing a save goes through `LibraryPrompts.setDone` or `Done.finished`, so each says the
-  same and offers Undo. In the reader the button is read out as "Done with this" (`finishes`).
+  Finishing saves goes through `LibraryPrompts.setDone` or `Done.finished`, so it always says the same and
+  offers Undo; only a post's own row in Feeds says "Out of your Queue". In the reader the button is read out as "Done with this" (`finishes`).
 - `shelved` is the Shelf's old rule: a book, a PDF, what's in a collection, or put there by hand. It only
   decides whose texts are kept on the phone once they're done, and what's under **Kept** (`Library.kept`).
 - The texts of what's still to read, and of what's `shelved`, are fetched after a sync and again when a

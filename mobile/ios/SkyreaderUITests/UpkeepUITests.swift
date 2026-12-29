@@ -55,7 +55,7 @@ final class UpkeepUITests: XCTestCase {
 
     app.buttons["Done"].tap()
     XCTAssertTrue(row("Walking").waitForNonExistence(timeout: 5))
-    XCTAssertTrue(app.staticTexts["Done: 2 saves"].exists)
+    XCTAssertTrue(app.staticTexts["Done. They’re on your Shelf"].exists)
     XCTAssertTrue(app.tabBars.buttons["Queue"].waitForExistence(timeout: 5))
     snapshot("picked-done")
     app.buttons["Undo"].tap()

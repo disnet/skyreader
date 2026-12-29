@@ -89,9 +89,12 @@ extension ListTools where More == EmptyView {
 extension View {
   /// What can be done to the picked ones, in place of the tabs.
   func picks(
-    _ picking: Binding<Picking>, from saves: [Save], in collection: ShelfCollection? = nil
+    _ picking: Binding<Picking>, from saves: [Save], in collection: ShelfCollection? = nil,
+    offersShelf: Bool = false
   ) -> some View {
-    modifier(PickedActions(picking: picking, saves: saves, collection: collection))
+    modifier(
+      PickedActions(
+        picking: picking, saves: saves, collection: collection, offersShelf: offersShelf))
   }
 }
 
@@ -100,6 +103,8 @@ private struct PickedActions: ViewModifier {
   /// Those in the list. One that has left it since isn't picked any more.
   let saves: [Save]
   let collection: ShelfCollection?
+  /// What's done with leaves this list, and is on the Shelf.
+  let offersShelf: Bool
   @Environment(LibraryModel.self) private var model
   @Environment(LibraryPrompts.self) private var prompts
   @State private var filing: Filing?
@@ -145,25 +150,26 @@ private struct PickedActions: ViewModifier {
         let places = model.desk.pieces.enumerated().filter { rkeys.contains($0.element) }
         let loose = model.desk.loose
         let model = model
-        finish(areArchived ? "Back in your Queue" : "Done", rkeys) {
-          .archive(save: $0, !areArchived)
-        } undo: {
+        let undo: () -> Void = {
           model.perform(.archive(save: "", areArchived), toAll: rkeys)
           model.changeDesk { desk in
             for (place, rkey) in places { desk.putBack(rkey, at: place, loose: rkey == loose) }
           }
         }
+        finish(
+          rkeys.map { .archive(save: $0, !areArchived) },
+          saying: areArchived
+            ? Done("Back in your Queue: \(rkeys.counted)", undo: undo)
+            : .finished(rkeys.count, offersShelf: offersShelf, undo: undo))
       }
       Spacer()
       if let collection {
         Button("Remove from collection", systemImage: "folder.badge.minus") {
           let undo = refiling(rkeys, in: [collection])
           let model = model
-          finish("Removed", rkeys) {
-            .collect(collection: collection.id, save: $0, on: false)
-          } undo: {
-            model.perform(undo)
-          }
+          finish(
+            rkeys.map { .collect(collection: collection.id, save: $0, on: false) },
+            saying: Done("Removed: \(rkeys.counted)") { model.perform(undo) })
         }
         Spacer()
       }
@@ -190,18 +196,16 @@ private struct PickedActions: ViewModifier {
     }
   }
 
-  private func finish(
-    _ done: String, _ rkeys: [String], change: (String) -> Change, undo: @escaping () -> Void
-  ) {
-    model.perform(rkeys.map(change))
-    let saves = rkeys.count == 1 ? "1 save" : "\(rkeys.count.formatted()) saves"
-    prompts.done = Done("\(done): \(saves)", undo: undo)
+  private func finish(_ changes: [Change], saying done: Done) {
+    model.perform(changes)
+    prompts.done = done
     picking.picked = nil
   }
 }
 
-extension [Save] {
-  var counted: String { count == 1 ? "1 save" : "\(count.formatted()) saves" }
+extension Array {
+  /// Of saves, or their rkeys.
+  fileprivate var counted: String { count == 1 ? "1 save" : "\(count.formatted()) saves" }
 }
 
 struct Filing: Identifiable {

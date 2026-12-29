@@ -28,7 +28,6 @@ struct SaveList<Card: View, Nothing: View>: View {
   @Environment(LibraryPrompts.self) private var prompts
   /// Read so that the ages are worked out again when the reader comes back another day.
   @Environment(\.scenePhase) private var scenePhase
-  @State private var filing: Filing?
 
   var body: some View {
     let _ = scenePhase
@@ -38,7 +37,7 @@ struct SaveList<Card: View, Nothing: View>: View {
           .listRowBackground(Color.clear)
       }
       if let note {
-        Text(note).font(.subheadline).foregroundStyle(.secondary).lineLimit(3)
+        Text(note).font(.subheadline).foregroundStyle(.secondary).lineLimit(isKept ? nil : 3)
           .listRowBackground(Color.clear)
       }
       if let part {
@@ -112,7 +111,6 @@ struct SaveList<Card: View, Nothing: View>: View {
       }
     }
     .refreshes(model)
-    .sheet(item: $filing) { FilingSheet(filing: $0) }
   }
 
   private func row(_ save: Save) -> some View {
@@ -170,7 +168,7 @@ struct SaveList<Card: View, Nothing: View>: View {
 
   private func collectButton(_ save: Save) -> some View {
     Button("Add to collection", systemImage: "folder.badge.plus") {
-      filing = Filing(kind: .collections, rkeys: [save.rkey])
+      prompts.filing = Filing(kind: .collections, rkeys: [save.rkey])
     }
     .tint(.gray)
   }

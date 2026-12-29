@@ -50,7 +50,7 @@ struct LibraryScreen: View {
           if done.offersShelf {
             Button("Show") {
               prompts.done = nil
-              prompts.isShowingDone = true
+              prompts.showDone()
             }
             .fontWeight(.semibold).foregroundStyle(Color.accentColor)
             .padding(.leading, 14).frame(minHeight: 48).contentShape(.rect)
@@ -149,6 +149,7 @@ struct LibraryScreen: View {
       .overlay { HomePicker(home: home) }
       .overlay { OpenedPage(home: home) }
       .overlay(alignment: .bottom) { undo }
+      .sheet(item: $prompts.filing) { FilingSheet(filing: $0) }
       .animation(.easeOut(duration: 0.25), value: prompts.done?.id)
       .environment(model)
       .environment(feeds)
@@ -156,8 +157,8 @@ struct LibraryScreen: View {
       .environment(home)
       .environment(acts)
       .publicActs(acts)
-      .onChange(of: prompts.isShowingDone) {
-        guard prompts.isShowingDone else { return }
+      .onChange(of: prompts.timesDoneShown) {
+        home.isPicking = false
         home.leave()
         place = .shelf
       }
@@ -220,8 +221,11 @@ final class LibraryPrompts {
   var wasDeletedLoose = false
   /// Just now, and what undoes it.
   var done: Done?
-  /// Asked for, and the Shelf hasn't shown it yet.
-  var isShowingDone = false
+  /// Goes up each time the reader asks to see what they're done with, on the Shelf.
+  private(set) var timesDoneShown = 0
+  /// Saves whose collections are being chosen from a list. Up here, as the list may give way to
+  /// something else while they are.
+  var filing: Filing?
   var isSigningOut = false
   var isDeletingAccount = false
   var loadFailed = false
@@ -249,14 +253,19 @@ struct Done: Identifiable {
 
 extension Done {
   /// The one thing said wherever a save is finished.
-  static func finished(offersShelf: Bool = true, undo: @escaping () -> Void) -> Done {
-    var done = Done("Done. It’s on your Shelf", undo: undo)
+  static func finished(
+    _ count: Int = 1, offersShelf: Bool = true, undo: @escaping () -> Void
+  ) -> Done {
+    var done = Done(
+      count == 1 ? "Done. It’s on your Shelf" : "Done. They’re on your Shelf", undo: undo)
     done.offersShelf = offersShelf
     return done
   }
 }
 
 extension LibraryPrompts {
+  func showDone() { timesDoneShown += 1 }
+
   /// Done with it, or back in the Queue, and what undoes that: also where it lay on the Desk, and
   /// when it was due back.
   func setDone(
@@ -264,13 +273,17 @@ extension LibraryPrompts {
     hasComeBack: Bool = false
   ) {
     let rkey = save.rkey
-    guard isDone else {
-      model.perform(.archive(save: rkey, false))
-      done = Done("Back in your Queue") { model.perform(.archive(save: rkey, true)) }
-      return
-    }
     let place = model.desk.pieces.firstIndex(of: rkey)
     let isLoose = model.desk.loose == rkey
+    guard isDone else {
+      model.perform(.archive(save: rkey, false))
+      done = Done("Back in your Queue") {
+        guard model.library.saves[rkey] != nil else { return }
+        model.perform(.archive(save: rkey, true))
+        if let place { model.changeDesk { $0.putBack(rkey, at: place, loose: isLoose) } }
+      }
+      return
+    }
     let time = save.resurfaceAt
     model.perform(.archive(save: rkey, true))
     if hasComeBack { model.cameBack(rkey) }
@@ -308,7 +321,7 @@ private struct QueuePage: View {
     let saves = all.tagged(picking.tags)
     NavigationStack(path: $opened) {
       SaveList(
-        saves: saves, showsAges: true, picking: $picking, note: coming, showDone: showDone,
+        saves: saves, showsAges: true, picking: $picking, note: coming, showDone: prompts.showDone,
         open: { opened = [.save($0.rkey)] }
       ) {
         SaveCard(save: $0)
@@ -319,7 +332,7 @@ private struct QueuePage: View {
           Text("What you save in Skyreader lands here.")
         } actions: {
           if model.library.saves.values.contains(where: \.isArchived) {
-            Button("See what you’re done with", action: showDone)
+            Button("See what you’re done with", action: prompts.showDone)
           }
         }
       }
@@ -331,13 +344,11 @@ private struct QueuePage: View {
           if !picking.isOn { AccountMenu(handle: handle) }
         }
       }
-      .picks($picking, from: saves)
+      .picks($picking, from: saves, offersShelf: true)
       .adds($adding) { opened = [.save($0.rkey)] }
       .opensSaves(of: model, $opened)
     }
   }
-
-  private func showDone() { prompts.isShowingDone = true }
 
   /// Links and files that aren't here yet.
   private var coming: String? {

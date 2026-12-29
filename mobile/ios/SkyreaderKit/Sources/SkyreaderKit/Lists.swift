@@ -24,7 +24,9 @@ extension Library {
   /// What the reader put on the Shelf by hand while it held only that, and filed nowhere since.
   /// Books and PDFs were always there.
   public var kept: [Save] {
-    newestFirst { $0.shelved && $0.kind == .article && $0.collections.isEmpty }
+    newestFirst {
+      $0.shelved && $0.kind == .article && $0.collections.isEmpty && !unfiled.contains($0.rkey)
+    }
   }
 
   /// The pinned ones first, as on the web, and each lot in the reader's order.
