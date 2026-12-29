@@ -221,6 +221,12 @@
       border-radius: 50%;
     }
 
+    .account-menu {
+      /* All of it in reach on a phone held sideways. */
+      max-height: calc(100dvh - 5.5rem);
+      overflow-y: auto;
+    }
+
     .account-menu a {
       min-height: 44px;
     }

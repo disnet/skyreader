@@ -17,12 +17,10 @@
           {
             category: 'Navigation',
             key: '/',
-            description: newDesign.active ? 'Search saved' : 'Search saved / open switcher',
+            description: newDesign.on ? 'Search saved' : 'Search saved / open switcher',
           },
         ]),
-    ...(newDesign.active
-      ? []
-      : [{ category: 'Navigation', key: 'g', description: 'Open switcher' }]),
+    ...(newDesign.on ? [] : [{ category: 'Navigation', key: 'g', description: 'Open switcher' }]),
     { category: 'Navigation', key: 'j', description: 'Next item (next paragraph in the reader)' },
     {
       category: 'Navigation',

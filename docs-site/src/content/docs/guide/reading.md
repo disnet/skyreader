@@ -80,7 +80,7 @@ On a computer, choose the **+** after your channels at the top of Feeds. On a ph
 - **Labels**: leave out posts with a label, such as **Made with AI**, or choose **Only** to keep just the labeled ones. See [Labeled posts](#labeled-posts).
 - **Which saves**: a channel of your saves alone, with nothing else checked, opens like your Queue, with **Inbox** and **Archive**. Narrow it by kind, when you saved it, length, site or tag, and order it by length or site too.
 
-To change a channel later, open it, then press the arrow on its tab and choose **Edit channel**. On a phone, **Edit channel** sits beside **View** in the view options.
+To change a channel later, open it, then press the arrow on its tab and choose **Edit channel**. On a phone, open **View options** (the words under the page's name, or the filter button for a channel of your saves): **Edit channel** sits beside **View**.
 
 ### Labeled posts
 
@@ -96,7 +96,7 @@ A saved search doesn't apply labels: it shows everything that matches. These set
 
 ### Arranging channels
 
-To change the order of your channels, open one, press the arrow on its tab, and choose **Move left** or **Move right**. On a phone, tap the page's name in Feeds, press and hold the channel in the list, and choose **Move up** or **Move down**. Channels that don't fit across the window are under **More**, so put the ones you use most first. The order follows you to your other devices.
+To change the order of your channels, open one, press the arrow on its tab, and choose **Move left** or **Move right**. Do this on a computer: a phone lists them in the same order, but can't change it. Channels that don't fit across the window are under **More**, so put the ones you use most first. The order follows you to your other devices.
 
 ## The reader
 

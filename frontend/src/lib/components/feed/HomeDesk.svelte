@@ -201,6 +201,13 @@
     width: var(--page);
   }
 
+  /* A wheel only goes down: a mouse needs the bar. */
+  @media (pointer: fine) {
+    .swiped {
+      scrollbar-width: thin;
+    }
+  }
+
   .swiped > .end :global(.panel) {
     width: 100%;
   }

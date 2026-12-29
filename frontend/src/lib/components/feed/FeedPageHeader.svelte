@@ -308,9 +308,9 @@
 
 <!-- A phone's: what the list shows opens as a sheet, with the type in it. -->
 {#snippet phoneTools()}
-  {#if layout !== 'sites' && !isLinkblogView}
+  {#if layout !== 'sites'}
     <button class="shown" aria-haspopup="dialog" aria-label="View options" onclick={onOpenOptions}>
-      <span>{shown} · {order}</span>
+      <span>{isLinkblogView ? order : `${shown} · ${order}`}</span>
       {#if filtersChanged}<span class="filter-dot" aria-hidden="true"></span>{/if}
       <Icon name="chevron-down" size={14} />
     </button>

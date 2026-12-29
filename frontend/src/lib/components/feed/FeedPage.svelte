@@ -258,8 +258,9 @@
     }
   }
 
-  // Feeds in the new design has no list at its side: channels and sources are tabs over it.
-  let showTabs = $derived(newDesign.on && mode === 'feed');
+  // Feeds in the new design has no list at its side: channels and sources are tabs over it,
+  // or in the sheet a phone's page name opens.
+  let showTabs = $derived(newDesign.active && mode === 'feed');
 
   // Edit modal state
   let editingSubscription = $state<Subscription | null>(null);
@@ -766,7 +767,20 @@
   >
     <Icon name="search" size={16} />
   </button>
-  <div class="queue-tools"><QueueControls /></div>
+  <div class="queue-tools">
+    {#if mobileStore.isMobile && feedViewStore.isSavedChannel}
+      <!-- Its sort and filters: the Queue's own menu has neither for a channel. -->
+      <button
+        class="search-saved"
+        aria-haspopup="dialog"
+        aria-label="View options"
+        onclick={openOptions}
+      >
+        <Icon name="filter" size={16} />
+      </button>
+    {/if}
+    <QueueControls />
+  </div>
 {/snippet}
 
 <EditFeedModal open={editModalOpen} subscription={editingSubscription} onclose={closeEditModal} />

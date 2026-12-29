@@ -1,6 +1,12 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
-import { seedFeedItems, cleanupFeedItems, seedSavedArticle, seedSubscription } from './seed';
+import {
+  cleanupFeedItems,
+  seedChannel,
+  seedFeedItems,
+  seedSavedArticle,
+  seedSubscription,
+} from './seed';
 
 /**
  * The new design on a phone: the places in a pill at the bottom, the rest at the
@@ -129,6 +135,64 @@ test.describe('Feeds', () => {
     await page.getByRole('button', { name: 'View options' }).click();
     await expect(page.getByRole('dialog', { name: 'View options' })).toBeVisible();
   });
+
+  test('only an open source can be edited or removed from the menu', async ({
+    authedPage: page,
+  }) => {
+    await page.goto('/feeds');
+    const more = page.locator('.page-title').getByRole('button', { name: 'More', exact: true });
+    await more.click();
+    await expect(page.getByRole('menuitem', { name: 'Refresh' })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: 'Delete' })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+
+    await page.locator('h1').getByRole('button').click();
+    await page.locator('.feed-switcher button.section-toggle').click();
+    await page
+      .locator('.feed-switcher')
+      .getByRole('button', { name: /Field notes/ })
+      .click();
+    await expect(page).toHaveURL(/feed=/);
+    await more.click();
+    await expect(page.getByRole('menuitem', { name: 'Delete' })).toBeVisible();
+  });
+});
+
+test('a channel of saves has its view options', async ({ authedPage: page, testUser }) => {
+  await save(testUser, 'A Long Read');
+  const uuid = crypto.randomUUID();
+  await seedChannel(testUser, {
+    uuid,
+    name: 'Long reads',
+    config: { mode: 'saved', readFilter: 'unread', sortOrder: 'newest' },
+  });
+  await page.goto(`/saved?view=${uuid}`);
+  await expect(page.locator('h1').getByRole('button')).toHaveText('Long reads');
+  await page.getByRole('button', { name: 'View options' }).click();
+  await expect(
+    page.getByRole('dialog', { name: 'View options' }).getByText('Reading length')
+  ).toBeVisible();
+});
+
+test('the menus at the top right stay on a small screen, and one held sideways', async ({
+  authedPage: page,
+}) => {
+  const menu = page.locator('.account-menu');
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/home');
+  await page.getByRole('button', { name: 'Notifications' }).click();
+  const panel = (await page.locator('.notif-panel').boundingBox())!;
+  expect(panel.x).toBeGreaterThanOrEqual(0);
+  expect(panel.x + panel.width).toBeLessThanOrEqual(320);
+  await page.keyboard.press('Escape');
+
+  await page.setViewportSize({ width: 740, height: 360 });
+  await page.getByRole('button', { name: 'Account and more' }).click();
+  const box = (await menu.boundingBox())!;
+  expect(box.y + box.height).toBeLessThanOrEqual(360);
+  // Over the pill, where they meet.
+  await menu.getByRole('link', { name: 'Feedback' }).click();
+  await expect(page).toHaveURL(/\/feedback$/);
 });
 
 test('Settings goes back to the old design, on a phone too', async ({ authedPage: page }) => {

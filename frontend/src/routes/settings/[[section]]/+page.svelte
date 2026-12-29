@@ -2966,7 +2966,8 @@
 
   @media (--shell-mobile) {
     .settings-page {
-      padding: 0.5rem 0 calc(var(--bottom-bar-height) + var(--safe-area-bottom) + 1.5rem);
+      padding: 0.5rem var(--sheet-gutter, 0)
+        calc(var(--bottom-bar-height) + var(--safe-area-bottom) + 1.5rem);
     }
   }
 

@@ -12,16 +12,16 @@
   let panelLeft = $state(0);
   let panelTop = $state(0);
 
-  const PANEL_WIDTH = 320;
+  const MARGIN = 8;
+  const panelWidth = () => Math.min(320, window.innerWidth - 2 * MARGIN);
 
   function positionPanel() {
     if (!btnRef) return;
     const rect = btnRef.getBoundingClientRect();
-    const margin = 8;
     // Right-align the panel to the bell, but clamp within the viewport.
-    let left = rect.right - PANEL_WIDTH;
-    left = Math.min(left, window.innerWidth - PANEL_WIDTH - margin);
-    left = Math.max(margin, left);
+    let left = rect.right - panelWidth();
+    left = Math.min(left, window.innerWidth - panelWidth() - MARGIN);
+    left = Math.max(MARGIN, left);
     panelLeft = left;
     panelTop = rect.bottom + 6;
   }
@@ -80,7 +80,10 @@
     class:active={open}
     onclick={toggle}
     bind:this={btnRef}
-    aria-label="Notifications"
+    aria-label={notificationsStore.unreadCount > 0
+      ? `Notifications, ${notificationsStore.unreadCount} unread`
+      : 'Notifications'}
+    aria-expanded={open}
     title="Notifications"
   >
     <Icon name="bell" size={18} />
@@ -142,7 +145,7 @@
 
   .notif-panel {
     position: fixed;
-    width: 320px;
+    width: min(320px, calc(100vw - 16px));
     max-height: 70vh;
     overflow-y: auto;
     background: var(--color-bg);

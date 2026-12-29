@@ -5,7 +5,7 @@ import { seedSavedArticle } from './seed';
 // off the right edge on a phone. Pin that it fits on one line at common phone
 // widths, in both views and with the longer sort word, since "Archive · Oldest"
 // is the widest label the menu can show.
-test.use({ hasTouch: true });
+test.use({ hasTouch: true, oldDesign: true });
 
 for (const width of [320, 360, 375, 390, 412, 414, 430]) {
   test(`Library row fits a ${width}px phone`, async ({ authedPage: page, testUser }) => {

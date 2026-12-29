@@ -107,8 +107,12 @@ test.describe('new desktop design', () => {
     await expect(page.getByRole('dialog')).toBeVisible();
   });
 
-  for (const counts of [true, false]) {
-    test(`the dot on Feeds goes once it is visited, counts ${counts ? 'on' : 'off'}`, async ({
+  for (const [counts, width] of [
+    [true, 1440],
+    [false, 1440],
+    [true, 390],
+  ] as const) {
+    test(`the dot on Feeds goes once it is visited, counts ${counts ? 'on' : 'off'}, ${width}px`, async ({
       authedPage: page,
       testUser,
     }) => {
@@ -116,6 +120,7 @@ test.describe('new desktop design', () => {
       await seedSubscription(testUser, { feedUrl, title: 'A blog' });
       await seedFeedItems(feedUrl, [{ guid: `${feedUrl}/1`, title: 'Just in' }]);
       await seedFeedsVisit(testUser, Date.now() - 2 * 3_600_000);
+      await page.setViewportSize({ width, height: 900 });
       try {
         await setPreferences(page, { unreadCounts: counts });
         await page.goto('/home');

@@ -106,7 +106,7 @@
 
   // The navigation switcher ("go to"), which the new design does without.
   $effect(() => {
-    if (newDesign.active) return;
+    if (newDesign.on) return;
     keyboardStore.register({
       key: 'g',
       description: 'Open switcher',
@@ -1024,7 +1024,8 @@
       position: absolute;
       top: calc(var(--safe-area-top) + 0.75rem);
       right: 0.75rem;
-      z-index: 9;
+      /* Its menu goes over the pill (10). */
+      z-index: 11;
       --color-text-secondary: var(--ground-dim);
     }
 

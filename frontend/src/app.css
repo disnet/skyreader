@@ -328,6 +328,8 @@ html.new-design {
 @media (--shell-mobile) {
   html.new-design {
     --bottom-bar-height: 4.25rem;
+    /* The sheet runs to the screen's edges, so what's on it keeps off them. */
+    --sheet-gutter: 1rem;
     --phone-title: clamp(1.25rem, 6.4vw, 1.75rem);
     /* As AppShell measures the buttons at the top right. */
     --places-end-width: 8.5rem;
