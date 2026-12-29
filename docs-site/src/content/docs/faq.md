@@ -45,6 +45,10 @@ They're other Atmospheric apps for collecting and annotating links in public. Yo
 
 Often, yes. The [Chrome](https://chromewebstore.google.com/detail/skyreader/kdefpnnpmajcclfepekgdkcdiklfooed) or [Firefox](https://addons.mozilla.org/firefox/addon/skyreader/) extension reads the page in your own browser, where you may have access the server doesn't. Open the article on its site, then use the extension's **Save this page**; if you'd saved it before, re-saving upgrades the stored copy with the full text.
 
+## I deleted a save by mistake. Can I get it back?
+
+Yes, for 30 days. Open **Settings → Library & privacy → Saved articles** and choose **Put back** beside it under **Recently deleted**. The exception is saves you've linked to Semble or Margin. [More about it](/guide/your-library/#getting-back-something-you-deleted)
+
 ## What works offline?
 
 Reading your feeds and saved articles, marking read, highlighting, notes, and the daily magazine. Changes queue up and sync when you're back online. In a very large library, older saves you haven't opened lately load their text over the network ([more](/guide/reading/#offline)). Adding sources, sharing to your linkblog, and changing sync settings need a connection.

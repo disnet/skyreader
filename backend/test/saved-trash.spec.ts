@@ -1,14 +1,14 @@
 import { env } from 'cloudflare:test';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { handleSavedTrash } from '../src/routes/saved-trash';
+import { restoreSavedTrash } from '../src/services/saved-trash';
 import * as mirror from '../src/services/spaces/mirror';
 import * as settings from '../src/routes/settings';
 import { storedFileBytes } from '../src/services/archive/snapshot-images';
 import type { Session } from '../src/types';
 
-// The routes over the trash for saves another app removed from the private
-// space. The trash itself (moving in, restoring, purging) is covered with the
-// pass that fills it, in spaces-backfill.spec.ts.
+// The routes over the trash, and what a reader's own delete puts there. Moving in
+// what another app removed, restoring and purging are in spaces-backfill.spec.ts.
 
 const DID = 'did:plc:savedtrashroute';
 const session = { did: DID, grantedScopes: 'atproto' } as Session;
@@ -127,6 +127,46 @@ describe('saved trash routes', () => {
         .bind('3ltrash000001')
         .first()
     ).toEqual({ user_did: DID, title: 'Gone' });
+  });
+
+  it('deletes for good only what was asked, with its file, and never a save put back', async () => {
+    for (const rkey of ['3ltrash000001', '3ltrash000002', '3ltrash000003']) await trash(rkey, 10);
+    await env.DB.prepare('DELETE FROM saved_files WHERE user_did = ?').bind(DID).run();
+    await env.DB.batch(
+      ['3ltrash000001', '3ltrash000002', '3ltrash000003'].map((rkey) =>
+        env.DB.prepare(
+          `INSERT INTO saved_files (user_did, rkey, r2_key, mime_type, size, sha256, created_at)
+           VALUES (?, ?, ?, 'application/pdf', 100, 'abc', 1)`
+        ).bind(DID, rkey, `files/${rkey}`)
+      )
+    );
+    vi.spyOn(mirror, 'mirrorSaveToSpace').mockResolvedValue();
+    // Put back: its row is live, even were its entry still there.
+    await restoreSavedTrash(env, DID, ['3ltrash000003']);
+    await trash('3ltrash000003', 10);
+    const sent = vi.spyOn(env.JOBS, 'sendBatch').mockResolvedValue(undefined as never);
+
+    const res = await handleSavedTrash(
+      new Request('https://x/api/saved/trash/delete', {
+        method: 'POST',
+        body: JSON.stringify({ rkeys: ['3ltrash000001', '3ltrash000003'] }),
+      }),
+      env,
+      session,
+      ctx
+    );
+    expect(res.status).toBe(200);
+    const left = async (table: string) =>
+      (
+        await env.DB.prepare(`SELECT rkey FROM ${table} WHERE user_did = ? ORDER BY rkey`)
+          .bind(DID)
+          .all<{ rkey: string }>()
+      ).results.map((r) => r.rkey);
+    expect(await left('saved_trash')).toEqual(['3ltrash000002']);
+    expect(await left('saved_files')).toEqual(['3ltrash000002', '3ltrash000003']);
+    expect([...sent.mock.calls[0][0]].map((m) => m.body)).toMatchObject([
+      { type: 'saved.cleanup', did: DID, rkeys: ['3ltrash000001'] },
+    ]);
   });
 
   it('refuses a malformed restore', async () => {

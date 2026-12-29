@@ -339,11 +339,15 @@ async function cleanUpDeletedSaves(
   env: Env,
   job: Extract<Job, { type: 'saved.cleanup' }>
 ): Promise<void> {
-  // Only saves that are still gone: storage is never taken from a live save (the
-  // jobs are queued before the delete, which may yet have failed).
+  // Only saves that are still gone: storage is never taken from a live save, or
+  // one in the trash (the jobs are queued before the delete, which may yet have
+  // failed).
   const live = await env.DB.prepare(
     `SELECT rkey FROM saved_articles
-      WHERE user_did = ? AND rkey IN (SELECT value FROM json_each(?))`
+      WHERE user_did = ?1 AND rkey IN (SELECT value FROM json_each(?2))
+     UNION
+     SELECT rkey FROM saved_trash
+      WHERE user_did = ?1 AND rkey IN (SELECT value FROM json_each(?2))`
   )
     .bind(job.did, JSON.stringify(job.rkeys))
     .all<{ rkey: string }>();

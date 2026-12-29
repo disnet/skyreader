@@ -50,3 +50,8 @@ alias (`itemLabelsStore.getKeptState`) for two things: `shelfStore.isReference`,
 From your Shelf lane and a channel's `'shelf'` source (**Books, PDFs and collections**) go by; and
 `shelfStore.kept`, what was put there by hand and is in no collection, shown as **Kept** while there is any.
 Nothing on the web writes it but `letGo`, which clears it.
+
+**Deleting a save** goes through `utils/deleteSaves.ts` (`deleteSavesWithUndo`), which offers Undo and
+puts the save back in its collections and on the Desk. `savesStore.remove` / `unsaveByGuid` alone are for
+the Save button's toggle, where pressing it again is the way back. Both land in the server's 30-day trash,
+listed in Settings by `library/SavedTrash`, unless Semble or Margin backs the saves.

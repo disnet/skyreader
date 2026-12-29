@@ -685,7 +685,7 @@ async function newestCitations(env: Env, openAlexId: string): Promise<WatchEvent
 // --- Housekeeping (hourly) --------------------------------------------------
 
 /**
- * Drop watches whose save is gone, URLs nobody watches, and old events. Saves
+ * Drop watches whose save is gone (not one in the trash, which may come back), URLs nobody watches, and old events. Saves
  * are deleted down several paths (the reader, a backing sync, an import's
  * undo), so the watch rows are swept here rather than hooked into each one.
  */
@@ -694,7 +694,10 @@ export async function pruneSaveWatches(env: Env, now = Date.now()): Promise<void
     env.DB.prepare(
       `DELETE FROM save_watches WHERE NOT EXISTS (
          SELECT 1 FROM saved_articles s
-          WHERE s.user_did = save_watches.user_did AND s.rkey = save_watches.rkey)`
+          WHERE s.user_did = save_watches.user_did AND s.rkey = save_watches.rkey)
+       AND NOT EXISTS (
+         SELECT 1 FROM saved_trash t
+          WHERE t.user_did = save_watches.user_did AND t.rkey = save_watches.rkey)`
     ),
     env.DB.prepare(
       `DELETE FROM watch_targets WHERE NOT EXISTS (

@@ -2357,8 +2357,8 @@ class ApiClient {
   }
 
   /**
-   * Saves another app removed from the reader's private space, kept 30 days so
-   * they can be put back (the newest 500, and how many there are in all). A
+   * Saves the reader deleted, or another app removed from their private space, kept
+   * 30 days so they can be put back (the newest 500, and how many there are in all). A
    * read that fails is an empty list (show nothing).
    */
   async savedTrash(): Promise<{ saves: TrashedSave[]; total: number }> {
@@ -2374,6 +2374,14 @@ class ApiClient {
     rkeys: string[]
   ): Promise<{ restored: string[]; alreadySaved: string[]; missing: string[] }> {
     return this.fetch('/api/saved/trash/restore', {
+      method: 'POST',
+      body: JSON.stringify({ rkeys }),
+    });
+  }
+
+  /** Delete saves in the trash for good (at most 500 a call). */
+  async deleteFromSavedTrash(rkeys: string[]): Promise<void> {
+    await this.fetch('/api/saved/trash/delete', {
       method: 'POST',
       body: JSON.stringify({ rkeys }),
     });

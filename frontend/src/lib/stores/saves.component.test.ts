@@ -47,6 +47,7 @@ vi.mock('$lib/services/db', () => ({
     saved: {
       orderBy: () => ({ reverse: () => ({ toArray: async () => [...savedRows.values()] }) }),
       get: async (rkey: string) => savedRows.get(rkey),
+      bulkGet: async (rkeys: string[]) => rkeys.map((r) => savedRows.get(r)),
       put: async (item: SavedItem) => void savedRows.set(item.rkey, item),
       delete: async (rkey: string) => void savedRows.delete(rkey),
       bulkDelete: async (rkeys: string[]) => rkeys.forEach((r) => savedRows.delete(r)),
@@ -260,6 +261,16 @@ describe('savesStore offline', () => {
       rkeys.slice(4),
     ]);
     expect(progress).toEqual([2, 4, 5]);
+  });
+
+  it('putBack lists deleted saves again, and stores them', async () => {
+    const saved = await savesStore.saveArticle({ url: 'https://e.com/back', guid: 'back' });
+    const rows = await savesStore.rowsFor([saved.rkey]);
+    await savesStore.removeMany([saved.rkey]);
+    expect(savesStore.getByGuid('back')).toBeUndefined();
+    await savesStore.putBack(rows);
+    expect(savesStore.getByGuid('back')?.rkey).toBe(saved.rkey);
+    expect(savedRows.has(saved.rkey)).toBe(true);
   });
 
   it('removeMany leaves what the server never confirmed in the queue', async () => {

@@ -60,6 +60,7 @@
   import { useScrollDirection } from '$lib/hooks/useScrollDirection.svelte';
   import { useReaderStack } from '$lib/hooks/useReaderStack.svelte';
   import { savedItemLabelKeys } from '$lib/utils/savedPile';
+  import { deletesCanBeUndone, deleteSavesWithUndo } from '$lib/utils/deleteSaves';
   import {
     continueReading,
     filterShelf,
@@ -367,16 +368,19 @@
   }
 
   async function deleteSave(save: SavedItem) {
-    if (!confirm(`Delete “${shelfTitle(save)}”?\n\nThis can't be undone.`)) return;
-    await savesStore.remove(save.rkey);
-    shelfStore.forgetSaves([save.rkey]);
+    if (
+      !(await deletesCanBeUndone()) &&
+      !confirm(`Delete “${shelfTitle(save)}”?\n\nThis can't be undone.`)
+    )
+      return;
+    await deleteSavesWithUndo([save.rkey]);
   }
 
   function handleReaderRemove(item: FeedDisplayItem) {
     if (item.type !== 'saved') return;
     const rkey = item.item.rkey;
     reader.closeItem(item);
-    void savesStore.remove(rkey);
+    void deleteSavesWithUndo([rkey]);
   }
 
   // --- Collections ---

@@ -388,13 +388,13 @@ function highlightsStatusLine(
 }
 
 /**
- * The line over the trash in Settings: saves another app removed from the
- * private space, kept 30 days so the reader can put them back.
+ * The line over the trash in Settings: saves the reader deleted, or another app
+ * removed from the private space, kept 30 days so the reader can put them back.
  */
 export function savedTrashIntro(count: number): string {
   return count === 1
-    ? 'Another app removed 1 save from your private space. It stays here for 30 days in case you want it back.'
-    : `Another app removed ${count.toLocaleString()} saves from your private space. They stay here for 30 days in case you want them back.`;
+    ? '1 save, deleted by you or by an app you allow. It stays here for 30 days in case you want it back.'
+    : `${count.toLocaleString()} saves, deleted by you or by an app you allow. Each stays here for 30 days in case you want it back.`;
 }
 
 /** What names a trashed save in that list: its title, else its link's site and path. */

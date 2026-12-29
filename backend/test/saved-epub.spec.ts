@@ -5,6 +5,7 @@ import { GRANULAR_SCOPES } from '../src/config/scopes';
 import { buildEpub, buildZip } from './helpers/epub';
 import { parseEpub } from '../src/services/epub';
 import { readStagedOriginal, stageLinkedBook } from '../src/services/linked-originals';
+import { emptyTrash } from './helpers/empty-trash';
 
 // EPUBs (Supporter): uploaded to POST /api/saved/epub and read in the Worker
 // (services/epub.ts), or saved by link, where the feed proxy recognises the book
@@ -157,8 +158,9 @@ describe('POST /api/saved/epub', () => {
     expect(got.res.headers.get('Content-Disposition')).toContain('book.epub');
     expect(new Uint8Array(await got.res.arrayBuffer())).toEqual(epub);
 
-    // Deleting the save deletes the file.
+    // The file goes when the save does for good.
     await call(request(`/api/saved/${RKEY}`, { method: 'DELETE' }));
+    await emptyTrash(DID);
     expect(await env.SAVED_FILES.get(file!.r2_key)).toBeNull();
   });
 

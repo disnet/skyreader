@@ -42,6 +42,7 @@
   import { savedItemDisplayKey } from '$lib/utils/dailyMagazine';
   import { openKeyInReader } from '$lib/utils/openInReader';
   import { readerUrl } from '$lib/utils/readerLink';
+  import { deleteSavesWithUndo } from '$lib/utils/deleteSaves';
 
   interface Props {
     url: string;
@@ -382,9 +383,7 @@
     const save = panelSave;
     closePanel();
     if (!save) return;
-    savesStore.remove(save.rkey).catch(() => {
-      toastStore.update(toastStore.add(''), 'error', 'Could not remove that save');
-    });
+    void deleteSavesWithUndo([save.rkey]);
   }
 
   // Unsaved some other way while the panel is up (another device): nothing
