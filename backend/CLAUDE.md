@@ -56,7 +56,7 @@ review rules in [REVIEW.md](../REVIEW.md).
 
 1. Add schema in the repo-root `lexicons/app/skyreader/`
 2. Serve it from `src/routes/lexicons.ts`; if it's a new collection, add it to `authFull.json` and `SKYREADER_REPO_SCOPES`
-3. Publish it (`docs/OAUTH_SCOPES.md`)
+3. Merging publishes it; a new group needs a DNS record first (`docs/OAUTH_SCOPES.md`)
 
 ### Changing an MCP Tool
 

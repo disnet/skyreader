@@ -1,6 +1,8 @@
 # Skyreader Admin
 
-The operator's dashboard: SvelteKit on Cloudflare Pages, reading the backend's D1 database.
+The operator's dashboard: SvelteKit on Cloudflare Pages, over the backend's D1 database.
+It reads everything and writes one thing: a reader's plan (`updateUserTier`), which is real, and holds against
+Polar's downgrades. Don't try it on real data.
 
 ```bash
 npm run dev      # http://127.0.0.1:5174
@@ -10,7 +12,7 @@ npm test         # vitest
 
 - **Framework:** SvelteKit 2.x with Svelte 5 runes
 - **Runtime:** Cloudflare Pages
-- **Database:** D1 (SQLite) - reads the same database as the backend
+- **Database:** D1 (SQLite) - the same database as the backend
 - **Features:** Ops panel (cron liveness, firehose lag, document-stream lag + ingest saturation,
   proxy cache health) with 30-day trend
   sparklines, system metrics, user management, feed health monitoring, search/sort/pagination

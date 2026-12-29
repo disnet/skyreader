@@ -6,6 +6,9 @@ paths:
   - 'src/lib/utils/{footnoteNav,footnotePreview,fileUpload}.ts'
   - 'src/routes/dev/{pdf,book}/**'
   - 'vite.config.ts'
+  - 'src/lib/components/feed/SavedReader.svelte'
+  - 'src/lib/stores/saves.svelte.ts'
+  - 'src/lib/utils/saveAnywhere.ts'
 ---
 
 # Saved PDFs and EPUBs

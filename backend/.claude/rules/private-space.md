@@ -7,6 +7,9 @@ paths:
 
 # The reader's private space
 
+A reader who backs their saves with Semble or Margin has no saves, text or files mirrored here (`backfill.ts`,
+`snapshots-sync.ts`).
+
 The lexicons (in the repo-root `lexicons/`) behind the private spaces, and what keeps each one
 (`services/spaces/`, `docs/plans/SPACES_SAVES_SPIKE.md`):
 
@@ -27,7 +30,7 @@ space/saved.json            - the space type's declaration (type: "space", key
                               app.skyreader.space.saved instead of `*`.
 
 space/subscriptions.json    - the subscriptions space's declaration (collection
-                              feed.subscription). With Atmospheric sync off, the
+                              feed.subscription). With the feed list not public, the
                               subscription sync runs against this space instead of
                               the public repo (services/spaces/subscription-store.ts:
                               SpaceSubscriptionStore answers PDSClient's four calls),

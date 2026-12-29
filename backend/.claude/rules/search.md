@@ -7,6 +7,9 @@ paths:
 
 # Search and saved searches
 
+Only `PUT /api/channels/order` moves a channel. Editing one never writes its position, so a device with a
+stale copy can't undo a reorder.
+
 **Full-text search** (Supporter, behind `sync_state.search_enabled`) is a per-reader DO, not D1:
 D1 can't export a database holding an FTS5 table, and per-user indexes outgrow its 10 GB. The
 index _pulls_ — cursors over `item_labels_cache` (`read`, `highlights`) and `saved_articles`, each

@@ -3,13 +3,15 @@ paths:
   - 'lexicons/**'
   - 'backend/src/routes/lexicons.ts'
   - 'docs/OAUTH_SCOPES.md'
+  - '.github/workflows/lexicons.yml'
 ---
 
 # Lexicons
 
 Skyreader's lexicons live in one place, the root `lexicons/app/skyreader/` directory (the backend
-imports them from there and serves them at `/.well-known/lexicons/`). They're published to the
-network with `goat lex publish` from the repo root; see `docs/OAUTH_SCOPES.md`.
+imports them from there and serves them at `/.well-known/lexicons/`). Merging to main
+publishes them (`.github/workflows/lexicons.yml`); never publish from a branch. A new group needs its
+`_lexicon` DNS record first. See `docs/OAUTH_SCOPES.md`.
 
 - `feed/subscription.json` - RSS/atproto subscription record
 - `social/follow.json` - In-app follow relationship

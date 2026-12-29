@@ -18,24 +18,24 @@ The Skyreader backend is a Cloudflare Worker that serves as an API gateway betwe
 │                                                                           │
 │  ┌──────────┐  ┌──────────────┐  ┌───────────────┐  ┌──────────────────┐  │
 │  │ auth.ts  │  │ timeline.ts  │  │ social.ts     │  │ subscriptions.ts │  │
-│  │ OAuth    │  │ D1 timeline  │  │ Social feed   │  │ CRUD             │  │
+│  │ OAuth    │  │ D1 timeline  │  │ Content type  │  │ CRUD             │  │
 │  └────┬─────┘  └──────┬───────┘  └───────┬───────┘  └────────┬─────────┘  │
 │       │               │                  │                   │           │
 │  ┌────┴────┐  ┌───────┴──────┐  ┌────────┴───────┐  ┌───────┴────────┐ │
-│  │shares.ts│  │labels.ts     │  │saved.ts        │  │reading.ts      │ │
-│  │settings │  │social-reading│  │sync.ts         │  │records.ts      │ │
+│  │shelf.ts │  │labels.ts     │  │saved.ts        │  │reading.ts      │ │
+│  │settings │  │library.ts    │  │sync.ts         │  │records.ts      │ │
 │  └─────────┘  └──────────────┘  └────────────────┘  └────────────────┘ │
 │                              │                                           │
 │                              ↓                                           │
 │  ┌─────────────────────────────────────────────────────────────────────┐ │
 │  │                          SERVICES                                   │ │
-│  │  oauth │ feed-parser │ feed-proxy-client │ pds-client │ rate-limit  │ │
-│  │  share-sync │ subscription-sync │ user-tier │ client-auth            │ │
+│  │  oauth │ feed-proxy-client │ pds-client │ rate-limit                │ │
+│  │  subscription-sync │ user-tier │ client-auth                         │ │
 │  └─────────────────────────────────────────────────────────────────────┘ │
 │                              │                                           │
 │                              ↓                                           │
 │  ┌─────────────────────────────────────────────────────────────────────┐ │
-│  │ STORAGE: D1 (users, shares, sessions, feeds, labels, saved, etc.)  │ │
+│  │ STORAGE: D1 (users, sessions, feeds, labels, saved, etc.)          │ │
 │  └─────────────────────────────────────────────────────────────────────┘ │
 │                                                                           │
 │  ┌─────────────────────────────────────────────────────────────────────┐ │
@@ -149,25 +149,9 @@ Reads are served from D1. The Fly.io feed proxy (`FEED_PROXY_URL`) is the crawle
 
 ### Social (`src/routes/social.ts`)
 
-| Endpoint                     | Method | Auth        | Description                       |
-| ---------------------------- | ------ | ----------- | --------------------------------- |
-| `/api/social/feed`           | GET    | None/Bearer | Shares from followed users        |
-| `/api/social/feed/grouped`   | GET    | None/Bearer | Grouped social feed               |
-| `/api/social/popular`        | GET    | None        | Popular shares across all users   |
-| `/api/social/detect-content` | GET    | Bearer      | Detect content type of a URL      |
-| `/api/activity/reshares`     | GET    | Bearer      | Reshare activity for current user |
-
-### Social Reading (`src/routes/social-reading.ts`)
-
-| Endpoint                          | Method | Auth   | Description                       |
-| --------------------------------- | ------ | ------ | --------------------------------- |
-| `/api/social/read-positions`      | GET    | Bearer | Get social item read positions    |
-| `/api/social/read-positions`      | POST   | Bearer | Mark social item as read          |
-| `/api/social/read-positions/bulk` | POST   | Bearer | Bulk mark social items as read    |
-| `/api/social/read-positions/:id`  | DELETE | Bearer | Mark social item as unread        |
-| `/api/social/share-read`          | GET    | Bearer | (Legacy) Get share read positions |
-| `/api/social/share-read`          | POST   | Bearer | (Legacy) Mark share as read       |
-| `/api/social/share-read/:id`      | DELETE | Bearer | (Legacy) Mark share as unread     |
+| Endpoint                     | Method | Auth   | Description                  |
+| ---------------------------- | ------ | ------ | ---------------------------- |
+| `/api/social/detect-content` | GET    | Bearer | Detect content type of a URL |
 
 ### Subscriptions (`src/routes/subscriptions.ts`)
 
@@ -264,7 +248,7 @@ Proxies feed requests to the Fly.io feed proxy service. Authenticates with `FEED
 
 ### PDS Client (`src/services/pds-client.ts`)
 
-Client for interacting with user PDS instances. Used by sync, subscription, and share operations.
+Client for interacting with user PDS instances. Used by sync, and subscription operations.
 
 ### Subscription Sync (`src/services/subscription-sync.ts`)
 
@@ -327,19 +311,18 @@ Key tables:
 | `oauth_state`                 | Short-lived OAuth PKCE states (10-min TTL)                                       |
 | `auth_exchange_codes`         | Short-lived auth exchange codes                                                  |
 | `subscriptions_cache`         | RSS feed subscriptions cached from PDS                                           |
-| `shares`                      | Aggregated share data from Jetstream (with reshare tracking)                     |
+| `shares`, `reshares`          | orphaned — the share feature is gone; tables left in place                       |
 | `feeds`                       | One row per crawled feed (title/site/image + `last_ingest_at`)                   |
 | `feed_items`                  | The item archive the timeline serves, keyed `(feed_url, guid)` with `seq`        |
 | `documents`                   | orphaned — documents moved to on-demand proxy fetch; table left in place         |
 | `publications_cache`          | orphaned — the publication cache moved to the feed proxy                         |
-| `social_read_positions_cache` | Unified social read tracking (shares + documents)                                |
+| `social_read_positions_cache` | orphaned — read state is in `item_labels_cache`                                  |
 | `item_labels_cache`           | Unified labels: read/starred/archived/tag: for all item types                    |
 | `saved_articles`              | Saved/bookmarked articles                                                        |
 | `rate_limits`                 | Per-user per-endpoint rate limiting                                              |
 | `user_settings`               | User feature preferences (Leaflet sync, PDS sync)                                |
 | `did_handle_cache`            | Handle resolution cache                                                          |
 | `sync_state`                  | Jetstream cursor, archive generation token, crawler heartbeat                    |
-| `reshares`                    | Reshare tracking                                                                 |
 | `system_status`               | Cron-written health board (cron liveness, poller lag, proxy stats)               |
 | `metrics_snapshots`           | Hourly trend points behind the admin's sparklines (90-day retention)             |
 

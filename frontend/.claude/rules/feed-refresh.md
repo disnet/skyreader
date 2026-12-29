@@ -10,6 +10,10 @@ paths:
   - 'src/lib/components/RefreshProgressBar.svelte'
   - 'src/lib/components/feed/RefreshButton.svelte'
   - 'src/lib/utils/delayedShow.svelte.ts'
+  - 'src/lib/components/feed/FeedPage.svelte'
+  - 'src/lib/components/Sidebar.svelte'
+  - 'src/lib/components/sidebar/FeedItem.svelte'
+  - 'src/lib/components/feed/SourcesPanel.svelte'
 ---
 
 # Feed refresh

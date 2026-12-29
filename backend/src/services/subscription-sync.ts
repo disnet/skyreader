@@ -1318,7 +1318,7 @@ export async function syncSubscriptions(
       // ceiling. This is the term that dwarfs everything else in a restore, and it
       // is still unbounded here (the mirror cap, 1000/5000 rows, is the only limit):
       // charging it is what stops the walks below from being scheduled on top of an
-      // invocation that has already spent its budget. See `backend/CLAUDE.md`.
+      // invocation that has already spent its budget. See `.claude/rules/feed-archive.md`.
       if (ledger) chargeQueries(ledger, statements.length);
       if (statements.length > LARGE_PULL_BATCH) {
         log.warn('subscription_pull_batch_large', {

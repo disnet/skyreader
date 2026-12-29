@@ -3,6 +3,7 @@ paths:
   - 'src/routes/{timeline,ingest,documents,feeds-v2,sync,subscriptions}.ts'
   - 'src/services/{document-store,document-flags,standard-site,subscription-sync,firehose-subscription,jobs,backlog-skip}.ts'
   - 'src/durable-objects/jetstream-poller.ts'
+  - 'src/services/{atmosphere-graph-import,atmosphere-subscription-sync}.ts'
 ---
 
 # The feed archive and the document store

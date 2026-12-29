@@ -255,7 +255,7 @@ rows.
 
 Highlights are private to Skyreader (D1 + IndexedDB). Saving one to Margin publishes _that note_ to
 the user's PDS. Never say highlights live on the PDS, and Margin
-ingest copy must surface that the source records are public. See the Copy & Voice rules in the root
+ingest copy must surface that the source records are public. See the "Copy and voice" rules in the root
 `CLAUDE.md`.
 
 ## Known gaps

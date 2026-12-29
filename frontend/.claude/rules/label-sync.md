@@ -4,6 +4,7 @@ paths:
   - 'src/lib/services/{readDelta,readSync,sync-queue}.ts'
   - 'src/lib/utils/{readProgressKeys,keyedSignals.svelte}.ts'
   - 'src/lib/hooks/useParagraphTracking.svelte.ts'
+  - 'src/lib/components/feed/SavedReader.svelte'
 ---
 
 # Label sync

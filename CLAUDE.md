@@ -21,7 +21,7 @@ Read a package's own guide before working in it.
 | `linkblog-site/` | Public linkblogs and link pages (`linkblogs.` and `read.skyreader.app`)                                  | `CLAUDE.md` |
 | `extension/`     | Chrome and Firefox extension for saving and subscribing                                                  | `CLAUDE.md` |
 | `docs-site/`     | User-facing docs at `docs.skyreader.app` (Astro Starlight)                                               | `CLAUDE.md` |
-| `admin/`         | Admin dashboard, reads the backend's D1                                                                  | `CLAUDE.md` |
+| `admin/`         | Admin dashboard over the backend's D1                                                                    | `CLAUDE.md` |
 | `cli/`           | Terminal client for feeds and saves                                                                      | `README.md` |
 
 Shared between them:
@@ -48,7 +48,7 @@ Shared between them:
   `${{ github.head_ref || github.ref }}`, or the merge queue stalls.
 - **Describing a feature here:** a rule someone could break goes in the package's `CLAUDE.md`, in a line or
   two. How a feature works goes in a file under that package's `.claude/rules/`, with the paths it's
-  about. Keep each `CLAUDE.md` under 200 lines, and don't list what a directory listing shows.
+  about. Aim to keep each `CLAUDE.md` under 200 lines, and don't list what a directory listing shows.
 
 ## Design
 
@@ -67,7 +67,8 @@ Calm, terse, reading-first. One short clause over a paragraph. Let the reader ac
 - **Say "the Atmosphere"** for the AT Protocol's world, and "Atmospheric apps" for its apps. Lead with
   what a reader can do, not with the protocol. "PDS" is fine once that's established.
 - **"Public feed list"** is the switch "Make my feed list public". It was once "Atmospheric sync", and code
-  and `pds_sync_enabled` still use that name. It covers subscriptions only. Always say that it makes the
+  and `pds_sync_enabled` still use that name. It covers subscriptions, and the standard.site publications they
+  follow, and nothing else. Always say that it makes the
   list visible to anyone.
 - **"Your private space"**, never "private backup": a part of the reader's Atmosphere account that only
   they, and apps they allow, can read.
@@ -76,11 +77,13 @@ What's true, to get right every time:
 
 - By default everything is stored privately on Skyreader's servers, and Skyreader always keeps its own copy.
 - For readers whose account supports it, these are in their private space too: saves, with their text; PDFs and EPUBs, on by default, which they can turn off in Settings; highlights and
-  notes on pages with a web address; and the feed list while it isn't public.
+  notes on pages with a web address; and the feed list while it isn't public. Saves, their text and files
+  aren't there while the reader backs their saves with Semble or Margin.
 - **Saves are never published to the PDS.** They become public only when the reader links them somewhere
   public: all of them with Semble or Margin, or one Shelf collection with a Semble or Margin collection or
   their public bookmarks with one tag. Never say that saves are public on the PDS.
-- A highlight becomes public only when it's published to Margin.
+- A highlight is private until the reader publishes it to Margin, or quotes it in something public: a
+  Bluesky post, a linkblog post or a Semble connection.
 - Linkblog posts, recommends and joining a reading room are always public.
 
 The details and limits are in `docs-site/src/content/docs/your-data.md`, which has to stay true as well.

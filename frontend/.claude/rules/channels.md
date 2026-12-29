@@ -6,6 +6,8 @@ paths:
   - 'src/lib/components/FilteredViewModal.svelte'
   - 'src/lib/components/feed/{ChannelEditor,SourcePicker,SearchChannelStatus,SearchQueryPreview,MobileFeedSwitcher}.svelte'
   - 'src/lib/components/sidebar/**'
+  - 'src/lib/components/feed/FeedPage.svelte'
+  - 'src/lib/components/Sidebar.svelte'
 ---
 
 # Channels and saved searches

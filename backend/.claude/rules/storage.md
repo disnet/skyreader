@@ -4,6 +4,9 @@ paths:
   - 'src/services/{library-sync,library-actions,highlight-store,saved-trash,sites,save-watches,semble-connections,paper-citations,follow-links-store}.ts'
   - 'src/routes/{labels,library,saved,shelf,saved-trash,sites}.ts'
   - 'test/helpers/**'
+  - 'src/services/follow-links-shares.ts'
+  - 'src/services/backing/sync.ts'
+  - 'src/services/spaces/highlights-sync.ts'
 ---
 
 # What the D1 tables hold

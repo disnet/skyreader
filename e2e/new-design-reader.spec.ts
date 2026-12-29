@@ -110,7 +110,7 @@ test.describe('Reading on the ground', () => {
     await expect(sheets(page)).toHaveCount(2);
 
     // Something for the empty place, which then opens.
-    await page.getByRole('button', { name: 'Pick something to read' }).click();
+    await page.getByRole('button', { name: 'Find something to read' }).click();
     const find = page.getByRole('dialog', { name: 'Find something to read' });
     await expect(find.getByRole('button', { name: /^First Piece/ })).toHaveCount(0);
     await find.getByRole('button', { name: /Third Piece/ }).click();
@@ -416,7 +416,7 @@ test.describe('Reading on the ground', () => {
     const all = spines(page).locator('[data-spine]');
     await expect(all).toHaveText([/First Piece/]);
 
-    const empty = page.getByRole('button', { name: 'Pick something to read' });
+    const empty = page.getByRole('button', { name: 'Find something to read' });
     const find = page.getByRole('dialog', { name: 'Find something to read' });
     await empty.click();
     await expect(find.getByRole('searchbox')).toBeFocused();
@@ -482,7 +482,7 @@ test.describe('Reading on the ground', () => {
     );
     await openQueue(page);
     await open(page, 'Open One');
-    const empty = page.getByRole('button', { name: 'Pick something to read' });
+    const empty = page.getByRole('button', { name: 'Find something to read' });
     await empty.click();
     const find = page.getByRole('dialog', { name: 'Find something to read' });
     await find.getByRole('searchbox').fill('Put Away');
@@ -502,7 +502,7 @@ test.describe('Reading on the ground', () => {
     authedPage: page,
     testUser,
   }) => {
-    await page.setViewportSize({ width: 1220, height: 800 });
+    await page.setViewportSize({ width: 1114, height: 800 });
     const names = ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot', 'Golf'];
     const entries = [];
     for (const title of names) {
@@ -517,7 +517,7 @@ test.describe('Reading on the ground', () => {
     await openQueue(page);
     await open(page, 'New One');
     const all = spines(page).locator('[data-spine]');
-    const empty = page.getByRole('button', { name: 'Pick something to read' });
+    const empty = page.getByRole('button', { name: 'Find something to read' });
     const more = page.getByRole('button', { name: 'more on your Desk' });
     const list = page.getByRole('dialog', { name: 'More on your Desk' });
     const x = async (el: Locator) => (await el.boundingBox())!.x;
@@ -597,7 +597,7 @@ test.describe('Reading on the ground', () => {
     await open(page, 'Read Through');
     await places(page).getByRole('link', { name: 'Home' }).click();
     await expect(sheets(page)).toHaveCount(1);
-    await page.getByRole('button', { name: 'Pick something to read' }).click();
+    await page.getByRole('button', { name: 'Find something to read' }).click();
     const find = page.getByRole('dialog', { name: 'Find something to read' });
     await find.getByRole('searchbox').fill('Archive');
     await find.getByRole('button', { name: /From The Archive/ }).click();
@@ -613,7 +613,7 @@ test.describe('Reading on the ground', () => {
     authedPage: page,
     testUser,
   }) => {
-    await page.setViewportSize({ width: 1220, height: 800 });
+    await page.setViewportSize({ width: 1114, height: 800 });
     const names = ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot'];
     const entries = [];
     for (const title of names) {

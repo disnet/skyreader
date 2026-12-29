@@ -51,7 +51,7 @@ async function layDesk(page: Page, user: TestUser, pieces: { key: string; title:
 const desk = (page: Page) => page.getByRole('region', { name: 'Your Desk' });
 const sheets = (page: Page) => desk(page).getByRole('button', { name: /^Read “/ });
 const emptyPlace = (page: Page) =>
-  desk(page).getByRole('button', { name: 'Pick something to read' });
+  desk(page).getByRole('button', { name: 'Find something to read' });
 const continueLane = (page: Page) => page.getByRole('region', { name: 'Continue reading' });
 const recentLane = (page: Page) => page.getByRole('region', { name: 'Recently saved' });
 const reader = (page: Page) => page.locator('.reader-overlay');
@@ -205,7 +205,7 @@ test.describe('Home as the Desk', () => {
     await expect(reader(page)).toHaveCount(0);
   });
 
-  test('what does not fit is past the last, with the piece just left always in sight', async ({
+  test('what does not fit is closed to spines, which get thinner and then scroll', async ({
     authedPage: page,
     testUser,
   }) => {
@@ -216,37 +216,60 @@ test.describe('Home as the Desk', () => {
     }
     await layDesk(page, testUser, pieces);
     await page.goto('/home');
-    const more = desk(page).getByRole('button', { name: 'more on your Desk' });
-    const list = page.getByRole('dialog', { name: 'More on your Desk' });
-    await expect(sheets(page)).toHaveCount(3);
-    await expect(more).toHaveAccessibleName('6 more on your Desk');
-    await expect(more).toBeInViewport({ ratio: 1 });
-    await expect(sheets(page).first()).toContainText('Paragraph 0 of');
+    const closed = desk(page).getByRole('list', { name: 'Closed on your Desk' });
+    const spines = closed.getByRole('listitem');
+    const width = async (n: number) => (await spines.nth(n).boundingBox())!.width;
+    const clear = desk(page).getByRole('button', { name: 'Clear the closed ones' });
+    await expect(sheets(page)).toHaveCount(2);
+    await expect(spines).toHaveCount(7);
+    expect(await width(0)).toBe(46);
+    await expect(spines.last()).toBeInViewport({ ratio: 1 });
+    await expect(emptyPlace(page)).toBeInViewport({ ratio: 1 });
+    await expect(clear).toHaveCount(0);
     await emptyPlace(page).click();
     await expect(page.getByRole('dialog', { name: 'Find something to read' })).toBeInViewport({
       ratio: 1,
     });
     await page.keyboard.press('Escape');
 
-    await more.click();
-    await expect(list.getByRole('listitem')).toHaveCount(6);
-    await list.getByRole('button', { name: /^Piece 8/ }).click();
+    // One opens from where it stands, and is there when it's left.
+    await closed.getByRole('button', { name: /^Piece 8/ }).click();
     await expect(reader(page).locator('.reader-title')).toHaveText('Piece 8');
     await page.goBack();
     await expect(reader(page)).toHaveCount(0);
+    await expect(spines.nth(5)).toContainText('Piece 8');
+    await closed.getByRole('button', { name: 'Take “Piece 5” off the Desk' }).click();
     await expect(sheets(page)).toHaveCount(3);
-    await expect(sheets(page).last()).toHaveAccessibleName(/Piece 8/);
-    await expect(sheets(page).last()).toBeInViewport({ ratio: 0.95 });
+    await expect(spines).toHaveCount(5);
+    await expect(closed.getByRole('button', { name: 'Take “Piece 6” off the Desk' })).toBeFocused();
 
-    await more.click();
-    await list.getByRole('button', { name: 'Clear these' }).click();
-    await expect(more).toHaveCount(0);
-    await expect(sheets(page)).toHaveCount(3);
-    await page.getByRole('button', { name: 'Undo' }).click();
-    await expect(more).toHaveAccessibleName('6 more on your Desk');
-    await page.setViewportSize({ width: 1040, height: 900 });
+    // Narrower, they're thinner; then they scroll.
+    await page.setViewportSize({ width: 1060, height: 900 });
+    await expect.poll(() => width(0)).toBeLessThan(46);
     await expect(sheets(page)).toHaveCount(2);
-    await expect(more).toBeInViewport({ ratio: 1 });
+    await expect(spines.last()).toBeInViewport({ ratio: 1 });
+    await expect(clear).toHaveCount(0);
+    await page.setViewportSize({ width: 1000, height: 900 });
+    await expect(clear).toBeVisible();
+    await expect(emptyPlace(page)).toBeInViewport({ ratio: 1 });
+
+    // One out of sight there is in sight once it has been read.
+    await expect(spines.nth(5)).toContainText('Piece 9');
+    await expect(spines.nth(5)).not.toBeInViewport();
+    await recentLane(page)
+      .getByRole('button', { name: /Piece 9/ })
+      .click();
+    await expect(reader(page).locator('.reader-title')).toHaveText('Piece 9');
+    await page.goBack();
+    await expect(reader(page)).toHaveCount(0);
+    await expect(spines.nth(5)).toBeInViewport({ ratio: 1 });
+
+    await clear.press('Enter');
+    await expect(closed).toHaveCount(0);
+    await expect(emptyPlace(page)).toBeFocused();
+    await expect(sheets(page)).toHaveCount(2);
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await expect(spines).toHaveCount(6);
   });
 
   test('the page scrolls away under the bar, which stays in reach', async ({

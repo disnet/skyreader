@@ -4,12 +4,14 @@
   import Icon from '$lib/components/Icon.svelte';
   import DeskSheet from '$lib/components/feed/DeskSheet.svelte';
   import DeskFind from '$lib/components/feed/DeskFind.svelte';
-  import DeskRest from '$lib/components/feed/DeskRest.svelte';
+  import DeskSpine from '$lib/components/feed/DeskSpine.svelte';
   import DeskTile from '$lib/components/feed/DeskTile.svelte';
   import { deskStore } from '$lib/stores/desk.svelte';
   import type { SavedItem } from '$lib/types';
   import type { FeedDisplayItem } from '$lib/stores/feedView.svelte';
+  import { tick } from 'svelte';
   import type { DeskEntry } from '$lib/utils/desk';
+  import { PIECE, SPINE, homeDeskLayout } from '$lib/utils/homeDesk';
 
   export interface DeskPiece extends DeskEntry {
     image: string | null;
@@ -30,30 +32,45 @@
 
   let { pieces, onOpen, onPick }: Props = $props();
 
-  // A piece, the ends (the rest in one, and the empty place), and between them. Pixels.
-  const PIECE = 320;
-  const END = 112;
-  const GAP = 24;
-
   let width = $state(0);
-  let strip = $state<HTMLUListElement>();
-  // As many as fit before the ends. The rest are in the last one, but for the piece
-  // read last: that's in sight wherever it lies, to see its page land.
-  let shown = $derived.by(() => {
-    const room = width + GAP - (onPick ? END + GAP : 0);
-    if (pieces.length * (PIECE + GAP) <= room) return pieces;
-    const fit = Math.max(1, Math.floor((room - END - GAP) / (PIECE + GAP)));
-    if (fit >= pieces.length) return pieces;
-    const last = pieces.findIndex((p) => p.key === deskStore.latest?.key);
-    return last < fit ? pieces.slice(0, fit) : [...pieces.slice(0, fit - 1), pieces[last]];
-  });
-  let rest = $derived(pieces.filter((p) => !shown.includes(p)));
+  let layout = $derived(homeDeskLayout(width, pieces.length, !!onPick));
+  let scroll = $derived(layout.scroll);
+  let closed = $derived(pieces.slice(layout.open));
+
+  let strip = $state<HTMLElement>();
+  /** The button goes with its spine: the next piece has the focus, open by now or not. */
+  function takeOff(n: number) {
+    const next = closed[n + 1] ?? closed[n - 1];
+    deskStore.remove(closed[n].key);
+    void tick().then(() => {
+      const there = next && strip?.querySelector(`[data-lies="${CSS.escape(next.key)}"]`);
+      const button = there ? there.closest('li')?.querySelector<HTMLElement>('.off') : null;
+      (button ?? strip?.querySelector<HTMLElement>('.end button'))?.focus();
+    });
+  }
+
+  function clear() {
+    deskStore.clear(closed.map((p) => p.key));
+    void tick().then(() => strip?.querySelector<HTMLElement>('.end button')?.focus());
+  }
 </script>
 
 <section aria-label="Your Desk">
-  <h2>The Desk</h2>
+  <div class="top">
+    <h2>The Desk</h2>
+    {#if scroll !== null}
+      <button
+        type="button"
+        class="quiet"
+        title="Take the closed ones off your Desk"
+        onclick={clear}
+      >
+        Clear the closed ones
+      </button>
+    {/if}
+  </div>
   <ul class="strip" bind:clientWidth={width} bind:this={strip}>
-    {#each shown as piece (piece.key)}
+    {#each pieces.slice(0, layout.open) as piece (piece.key)}
       <li class:loose={piece.loose}>
         <DeskSheet
           pieceKey={piece.key}
@@ -84,7 +101,7 @@
           {#if piece.loose}
             <button
               type="button"
-              class="keep"
+              class="quiet"
               aria-label={`Keep “${piece.title}” on the Desk`}
               title="Keep it on your Desk, or the next piece you open takes its place"
               onclick={(e) => {
@@ -100,37 +117,37 @@
         </div>
       </li>
     {/each}
-    {#if rest.length > 0}
-      <li class="end">
-        <DeskTile
-          label={`${rest.length} more on your Desk`}
-          dialog="More on your Desk"
-          shift={END - PIECE}
+    {#if closed.length > 0}
+      <li class="closed">
+        <ul
+          class="shelf"
+          class:scrolls={scroll !== null}
+          aria-label="Closed on your Desk"
+          style:width={scroll === null ? undefined : `${scroll}px`}
         >
-          <span>{rest.length} more</span>
-          {#snippet panel(close)}
-            <DeskRest
-              pieces={rest}
-              ongone={() => strip?.querySelector<HTMLElement>('.end button')?.focus()}
-              onopen={(key) => {
-                close(false);
-                onOpen(key);
-              }}
-            />
-          {/snippet}
-        </DeskTile>
+          {#each closed as piece, n (piece.key)}
+            <li data-lies={piece.key}>
+              <DeskSpine
+                {piece}
+                width={layout.spine}
+                onopen={() => onOpen(piece.key)}
+                onremove={() => takeOff(n)}
+              />
+            </li>
+          {/each}
+        </ul>
       </li>
     {/if}
     {#if onPick}
       <li class="end" class:only={pieces.length === 0}>
         <DeskTile
-          label="Pick something to read"
+          label="Find something to read"
           dialog="Find something to read"
-          shift={pieces.length > 0 ? END - PIECE : 0}
+          shift={pieces.length > 0 ? SPINE - PIECE : 0}
           dashed
         >
           <Icon name="plus" size={22} />
-          <span>Pick something to read</span>
+          {#if pieces.length === 0}<span>Find something to read</span>{/if}
           {#snippet panel(close)}
             <DeskFind
               onchoose={(save) => {
@@ -161,15 +178,52 @@
     width: 320px;
   }
 
-  h2 {
+  .top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 2rem;
     margin: 0.5rem 0.25rem 0.25rem;
+  }
+
+  h2 {
+    margin: 0;
     font-size: var(--text-xl);
     font-weight: var(--weight-semibold);
     line-height: var(--leading-snug);
   }
 
+  .closed {
+    width: auto;
+  }
+
+  .shelf {
+    display: flex;
+    /* As homeDeskLayout counts. */
+    gap: 6px;
+    height: 24rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .shelf li {
+    width: auto;
+  }
+
+  .shelf.scrolls {
+    position: relative;
+    box-sizing: content-box;
+    /* Room for one to rise, and for what's under them, which would be cut off. */
+    margin-block: -8px -20px;
+    padding-block: 8px 20px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin;
+  }
+
   .end {
-    width: 112px;
+    width: 46px;
     height: 24rem;
   }
 
@@ -206,7 +260,7 @@
     min-width: 0;
   }
 
-  .keep {
+  .quiet {
     flex: none;
     display: flex;
     align-items: center;
@@ -266,13 +320,13 @@
       color: var(--color-text);
     }
 
-    .keep:hover {
+    .quiet:hover {
       background: var(--ground-rule);
       color: var(--color-text);
     }
   }
 
-  :is(.off, .keep):focus-visible {
+  :is(.off, .quiet):focus-visible {
     outline: 2px solid var(--color-primary);
     outline-offset: 2px;
   }

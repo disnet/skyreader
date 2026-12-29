@@ -81,7 +81,7 @@ another way (search, a shell edit), read the one for your area first. They're in
 
 ### Adding a New Lexicon Field
 
-1. Update schema in the repo-root `lexicons/app/skyreader/...` (then republish it; see `docs/OAUTH_SCOPES.md`)
+1. Update schema in the repo-root `lexicons/app/skyreader/...` (merging republishes it; see `docs/OAUTH_SCOPES.md`)
 2. Update TypeScript types in `src/lib/types/index.ts`
 3. Update Dexie schema version in `src/lib/services/db.ts`
 4. Update relevant store and components
