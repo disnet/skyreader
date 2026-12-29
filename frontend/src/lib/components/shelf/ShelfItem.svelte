@@ -36,8 +36,11 @@
     isFirst?: boolean;
     isLast?: boolean;
     onOpen: () => void;
-    /** Archive it in the Queue, or move it back to the inbox. It stays on the Shelf either way. */
-    onToggleArchive: (archived: boolean) => void;
+    /** Among the pieces kept by hand (`shelfStore.kept`): offers the way out. */
+    inKept?: boolean;
+    /** Done with it, or back in the Queue. It stays on the Shelf either way. */
+    onSetDone: (done: boolean) => void;
+    onDelete: () => void;
     /** Select mode: a tap toggles the item instead of opening it. */
     selecting?: boolean;
     selected?: boolean;
@@ -55,7 +58,9 @@
     isFirst = false,
     isLast = false,
     onOpen,
-    onToggleArchive,
+    inKept = false,
+    onSetDone,
+    onDelete,
     selecting = false,
     selected = false,
     onToggleSelect,
@@ -84,9 +89,8 @@
   let image = $derived(savedCoverUrl(save));
   let imageFailed = $state(false);
   let menuOpen = $state(false);
-  // Done with in the Queue. Archiving never takes a save off the Shelf, so the
-  // mark is how the Shelf shows where the same save sits in the Queue.
-  let archived = $derived(isSavedItemArchived(save, itemLabelsStore.isArchived));
+  // Every save is here, so each says whether it's still to read.
+  let done = $derived(isSavedItemArchived(save, itemLabelsStore.isArchived));
   // Connections other people drew off this save since the reader last looked.
   let newConnections = $derived(savedConnectionsStore.unseen(save.rkey));
   // Updates on it, if the reader watches it.
@@ -99,22 +103,19 @@
       label: string;
       icon?: string;
       variant?: 'default' | 'danger';
-      section?: string;
       active?: boolean;
       onclick: () => void;
     }[] = [
       {
-        label: archived ? 'Move to inbox' : 'Archive',
-        icon: archived ? 'inbox' : 'archive',
-        section: 'Queue',
-        onclick: () => onToggleArchive(!archived),
+        label: done ? 'Put back in the Queue' : 'Done',
+        icon: done ? 'inbox' : 'check',
+        onclick: () => onSetDone(!done),
       },
     ];
     if (auth.user) {
       items.push({
         label: 'Add to collection',
         icon: 'folder-plus',
-        section: 'Shelf',
         onclick: () => shelfStore.openPicker(save),
       });
     }
@@ -123,7 +124,6 @@
         items.push({
           label: 'Move up',
           icon: 'arrow-up',
-          section: 'Shelf',
           onclick: () => void shelfStore.moveItem(collectionId, save.rkey, -1),
         });
       }
@@ -131,7 +131,6 @@
         items.push({
           label: 'Move down',
           icon: 'arrow-down',
-          section: 'Shelf',
           onclick: () => void shelfStore.moveItem(collectionId, save.rkey, 1),
         });
       }
@@ -140,17 +139,16 @@
       items.push({
         label: 'Remove from collection',
         icon: 'minus',
-        section: 'Shelf',
         onclick: () => void shelfStore.removeItem(collectionId, save.rkey),
       });
     }
-    items.push({
-      label: 'Take off Shelf',
-      icon: 'shelf',
-      variant: 'danger',
-      section: 'Shelf',
-      onclick: () => void shelfStore.setOnShelf(save, false),
-    });
+    if (inKept) {
+      items.push({
+        label: 'Take out of Kept',
+        icon: 'minus',
+        onclick: () => void shelfStore.letGo(save),
+      });
+    }
     if (auth.user && save.url) {
       items.push({
         label: watching ? 'Stop watching' : 'Watch for updates',
@@ -169,14 +167,13 @@
       icon: 'edit',
       onclick: () => savesStore.openEditor(save.rkey),
     });
+    items.push({ label: 'Delete', icon: 'trash', variant: 'danger', onclick: onDelete });
     return items;
   });
 </script>
 
-{#snippet archivedChip()}
-  {#if archived}
-    <LibraryChip label="Archived" title="Archived in your Queue. It stays on the Shelf." />
-  {/if}
+{#snippet doneChip()}
+  <LibraryChip label={done ? '✓ Done' : 'In your Queue'} />
 {/snippet}
 
 {#if view === 'grid'}
@@ -220,14 +217,12 @@
         <span class="kind">{SHELF_KIND_LABEL[kind]}</span>
         {#if byline}<span class="byline">{byline}</span>{/if}
       </div>
-      {#if newConnections > 0 || watchUpdates > 0 || archived}
-        <div class="card-chip">
-          {#if newConnections > 0}<ConnectionsBadge
-              count={newConnections}
-            />{/if}{#if watchUpdates > 0}<WatchBadge count={watchUpdates} />{/if}
-          {#if archived}{@render archivedChip()}{/if}
-        </div>
-      {/if}
+      <div class="card-chip">
+        {#if newConnections > 0}<ConnectionsBadge
+            count={newConnections}
+          />{/if}{#if watchUpdates > 0}<WatchBadge count={watchUpdates} />{/if}
+        {@render doneChip()}
+      </div>
       {#if !selecting}
         <div class="card-menu">
           <PopoverMenu items={menuItems} bind:open={menuOpen} />
@@ -268,7 +263,7 @@
           {#if newConnections > 0}<ConnectionsBadge
               count={newConnections}
             />{/if}{#if watchUpdates > 0}<WatchBadge count={watchUpdates} />{/if}
-          {@render archivedChip()}
+          {@render doneChip()}
         </span>
       </span>
     </button>

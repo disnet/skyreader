@@ -427,7 +427,8 @@ function createFeedViewStore() {
   // Saved channel: domain filter (list of domains to include)
   let toolbarDomainFilter = $state<string[]>([]);
 
-  // Bookmarks view sub-filter (inbox vs archive)
+  // A saved channel's sub-filter: what's to read (inbox), or done (archive). The
+  // Queue itself is always the inbox, but for a search's matches among the done.
   let savedView = $state<'inbox' | 'archive'>('inbox');
 
   // Identity of the saved surface the current search belongs to (`saved` param
@@ -1096,7 +1097,7 @@ function createFeedViewStore() {
     // The server matched and deduped these against the channel's other matches.
     if (isSearchChannel) return sources.has('saves') ? searchSaves.filter(shown) : [];
     const candidates = savesStore.articles.filter((save) => {
-      if (!sources.has('saves') && !(sources.has('shelf') && shelfStore.isOnShelf(save))) {
+      if (!sources.has('saves') && !(sources.has('shelf') && shelfStore.isReference(save))) {
         return false;
       }
       return shown(save);
@@ -2350,6 +2351,10 @@ function createFeedViewStore() {
       cancelPendingView();
       savedView = view;
       loadedArticleCount = initialPageSize();
+    },
+    /** The Queue's own view, once a search among what's done is over. */
+    showStillToRead() {
+      savedView = 'inbox';
     },
     openTagMenu(itemKey: string) {
       tagMenuItemKey = itemKey;

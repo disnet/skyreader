@@ -153,25 +153,10 @@ test.describe("the Queue's name", () => {
     await expect(cards.nth(0)).toContainText('Older Piece');
 
     await name.click();
-    await page.getByRole('menuitem', { name: 'Archive', exact: true }).click();
-    await expect(name).toHaveText('Archive');
-    await expect(cards).toHaveCount(1);
-    await expect(cards).toContainText('Finished Piece');
-    await noSidewaysScroll(page);
-
-    await name.click();
-    await expect(page.getByRole('menuitem', { name: 'Archive', exact: true })).toHaveAttribute(
-      'aria-current',
-      'true'
-    );
-    await page.getByRole('menuitem', { name: 'Inbox' }).click();
-    await expect(name).toHaveText('Queue');
-
-    await name.click();
     await page.getByRole('menuitem', { name: 'Select', exact: true }).click();
     await expect(page.getByRole('toolbar', { name: 'Selection' })).toBeVisible();
     await name.click();
-    await page.getByRole('menuitem', { name: 'Done selecting' }).click();
+    await page.getByRole('menuitem', { name: 'Stop selecting' }).click();
     await expect(page.getByRole('toolbar', { name: 'Selection' })).toHaveCount(0);
 
     // The dialog goes with the page, and coming back doesn't reopen it.

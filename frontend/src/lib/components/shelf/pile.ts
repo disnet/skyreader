@@ -3,7 +3,8 @@ import type { SavedItem } from '$lib/types';
 
 /** The Shelf's two views that aren't collections of the reader's own (`?collection=`). */
 export const EVERYTHING = 'everything';
-export const LOOSE = 'loose';
+/** Put on the Shelf by hand, when it held only what was put there, and in no collection. */
+export const KEPT = 'kept';
 
 /** What shows in a pile: up to three, the top one first, those with a picture before the rest. */
 export function pileCovers(items: SavedItem[]): SavedItem[] {

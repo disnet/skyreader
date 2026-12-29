@@ -124,23 +124,24 @@
           Saved
         </div>
         <div class="toggle-row">
-          <button
-            class="toggle-btn"
-            class:active={feedViewStore.savedView === 'inbox'}
-            onclick={() => feedViewStore.setSavedView('inbox')}
-          >
-            <Icon name="inbox" size={16} />
-            Inbox
-          </button>
-          <button
-            class="toggle-btn"
-            class:active={feedViewStore.savedView === 'archive'}
-            onclick={() => feedViewStore.setSavedView('archive')}
-          >
-            <Icon name="archive" size={16} />
-            Archive
-          </button>
-          {#if !feedViewStore.isSavedChannel}
+          {#if feedViewStore.isSavedChannel}
+            <button
+              class="toggle-btn"
+              class:active={feedViewStore.savedView === 'inbox'}
+              onclick={() => feedViewStore.setSavedView('inbox')}
+            >
+              <Icon name="inbox" size={16} />
+              To read
+            </button>
+            <button
+              class="toggle-btn"
+              class:active={feedViewStore.savedView === 'archive'}
+              onclick={() => feedViewStore.setSavedView('archive')}
+            >
+              <Icon name="check" size={16} />
+              Done
+            </button>
+          {:else}
             <button class="toggle-btn" onclick={() => feedViewStore.toggleSortOrder()}>
               <Icon
                 name={feedViewStore.currentSortOrder === 'newest' ? 'arrow-down' : 'arrow-up'}

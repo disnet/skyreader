@@ -55,8 +55,8 @@ async function open(page: Page, title: string) {
 }
 
 const keep = async (page: Page) => {
-  await reader(page).getByRole('button', { name: 'Keep', exact: true }).click();
-  await expect(reader(page).getByRole('button', { name: 'Kept', exact: true })).toBeVisible();
+  await reader(page).getByRole('button', { name: 'Pin', exact: true }).click();
+  await expect(reader(page).getByRole('button', { name: 'Pinned', exact: true })).toBeVisible();
 };
 /** The Desk as it's stored: each piece's title, with a ~ for the loose one. */
 const stored = (page: Page, user: TestUser) =>
@@ -709,7 +709,7 @@ test.describe('Reading on the ground', () => {
     await places(page).getByRole('link', { name: 'Home' }).click();
     const home = page.getByRole('region', { name: 'Your Desk' });
     await expect(home.locator('li.loose')).toHaveCount(1);
-    await home.getByRole('button', { name: 'Keep “Second Piece” on the Desk' }).click();
+    await home.getByRole('button', { name: 'Pin “Second Piece” to the Desk' }).click();
     await expect(home.locator('li.loose')).toHaveCount(0);
     await openQueue(page);
     await open(page, 'Third Piece');
@@ -739,7 +739,7 @@ test.describe('Reading on the ground', () => {
     await spines(page)
       .getByRole('button', { name: /^Fourth Piece/ })
       .click();
-    await reader(page).getByRole('button', { name: 'Kept', exact: true }).click();
+    await reader(page).getByRole('button', { name: 'Pinned', exact: true }).click();
     await expect.poll(desk).toEqual(['~Fourth Piece', 'Third Piece', 'Second Piece']);
     await leave(page);
     await open(page, 'First Piece');
@@ -751,7 +751,7 @@ test.describe('Reading on the ground', () => {
     // What's kept in one tab isn't written over by another.
     const other = await page.context().newPage();
     await openQueue(other);
-    await reader(page).getByRole('button', { name: 'Keep', exact: true }).click();
+    await reader(page).getByRole('button', { name: 'Pin', exact: true }).click();
     await open(other, 'Fourth Piece');
     await expect
       .poll(desk)

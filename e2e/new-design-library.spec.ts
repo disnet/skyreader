@@ -42,8 +42,23 @@ test('the Queue is cards, each day named over its first', async ({
 
   await cards.nth(0).hover();
   await cards.nth(0).getByRole('button').first().click();
-  await page.getByRole('menuitem', { name: 'Archive' }).click();
+  await page.getByRole('menuitem', { name: 'Done' }).click();
   await expect(cards).toHaveCount(2);
+
+  // It went to the Shelf, where the toast leads, and it can be put back.
+  await page.getByRole('status').getByRole('button', { name: 'Show' }).click();
+  await expect(page).toHaveURL(/collection=everything&show=done/);
+  const finished = page.locator('.shelf-card');
+  await expect(finished).toHaveText([/Owls/]);
+  await expect(finished).toContainText('✓ Done');
+  const shows = page.getByRole('group', { name: 'Show' });
+  await expect(shows.getByRole('button')).toHaveText([/All\s*3/, /To read\s*2/, /Done\s*1/]);
+  await finished.hover();
+  await finished.locator('.menu-trigger').click();
+  await page.getByRole('menuitem', { name: 'Put back in the Queue' }).click();
+  await expect(page.getByText('Nothing done yet')).toBeVisible();
+  await shows.getByRole('button', { name: /To read/ }).click();
+  await expect(finished).toHaveCount(3);
 });
 
 const pile = (page: Page, name: string) =>
@@ -60,6 +75,15 @@ async function seedPiles(testUser: Parameters<typeof seedSavedArticle>[0]) {
         savedAt: Date.now() - i * 1000,
       })
     );
+    // Put on the Shelf by hand, when that was a choice.
+    if (i > 0) {
+      await seedItemLabel(testUser, {
+        itemKey: `https://example.com/${i}.pdf`,
+        itemType: 'saved',
+        label: 'kept',
+        props: JSON.stringify({ kept: true }),
+      });
+    }
   }
   for (const [i, name] of ['Birds', 'Rivers', 'Maps'].entries()) {
     await seedShelfCollection(testUser, {
@@ -83,7 +107,7 @@ test('collections are piles, in an order the reader sets', async ({
   await page.goto('/shelf');
   await onTheGround(page);
   const names = page.locator('.pile .name');
-  await expect(names).toHaveText(['Everything', 'Birds', 'Rivers', 'Maps', 'Not in a collection']);
+  await expect(names).toHaveText(['Everything', 'Birds', 'Rivers', 'Maps', 'Kept']);
   await expect(page.locator('.pile .count')).toHaveText([
     '3 pieces',
     '1 piece',
@@ -101,7 +125,7 @@ test('collections are piles, in an order the reader sets', async ({
   await page.mouse.move(birds.x + 10, birds.y + 60, { steps: 2 });
   await page.mouse.move(birds.x - 10, birds.y + 60, { steps: 2 });
   await page.mouse.up();
-  await expect(names).toHaveText([/^Everything/, /Maps/, /Birds/, /Rivers/, /^Not in/]);
+  await expect(names).toHaveText([/^Everything/, /Maps/, /Birds/, /Rivers/, /^Kept/]);
   await dragged;
 
   // And from its menu, which stays open, in hand, for another.
@@ -111,10 +135,10 @@ test('collections are piles, in an order the reader sets', async ({
   await expect(page.getByRole('menuitem', { name: 'Move left' })).toBeDisabled();
   await page.getByRole('menuitem', { name: 'Move right' }).focus();
   await page.keyboard.press('Enter');
-  await expect(names).toHaveText([/^Everything/, /Birds/, /Maps/, /Rivers/, /^Not in/]);
+  await expect(names).toHaveText([/^Everything/, /Birds/, /Maps/, /Rivers/, /^Kept/]);
   await moved;
   await page.keyboard.press('Enter');
-  await expect(names).toHaveText([/^Everything/, /Birds/, /Rivers/, /Maps/, /^Not in/]);
+  await expect(names).toHaveText([/^Everything/, /Birds/, /Rivers/, /Maps/, /^Kept/]);
   await page.keyboard.press('Escape');
 
   // A pinned one leads.
@@ -122,11 +146,11 @@ test('collections are piles, in an order the reader sets', async ({
   await pile(page, 'Rivers').hover();
   await page.getByRole('button', { name: 'More for Rivers' }).click();
   await page.getByRole('menuitem', { name: 'Pin to the front' }).click();
-  await expect(names).toHaveText([/^Everything/, /Rivers/, /Birds/, /Maps/, /^Not in/]);
+  await expect(names).toHaveText([/^Everything/, /Rivers/, /Birds/, /Maps/, /^Kept/]);
   await pinned;
 
   await page.reload();
-  await expect(names).toHaveText([/^Everything/, /Rivers/, /Birds/, /Maps/, /^Not in/]);
+  await expect(names).toHaveText([/^Everything/, /Rivers/, /Birds/, /Maps/, /^Kept/]);
 });
 
 test('a pile opens into its pieces, and Shelf goes back', async ({
@@ -142,16 +166,20 @@ test('a pile opens into its pieces, and Shelf goes back', async ({
   await expect(page.locator('.pile')).toHaveCount(5);
   await expect(cards).toHaveCount(0);
 
-  await pile(page, 'Not in a collection').locator('.pile').click();
-  await expect(title).toHaveText('Not in a collection');
+  await pile(page, 'Kept').locator('.pile').click();
+  await expect(title).toHaveText('Kept');
   await expect(cards).toHaveCount(2);
   await expect(cards.filter({ hasText: 'Owls' })).toHaveCount(0);
+  await cards.filter({ hasText: 'Frost' }).hover();
+  await cards.filter({ hasText: 'Frost' }).locator('.menu-trigger').click();
+  await page.getByRole('menuitem', { name: 'Take out of Kept' }).click();
+  await expect(cards).toHaveText([/Moss/]);
 
   // Back where the piles were left.
   await page.locator('.up').click();
-  await expect(pile(page, 'Not in a collection')).toBeInViewport();
+  await expect(pile(page, 'Kept')).toBeInViewport();
   await page.goBack();
-  await expect(title).toHaveText('Not in a collection');
+  await expect(title).toHaveText('Kept');
   await page.goForward();
 
   await pile(page, 'Birds').locator('.pile').click();
@@ -288,11 +316,7 @@ test('with no collections yet, the Shelf is what’s on it', async ({
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Birds');
   await page.locator('.up').click();
-  await expect(page.locator('.pile .name')).toHaveText([
-    'Everything',
-    'Birds',
-    'Not in a collection',
-  ]);
+  await expect(page.locator('.pile .name')).toHaveText(['Everything', 'Birds']);
   expect(made).toBe(1);
 });
 
@@ -350,9 +374,9 @@ test('Escape closes the Queue’s menu and keeps what is selected', async ({
   await page.goto('/saved');
   await expect(page.locator('.bookmark-card')).toHaveCount(1);
   await page.getByRole('button', { name: 'Select', exact: true }).click();
-  await page.getByRole('button', { name: /^Showing / }).click();
-  await expect(page.getByRole('group', { name: 'Show', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: /^Sorted / }).click();
+  await expect(page.getByRole('group', { name: 'Sort', exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('group', { name: 'Show', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'Sort', exact: true })).toHaveCount(0);
   await expect(page.locator('.page-title').getByRole('button', { name: 'Done' })).toBeVisible();
 });

@@ -163,7 +163,7 @@ test.describe('Reader URLs', () => {
       .locator('.reader-header')
       .getByRole('button', { name: 'Saved' });
     await expect(saved).toHaveAttribute('aria-pressed', 'true');
-    await fromMore(reader(authedPage), 'Shelf and collections');
+    await fromMore(reader(authedPage), 'Queue and collections');
     const panel = authedPage.getByRole('dialog', { name: 'Save to Library' });
     await expect(panel).toBeVisible();
     await authedPage.keyboard.press('Escape');

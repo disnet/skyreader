@@ -1,6 +1,6 @@
 <script lang="ts">
   // The top of the Library: the Queue | Shelf switch. Queue (`/saved`) and Shelf
-  // (`/shelf`) are two ways of reading the same saves, not two piles
+  // (`/shelf`) hold the same saves, the Queue only those still to read
   // (docs/plans/SHELF_PLAN.md). It sits in the page body rather than the desktop
   // header so it shows on a phone too, where the header gives way to the bottom bar.
   import { SAVED_PATH, SHELF_PATH } from '$lib/utils/viewNav';

@@ -47,14 +47,10 @@ for (const width of [320, 360, 375, 390, 412, 414, 430]) {
       expect(m.wrapped, `${label}: controls dropped to a second line`).toBe(false);
     };
 
-    await check('Inbox, newest');
+    await check('newest');
     await trigger.click();
-    await page.getByRole('button', { name: 'Archive', exact: true }).click();
-    await expect(trigger).toContainText('Archive');
-    await check('Archive, newest');
-    await trigger.click(); // picking Archive closed the menu
     await page.getByRole('button', { name: 'Oldest first' }).click();
     await expect(trigger).toHaveAttribute('aria-label', /oldest first/);
-    await check('Archive, oldest');
+    await check('oldest');
   });
 }

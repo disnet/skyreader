@@ -70,16 +70,16 @@ test.describe('Feed card Save and Share menus', () => {
     await expect(menu).toBeHidden();
     await expect(share).toBeFocused();
 
-    // Save's arrow opens the panel to keep it on the Shelf or file it.
+    // Save's arrow opens the panel that says where it is, and files it.
     const save = card.getByRole('button', { name: 'Save', exact: true });
     await expect(save).toHaveAttribute('aria-pressed', 'true');
     await expect(save).toHaveText('Saved');
     await expect(save).not.toHaveAttribute('aria-haspopup');
-    const arrow = card.getByRole('button', { name: 'Shelf and collections' });
+    const arrow = card.getByRole('button', { name: 'Queue and collections' });
     await expect(arrow).toHaveAttribute('aria-haspopup', 'dialog');
     await arrow.click();
     const panel = authedPage.getByRole('dialog', { name: 'Save to Library' });
-    await expect(panel.getByText('Saved to your Queue')).toBeVisible();
+    await expect(panel.getByText('Saved', { exact: true })).toBeVisible();
     await expect(arrow).toHaveAttribute('aria-expanded', 'true');
 
     const added = authedPage.waitForResponse(
@@ -87,7 +87,7 @@ test.describe('Feed card Save and Share menus', () => {
     );
     await panel.getByRole('checkbox', { name: /Field notes/ }).check();
     expect((await added).status()).toBe(200);
-    await expect(panel.getByRole('checkbox', { name: /Shelf/ })).toBeChecked();
+    await expect(panel.getByRole('checkbox', { name: 'In your Queue' })).toBeChecked();
 
     // A click elsewhere puts it away; the card stays saved.
     await authedPage.mouse.click(5, 300);

@@ -12,8 +12,6 @@
     feedViewStore,
     archiveSaves,
     getSavedDate,
-    isSavedRowArchived,
-    setSavedRowArchived,
     type FeedDisplayItem,
   } from '$lib/stores/feedView.svelte';
   import { subscriptionsStore } from '$lib/stores/subscriptions.svelte';
@@ -27,6 +25,8 @@
   import { librarySelection, saveForRow } from '$lib/stores/librarySelection.svelte';
   import { saveAge } from '$lib/utils/saveAge';
   import type { SavedItem } from '$lib/types';
+  import { toggleDone } from '$lib/services/finish';
+  import { DONE_PATH } from '$lib/utils/viewNav';
 
   interface Props {
     onReaderChange?: (open: boolean) => void;
@@ -114,8 +114,8 @@
     return out;
   });
 
-  // Bulk Archive labels each save and the rows showing it, as a row's own
-  // Archive does (a row's key isn't always one of its save's).
+  // Done, for many: each save and the rows showing it get the label, as a row's own
+  // Done does (a row's key isn't always one of its save's).
   function archiveSelected(saves: SavedItem[]): Promise<void> {
     const chosen = new Set(saves.map((s) => s.rkey));
     const rowKeys = feedViewStore.allSavedItems
@@ -141,12 +141,22 @@
   // Leaving the Queue ends the selection, so the Shelf doesn't open in it.
   $effect(() => () => librarySelection.end());
 
-  // Cross-view search hint: matches sitting in the tab the user isn't looking at.
+  // The Queue is what's still to read, and what's done is on the Shelf. A search
+  // looks through both, a half at a time: this is how many are in the other.
+  let done = $derived(feedViewStore.savedView === 'archive');
   let otherViewCount = $derived(feedViewStore.savedSearchOtherViewCount);
-  let otherViewLabel = $derived(feedViewStore.savedView === 'inbox' ? 'Archive' : 'Inbox');
+  let otherMatches = $derived(
+    `${otherViewCount} ${otherViewCount === 1 ? 'match' : 'matches'} ${done ? 'still to read' : "you're done with"}`
+  );
+  function searchOther() {
+    feedViewStore.setSavedView(done ? 'inbox' : 'archive');
+  }
+  $effect(() => {
+    if (!savedSearchStore.active && !feedViewStore.isSavedChannel) feedViewStore.showStillToRead();
+  });
 
   function handleArchive(item: FeedDisplayItem) {
-    void setSavedRowArchived(item, !isSavedRowArchived(item));
+    toggleDone(item);
     reader.closeItem(item);
   }
 
@@ -212,10 +222,7 @@
 {/if}
 
 {#if selecting && !readerItem}
-  <SelectionBar
-    saves={selectableSaves}
-    archive={feedViewStore.savedView === 'inbox' ? archiveSelected : null}
-  />
+  <SelectionBar saves={selectableSaves} finish={done ? null : archiveSelected} />
 {/if}
 
 <div
@@ -247,25 +254,23 @@
 
   {#if feedViewStore.savedItems.length === 0}
     {#if savedSearchStore.active}
-      <!-- Search is scoped to the current sub-view like every other filter, so
-           point at the other one when that's where the match actually is. -->
       <EmptyState
         title={`No matches for “${savedSearchStore.appliedQuery}”`}
         description={otherViewCount > 0
-          ? `Nothing here matches. ${otherViewLabel} has ${otherViewCount} match${otherViewCount === 1 ? '' : 'es'}.`
+          ? done
+            ? "Nothing you're done with matches."
+            : 'Nothing left to read matches.'
           : 'Try fewer or different words.'}
-        actionText={otherViewCount > 0
-          ? `${otherViewCount} match${otherViewCount === 1 ? '' : 'es'} in ${otherViewLabel}`
-          : undefined}
-        onAction={otherViewCount > 0
-          ? () =>
-              feedViewStore.setSavedView(feedViewStore.savedView === 'inbox' ? 'archive' : 'inbox')
-          : undefined}
+        actionText={otherViewCount > 0 ? otherMatches : undefined}
+        onAction={otherViewCount > 0 ? searchOther : undefined}
       />
-    {:else if feedViewStore.savedView === 'inbox'}
+    {:else if !done}
+      {@const finished = savesStore.articles.length > 0 && !feedViewStore.isSavedChannel}
       <EmptyState
-        title="Your Queue is empty"
-        description="Paste a link to any article and it waits here to be read."
+        title={finished ? 'Nothing left to read' : 'Your Queue is empty'}
+        description={finished
+          ? "Everything you've finished is on your Shelf. Paste a link to read something new."
+          : 'Paste a link to any article and it waits here to be read.'}
       />
       {#if auth.isAuthenticated}
         <div class="queue-paste">
@@ -274,8 +279,8 @@
       {/if}
     {:else}
       <EmptyState
-        title="Nothing archived yet"
-        description="Archive what you've read and it moves here. Anything on your Shelf stays there too."
+        title="Nothing done yet"
+        description="Choose Done when you've read something and it moves here. It's on your Shelf too."
       />
     {/if}
   {/if}
@@ -285,6 +290,16 @@
     isLoading={feedViewStore.isLoadingMore}
     onLoadMore={() => feedViewStore.loadMore()}
   />
+
+  {#if feedViewStore.savedItems.length > 0 && !feedViewStore.hasMore && !selecting}
+    {#if savedSearchStore.active}
+      {#if otherViewCount > 0}
+        <p class="foot"><button type="button" onclick={searchOther}>{otherMatches}</button></p>
+      {/if}
+    {:else if !feedViewStore.isSavedChannel}
+      <p class="foot">What you're done with is <a href={DONE_PATH}>on your Shelf</a>.</p>
+    {/if}
+  {/if}
 </div>
 
 <style>
@@ -356,6 +371,28 @@
   }
 
   /* Room under the last row so the selection bar never sits on it. */
+  .foot {
+    margin: 0;
+    padding: 1.5rem 1rem;
+    text-align: center;
+    font-size: var(--text-sm);
+    color: var(--color-text-secondary);
+  }
+
+  .foot :is(a, button) {
+    padding: 0;
+    border: none;
+    background: none;
+    font: inherit;
+    color: var(--color-primary);
+    cursor: pointer;
+    text-decoration: none;
+  }
+
+  .foot :is(a, button):hover {
+    text-decoration: underline;
+  }
+
   .bookmark-list.selecting {
     padding-bottom: 5rem;
   }

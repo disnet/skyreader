@@ -219,7 +219,7 @@
       skipped = new Set();
       shown = LIST_PAGE;
       // What happens today stays the default: each article where it was. When
-      // the file is all unread or all archived, that's the Inbox or the Archive.
+      // the file is all unread or all archived, that's to read or done.
       placement = file.mixed ? 'as-exported' : file.archived > 0 ? 'archive' : 'inbox';
       step = parsed.saves.length > 0 ? 'preview' : 'select';
       if (parsed.saves.length === 0) {
@@ -269,9 +269,9 @@
 <Modal {open} onclose={handleClose} title="Import saves" icon="arrow-down" maxWidth="560px">
   {#if step === 'select' || step === 'reading'}
     <p class="description">
-      Bring your saved articles, tags, archive and highlights from Pocket, Omnivore, Instapaper,
-      Readwise Reader, Matter or Wallabag, and your book highlights from Kindle (My Clippings.txt)
-      or Readwise. Choose the export file (a zip is fine), or several files at once.
+      Bring your saved articles, tags and highlights, read or not, from Pocket, Omnivore,
+      Instapaper, Readwise Reader, Matter or Wallabag, and your book highlights from Kindle (My
+      Clippings.txt) or Readwise. Choose the export file (a zip is fine), or several files at once.
       <a href={docsUrl('importLibrary')} target="_blank" rel="noopener noreferrer"
         >Where to find your export</a
       >
@@ -370,7 +370,7 @@
                     : (domainFromUrl(save.url) ?? save.url)}{alreadySaved.has(i)
                     ? ' · Already saved'
                     : save.archived && placement === 'as-exported'
-                      ? ' · Archived'
+                      ? ' · Done'
                       : ''}{save.highlights.length > 0
                     ? ` · ${plural(save.highlights.length, 'highlight')}`
                     : ''}</span
@@ -388,7 +388,7 @@
     </div>
 
     <fieldset class="placement">
-      <legend>In your Queue</legend>
+      <legend>Everything goes on your Shelf. What's still to read?</legend>
       <div class="choices">
         {#if file.mixed}
           <label class="choice" class:selected={placement === 'as-exported'}>
@@ -400,26 +400,22 @@
             />
             <span class="choice-text">
               <span class="choice-name">As in {file.sources === 1 ? file.from : 'each app'}</span>
-              <span class="choice-meta">Unread to your Inbox, archived to your Archive</span>
+              <span class="choice-meta">Unread in your Queue, archived as done</span>
             </span>
           </label>
         {/if}
         <label class="choice" class:selected={placement === 'inbox'}>
           <input type="radio" name="import-placement" value="inbox" bind:group={placement} />
           <span class="choice-text">
-            <span class="choice-name">Inbox</span>
-            <span class="choice-meta">All of them, to read next</span>
+            <span class="choice-name">To read</span>
+            <span class="choice-meta">All of them, in your Queue</span>
           </span>
         </label>
         <label class="choice" class:selected={placement === 'archive'}>
           <input type="radio" name="import-placement" value="archive" bind:group={placement} />
           <span class="choice-text">
-            <span class="choice-name">{fileOnShelf ? 'Archive, Shelf only' : 'Archive'}</span>
-            <span class="choice-meta"
-              >{fileOnShelf
-                ? 'Out of your Inbox, kept on your Shelf'
-                : 'Out of your Inbox, still in your Library'}</span
-            >
+            <span class="choice-name">Done</span>
+            <span class="choice-meta">None of them in your Queue, only on your Shelf</span>
           </span>
         </label>
       </div>
@@ -428,11 +424,11 @@
     <label class="shelf-toggle">
       <input type="checkbox" bind:checked={fileOnShelf} />
       <span class="choice-text">
-        <span class="choice-name">Also put them on your Shelf</span>
+        <span class="choice-name">Put them in a collection</span>
         <span class="choice-meta"
           >{file.sources === 1
-            ? `In a collection, “Imported from ${file.from}”`
-            : 'In a collection for each app, named “Imported from” the app'}</span
+            ? `Named “Imported from ${file.from}”`
+            : 'One for each app, named “Imported from” the app'}</span
         >
       </span>
     </label>
@@ -444,7 +440,7 @@
       {#if summary.shortlist > 0}
         <li>
           {plural(summary.shortlist, 'article')} from your Readwise Shortlist: those new here are tagged
-          “shortlist”, so you can find them in your Queue
+          “shortlist”, so you can find them
         </li>
       {/if}
       {#if summary.highlights > 0}

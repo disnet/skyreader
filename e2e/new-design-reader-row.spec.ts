@@ -46,17 +46,9 @@ test.describe('the short row over a page', () => {
     const names = await row(page)
       .getByRole('button')
       .evaluateAll((all) => all.map((b) => b.getAttribute('aria-label') ?? b.textContent?.trim()));
-    expect(names).toEqual([
-      'Back',
-      'Contents',
-      'Minimize',
-      'Keep',
-      'Full screen',
-      'Archive',
-      'More',
-    ]);
+    expect(names).toEqual(['Back', 'Contents', 'Minimize', 'Pin', 'Full screen', 'Done', 'More']);
 
-    await row(page).getByRole('button', { name: 'Archive' }).click();
+    await row(page).getByRole('button', { name: 'Done', exact: true }).click();
     await expect(reader(page)).toHaveCount(0);
     await expect(page.locator('.bookmark-title', { hasText: TITLE })).toHaveCount(0);
   });
@@ -96,7 +88,7 @@ test.describe('the short row over a page', () => {
   }) => {
     await seedShelfCollection(testUser, { id: '3readerrow0001', name: 'Field notes', position: 0 });
     await open(page, testUser);
-    await fromMore(page, 'Shelf and collections');
+    await fromMore(page, 'Queue and collections');
     const panel = page.getByRole('dialog', { name: 'Save to Library' });
     const added = page.waitForResponse(
       (r) => r.url().includes('/items') && r.request().method() === 'POST'
@@ -161,7 +153,7 @@ test.describe('the short row over a page', () => {
     await page.keyboard.press('Escape');
     await expect(page.getByRole('menu')).toHaveCount(0);
     await expect(reader(page)).toBeVisible();
-    await end.getByRole('button', { name: 'Archive' }).click();
+    await end.getByRole('button', { name: 'Done', exact: true }).click();
     await expect(reader(page)).toHaveCount(0);
   });
 
