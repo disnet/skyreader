@@ -32,6 +32,7 @@
   import {
     LIST,
     PAGE_EDGE,
+    foldedLayout,
     fullLayout,
     SPINE,
     keepsTwo,
@@ -64,10 +65,16 @@
   // Full screen: the page the reader is in, and its notes, with nothing around them.
   let full = $state(false);
   let list = $derived(!full && listFits(windowWidth) ? besideStore.place : null);
+  // The one page open can be closed to its spine: the reader is up with only the Desk in it.
+  let foldedAt = $state.raw<{ id: number; key: string } | null>(null);
+  const isFolded = (l?: ReaderLevel) =>
+    !!l && newDesign.active && l.id === foldedAt?.id && l.item.key === foldedAt.key;
   // Without room for both, or with pages turned one by one, it's the one the
   // reader is in.
   let open = $derived.by((): ReaderLevel[] => {
     if (!top) return [];
+    const closed = [older, top].find((l) => l?.id === reader.currentId && isFolded(l));
+    if (closed) return [closed];
     // One reader for every level, in the old design and on phones.
     if (!older || older.id === top.id) return [top];
     const both =
@@ -85,7 +92,16 @@
   const lies = (level?: ReaderLevel) => !!level && !!handles.get(level.id)?.grounded;
   let grounded = $derived(lies(current));
   let pair = $derived(!full && open.length === 2 && open.every(lies));
-  let shown = $derived((pair ? open : [current]).flatMap((l) => (l && handles.get(l.id)) || []));
+  let folded = $derived(grounded && isFolded(current));
+  // Gone on from, it's open when the reader comes back to it.
+  $effect(() => {
+    if (foldedAt && !isFolded(reader.levels.find((l) => l.id === reader.currentId))) {
+      foldedAt = null;
+    }
+  });
+  let shown = $derived(
+    (folded ? [] : pair ? open : [current]).flatMap((l) => (l && handles.get(l.id)) || [])
+  );
 
   // The row they stand in. It outlives what's in it at any one moment.
   let kept: DeskEntry[] = [];
@@ -126,12 +142,21 @@
     const others = full ? [] : row.filter((e) => !pages.some((page) => samePiece(e, page)));
     const bare = full
       ? fullLayout(windowWidth)
-      : pageLayout(windowWidth, others.length + (hasEmpty ? 1 : 0), list !== null, pair);
+      : (folded ? foldedLayout : pageLayout)(
+          windowWidth,
+          others.length + (hasEmpty ? 1 : 0),
+          list !== null,
+          pair
+        );
     const { empty, pieces: most, rest } = shareSlots(bare.spines, others.length, hasEmpty);
     const same = (list: DeskEntry[], e: DeskEntry) => list.some((o) => samePiece(o, e));
     const stay = inSight?.beside === openNow ? inSight.pieces : [];
     const still = stay.length === most && stay.every((e) => same(others, e));
-    const seen = still ? row.filter((e) => same(pages, e) || same(stay, e)) : row;
+    let seen = still ? row.filter((e) => same(pages, e) || same(stay, e)) : row;
+    // The one just closed to its spine has one, wherever it stands.
+    const at = folded && current ? handles.get(current.id)?.entry : undefined;
+    const place = at ? seen.findIndex((e) => samePiece(e, at)) : -1;
+    if (place >= most && most > 0) seen = seen.toSpliced(most - 1, place - most + 1);
     const drawn = spinesAround(seen, pages, most);
     const all = [...drawn.before, ...drawn.between, ...drawn.after];
     return { bare, empty, ...drawn, rest: rest ? others.filter((e) => !same(all, e)) : [] };
@@ -201,7 +226,9 @@
 
   // A phone's width, or the old design, has no such thing.
   $effect(() => {
-    if (full && !newDesign.active) full = false;
+    if (newDesign.active) return;
+    full = false;
+    foldedAt = null;
   });
   $effect(() => {
     if (!full) return;
@@ -238,7 +265,8 @@
       return entry ? [{ entry, el }] : [];
     });
   // What's drawn, until the next change is.
-  let drawn: { standing?: string; pages: RowPage[]; spines: DeskEntry[] } = {
+  let drawn: { standing?: string; folded: boolean; pages: RowPage[]; spines: DeskEntry[] } = {
+    folded: false,
     pages: [],
     spines: [],
   };
@@ -248,6 +276,7 @@
   let standing = $derived(
     [
       grounded,
+      folded,
       list !== null,
       ...open.map((l) => `${l.id} ${l.item.key}`),
       ...shown.map((page) => page.entry.key),
@@ -297,7 +326,12 @@
   $effect(() => {
     void standing;
     untrack(() => {
-      drawn = { standing, pages: grounded ? pagesNow() : [], spines: spines.map((s) => s.piece) };
+      drawn = {
+        standing,
+        folded,
+        pages: grounded ? pagesNow() : [],
+        spines: spines.map((s) => s.piece),
+      };
     });
   });
 
@@ -418,8 +452,57 @@
 
   function goTo(level: ReaderLevel) {
     enter(level);
-    handles.get(level.id)?.focus();
+    const page = handles.get(level.id);
+    // Taken off while it was closed to its spine, and opened again.
+    if (folded && page && !deskStore.holds(page.entry)) deskStore.add(page.entry);
+    foldedAt = null;
+    page?.focus();
   }
+
+  /** Close the page to its spine. The one beside it, if there is one, stays open. */
+  function fold() {
+    if (!current) return;
+    ignoreSecondClick();
+    full = false;
+    if (pair) return reader.closeItem(current.item);
+    const at = handles.get(current.id)?.entry;
+    foldedAt = { id: current.id, key: current.item.key };
+    void tick().then(() => focusSpine(at));
+  }
+
+  /** The row closes up under the pointer: a double-click would land on another piece's ×. */
+  function ignoreSecondClick() {
+    const ignore = (e: MouseEvent) => {
+      if (e.detail < 2) return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    const presses = ['mousedown', 'click'] as const;
+    for (const press of presses) window.addEventListener(press, ignore, { capture: true });
+    setTimeout(() => {
+      for (const press of presses) window.removeEventListener(press, ignore, { capture: true });
+    }, 600);
+  }
+
+  function focusSpine(piece?: DeskEntry) {
+    const spine = spines.find((s) => piece && samePiece(s.piece, piece))?.piece.key;
+    (
+      room?.querySelector<HTMLElement>(`[data-spine="${CSS.escape(spine ?? '')}"] .open`) ??
+      room?.querySelector<HTMLElement>('.open, .end button')
+    )?.focus();
+  }
+
+  // The last piece taken off: there's nothing left to stand here.
+  let bare = $derived(folded && row.length === 0);
+  $effect(() => {
+    if (bare) untrack(() => reader.leaveReader());
+  });
+  // Out of sight, a page can't take the focus: it does once one is open again.
+  let wasFolded = false;
+  $effect(() => {
+    if (wasFolded && !folded && current) handles.get(current.id)?.focus();
+    wasFolded = folded;
+  });
 
   /** The page `key` is open in, if it is. */
   const pageOf = (key: string) => open.find((l) => handles.get(l.id)?.keys.includes(key));
@@ -430,10 +513,18 @@
       goTo(at);
       return;
     }
+    // Open too, out of sight behind the one closed to its spine.
+    const behind = folded && [older, top].find((l) => l && l !== current && l.item.key === key);
+    if (behind) {
+      enter(behind);
+      return;
+    }
     // What was pressed may go with the page: the keys stay with the reader.
     if (top) handles.get(top.id)?.flush();
     if (current) handles.get(current.id)?.focus();
-    if (!grounded || !keepsTwo(windowWidth) || appPage.state.searchOpen) switchKeyInReader(key);
+    // Closed to its spine, it isn't one to stand beside: it stays closed until the other is here.
+    if (!grounded || folded || !keepsTwo(windowWidth) || appPage.state.searchOpen)
+      switchKeyInReader(key);
     else if (reader.levels.length > 1) switchKeyInReader(key, 'keep');
     else openKeyInReader(key, false);
   }
@@ -444,8 +535,16 @@
   }
 
   function takeOff(key: string) {
+    const at = spines.findIndex((s) => s.piece.key === key);
     deskStore.remove(key);
-    if (current) handles.get(current.id)?.focus();
+    if (!folded) return regain();
+    void tick().then(() => focusSpine((spines[at] ?? spines.at(-1))?.piece));
+  }
+
+  /** What had the focus is gone. */
+  function regain() {
+    if (folded) focusSpine();
+    else if (current) handles.get(current.id)?.focus();
   }
 
   // A link to one of the two goes to it; one in the older opens in the other's place.
@@ -505,6 +604,7 @@
           left: stands + (dragged ?? 0),
           width: layout.width,
           pad: layout.pad,
+          notesStart: list || lead + around.before.length > 0 ? stands + (dragged ?? 0) : 0,
           notesEnd: pair ? null : layout.notesEnd + (dragged ?? 0),
           from: right ? edge : 0,
           to: pair && !right && dragged === null ? windowWidth - edge : 0,
@@ -515,7 +615,7 @@
         return current?.id === id;
       },
       get hidden() {
-        return !pair && current?.id !== id;
+        return folded || (!pair && current?.id !== id);
       },
       takes(e) {
         // Both pages hear it, and the first may act on it by going to the other.
@@ -527,8 +627,13 @@
         return full;
       },
       setFull: (on) => (full = on),
+      fold,
+      get folded() {
+        return folded;
+      },
+      leave: () => reader.leaveReader(),
       leaves: () => reader.closing,
-      first: () => drawn.pages.length === 0,
+      first: () => drawn.pages.length === 0 && !drawn.folded,
       headedFor(keys) {
         const to = headed;
         headed = null;
@@ -589,7 +694,7 @@
         left={layout.listLeft}
         width={LIST}
         openKey={top?.item.key ?? ''}
-        openKeys={new Set(handles.get(current.id)?.keys)}
+        openKeys={new Set(folded ? [] : handles.get(current.id)?.keys)}
         onopen={openBeside}
       />
     {/if}
@@ -637,7 +742,7 @@
           {#snippet panel(close)}
             <DeskRest
               pieces={around.rest}
-              ongone={() => current && handles.get(current.id)?.focus()}
+              ongone={regain}
               onopen={(key) => {
                 close(false);
                 go(key);

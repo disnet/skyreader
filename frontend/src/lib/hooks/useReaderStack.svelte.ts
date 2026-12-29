@@ -341,6 +341,11 @@ export function useReaderStack(
     history.back();
   }
 
+  /** Go back to where the reader was opened from, past every piece opened over another. */
+  function leaveReader() {
+    history.go(-(page.state.readerDepth ?? 1));
+  }
+
   /** Close the page `item` is open in, which may be the older of the two. */
   function closeItem(item: FeedDisplayItem) {
     const n = levels.length - 1;
@@ -405,6 +410,7 @@ export function useReaderStack(
     },
     openReader,
     closeReader,
+    leaveReader,
     closeItem,
     openSelectedReader,
     openCollectionPiece,

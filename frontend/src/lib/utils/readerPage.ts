@@ -104,6 +104,15 @@ export function withSpinesBefore(layout: PageLayout, before: number, between = 0
   };
 }
 
+/** The open page closed to its spine: only the row, starting where it did with the page in it. */
+export function foldedLayout(windowWidth: number, others: number, withList = false): PageLayout {
+  const open = pageLayout(windowWidth, others - 1, withList);
+  const spines = Math.floor((windowWidth - PAGE_EDGE - open.left) / SPINE);
+  // As if a page ended a gap before the first of them. It keeps its width, out of sight:
+  // its text doesn't reflow.
+  return { ...open, notesEnd: open.left - 12, spines: Math.min(others, spines) };
+}
+
 /** Full screen: the page in the middle of the window, where that leaves its notes room. */
 export function fullLayout(windowWidth: number): PageLayout {
   const bare = pageLayout(windowWidth, 0);
