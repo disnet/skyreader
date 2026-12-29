@@ -13,9 +13,9 @@ More lanes wait under **Show more** at the bottom: your daily magazine, links fr
 
 **New from what you follow** brings the sites and blogs you follow to Home without turning them into an inbox. It shows one recent post from each, the newest you haven't read from the past week, up to six. A site that posts ten times a day gets one tile, like a site that posts once a month. Nothing piles up: a post drops out after a week whether you read it or not, and there's no count to clear. **Open Feeds** shows everything they've posted.
 
-On a computer, **The Desk** is at the top: the pieces you're reading, each at the place you left it. The last one you opened is at the left, lying at a slight angle, and the next thing you open takes its place. Press **Keep** under it if you want it to stay. Whatever leaves the Desk is still in your Queue or on your Shelf, and opens where you left off. See [Reading a few at once](#reading-a-few-at-once-the-desk). On a phone, Home has **Continue reading** instead: anything you've started and not finished, leaving out what you've archived. The Shelf has a Continue reading of its own there, which still includes a book you archived halfway through.
+**The Desk** is at the top: the pieces you're reading, each at the place you left it. The last one you opened is at the left, lying at a slight angle, and the next thing you open takes its place. Press **Keep** under it if you want it to stay. Whatever leaves the Desk is still in your Queue or on your Shelf, and opens where you left off. On a phone, swipe sideways to see the others. See [Reading a few at once](#reading-a-few-at-once-the-desk).
 
-On a computer, **From your highlights** shows a few passages you marked before, up to three on a wide window. Choose one to open the piece it's from, **Write a note** to add what you think of it now, or **Another** to put a different one in its place. Highlights you haven't seen in a while come first. When something you asked to [come back to](/guide/your-library/#coming-back-to-a-piece) is due, it's beside them, under **Back again**. On a phone, Home offers a [review](/guide/saving-and-highlights/#the-review-deck) of a few highlights instead.
+**From your highlights** shows a few passages you marked before, up to three on a wide window. Choose one to open the piece it's from, **Write a note** to add what you think of it now, or **Another** to put a different one in its place. Highlights you haven't seen in a while come first. When something you asked to [come back to](/guide/your-library/#coming-back-to-a-piece) is due, it's beside them, under **Back again**.
 
 **New connections** appears when someone on Semble connects something to one of your saves. See [New connections from Semble](/guide/your-library/#new-connections-from-semble).
 
@@ -23,11 +23,11 @@ Each of your [collections](/guide/your-library/#collections) gets a lane of its 
 
 To put a collection's lane in another order, choose the two arrows beside **Open collection**: newest or oldest first, or shortest or longest first when you have ten minutes or a whole evening. This only changes Home; the collection itself keeps its order. **Recently saved** has the same button, beside **View all in Queue**. It always holds your twelve newest saves, so there you can only sort those by date or length.
 
-To change Home, choose **Customize** at the top of it. Pick where the app opens and how large the cards are, show or hide any section, or drag one by its handle to reorder. Changes apply right away and are saved on this device, except the tour: hiding or showing it applies wherever you sign in.
+To change Home, choose **Customize**, at the top of it (on a phone, at the very bottom). Pick where the app opens and how large the cards are, show or hide any section, or drag one by its handle to reorder. Changes apply right away and are saved on this device, except the tour: hiding or showing it applies wherever you sign in.
 
 ## Feeds
 
-**Feeds** shows everything you follow. A new account starts [by site](#feeds-by-site), each with its latest few posts; choose **List**, at the top right, for one chronological stream instead. Your channels are tabs across the top. The first tab, **All sources**, is everything together: press its arrow to see every source and folder, and find one by name. The **×** on that tab takes you back to all of them. On a phone, sources and channels are both in the feed switcher. A **channel** is a saved view over what you read, your feeds, your saves or both, filtered by source or read state, so "Newsletters" or "Slow reads" is one click away.
+**Feeds** shows everything you follow. A new account starts [by site](#feeds-by-site), each with its latest few posts; choose **List**, at the top right, for one chronological stream instead. On a computer, your channels are tabs across the top. The first tab, **All sources**, is everything together: press its arrow to see every source and folder, and find one by name. The **×** on that tab takes you back to all of them. On a phone, tap the name **Feeds** at the top of the page: your channels, sources and folders are all listed there, and the name then says which one you're in. A **channel** is a saved view over what you read, your feeds, your saves or both, filtered by source or read state, so "Newsletters" or "Slow reads" is one click away.
 
 ![Feeds on a computer: the bar of places across the top, your channels as tabs under it, and the sites you follow as cards with their latest posts](../../../assets/screenshots/library.png)
 
@@ -35,7 +35,7 @@ To change Home, choose **Customize** at the top of it. Pick where the app opens 
 
 These are for the stream: **List**, or **Expand**, which shows each post's text. In **Sites**, see [Feeds by site](#feeds-by-site) instead.
 
-Beside **Sites**, **List** and **Expand**, a few words say what you're seeing, such as **Unread · Newest**. Choose them to show only unread or everything, sort newest or oldest first, and pick sources and tags. A blue dot there means something is filtered. Feeds opens on unread only while [unread counts](#unread-counts) are on, and on everything recent when they're off, so it reads as what's new rather than what's left. On a phone, **View options** in the bottom bar has the same choices, apart from tags. Its **Sources** section lists everything that brings you things to read, grouped:
+Beside **Sites**, **List** and **Expand**, a few words say what you're seeing, such as **Unread · Newest**. Choose them to show only unread or everything, sort newest or oldest first, and pick sources and tags. A blue dot there means something is filtered. Feeds opens on unread only while [unread counts](#unread-counts) are on, and on everything recent when they're off, so it reads as what's new rather than what's left. On a phone, these words are under the page's name, and open **View options**, with the same choices apart from tags. Its **Sources** section lists everything that brings you things to read, grouped:
 
 - **From Bluesky**: **Your likes** and **Your bookmarks** (the links in posts you liked or bookmarked, if you've turned them on), and **People you follow** (the links they share).
 - **Newsletters**: every sender, together or one by one.
@@ -50,7 +50,7 @@ Items you scroll past can be marked read automatically (a toggle in **Settings �
 
 ### Feeds by site
 
-A stream suits a handful of blogs. Follow a news site too, and the friend who posts twice a year is easy to miss. In **Sites**, the page is made of the sites you follow instead of their posts. It's how Feeds starts on a new account. If yours opens as a list, choose **Sites** at the top (on a phone, **View options**, then **Sites**). Each one shows its latest few titles, and the site that posted most recently comes first. A site that hasn't posted in months is still there, further down.
+A stream suits a handful of blogs. Follow a news site too, and the friend who posts twice a year is easy to miss. In **Sites**, the page is made of the sites you follow instead of their posts. It's how Feeds starts on a new account. If yours opens as a list, choose **Sites** at the top (on a phone, the first of the three small buttons under the page's name). Each one shows its latest few titles, and the site that posted most recently comes first. A site that hasn't posted in months is still there, further down.
 
 There's nothing to clear. Posts from since your last visit are in bold, ones you've opened go gray, and the page has an end. **List** or **Expand** takes you back to the stream, and your choice stays on that device.
 
@@ -64,13 +64,13 @@ Rooms and hidden posts belong to your account, so they're the same on your other
 
 ### Unread counts
 
-The numbers beside **All sources**, each source and each channel count what you haven't read. If you'd rather not keep score, turn off **Show unread counts** in **Settings → Reading**. In **List** and **Expand** it's also in the menu that says what you're seeing, such as **Unread · Newest** (on a phone, **View options**). Either way, the numbers go from Feeds, the feed switcher and the browser tab, and so does the dot that marks a post unread. Posts you've read still dim. A new account starts with them off, so turn them on the same way if you miss them from another feed reader; accounts that already had them keep them. The choice belongs to your account, so it follows you to your other devices. A channel of your saves still shows how many are waiting.
+The numbers beside **All sources**, each source and each channel count what you haven't read. If you'd rather not keep score, turn off **Show unread counts** in **Settings → Reading**. In **List** and **Expand** it's also in the menu that says what you're seeing, such as **Unread · Newest** (on a phone, it's in **View options**, which those words open). Either way, the numbers go from Feeds, its list of sources and the browser tab, and so does the dot that marks a post unread. Posts you've read still dim. A new account starts with them off, so turn them on the same way if you miss them from another feed reader; accounts that already had them keep them. The choice belongs to your account, so it follows you to your other devices. A channel of your saves still shows how many are waiting.
 
 With the numbers off, Feeds shows what's new another way. Come back after a while away and a line marked **Last visit** sits in the list where you left off: everything above it was posted since. While you're elsewhere, a small dot beside **Feeds** in the bar says something unread has arrived since you last looked. Both count from when you last had Feeds open, on any of your devices, and the line shows in Feeds itself, newest first.
 
 ### Making a channel
 
-On a computer, choose the **+** after your channels at the top of Feeds. On a phone, choose **New channel** in the feed switcher.
+On a computer, choose the **+** after your channels at the top of Feeds. On a phone, tap the name **Feeds** at the top of the page, then **New channel**.
 
 - **Name** fills itself in from what you choose. Type your own to keep it.
 - **Show** and **Order** set what the channel opens on: unread or everything, newest or oldest first.
@@ -96,7 +96,7 @@ A saved search doesn't apply labels: it shows everything that matches. These set
 
 ### Arranging channels
 
-To change the order of your channels, open one, press the arrow on its tab, and choose **Move left** or **Move right**. On a phone, press and hold it in the feed switcher and choose **Move up** or **Move down**. Channels that don't fit across the window are under **More**, so put the ones you use most first. The order follows you to your other devices.
+To change the order of your channels, open one, press the arrow on its tab, and choose **Move left** or **Move right**. On a phone, tap the page's name in Feeds, press and hold the channel in the list, and choose **Move up** or **Move down**. Channels that don't fit across the window are under **More**, so put the ones you use most first. The order follows you to your other devices.
 
 ## The reader
 
@@ -156,7 +156,7 @@ What you open lies on the Desk **loose**, and the next thing you open takes its 
 - **Back to the last one**: press `` ` `` to flip to the piece you had open before this one, whether or not it's on the Desk. Press it again to flip back. The Desk lists that piece under **Last open** too.
 - **Go back**: on a computer, press the **←** at the top left, or **Esc**. Going back takes nothing off your Desk. On a phone, **Back** leaves the article, however many times you've switched.
 
-A piece you keep stays, finished or not, until you take it off, archive it, or delete it from your Library. Whatever leaves the Desk is still in your [Queue or on your Shelf](/guide/your-library/), and the Queue shows how much is left of each piece you've started. On a computer, your Desk is also at the top of **Home**, each piece open at the place you left it, and the dashed **+** opens one from your Library. The Desk is private, and it stays on the device you made it on.
+A piece you keep stays, finished or not, until you take it off, archive it, or delete it from your Library. Whatever leaves the Desk is still in your [Queue or on your Shelf](/guide/your-library/), and the Queue shows how much is left of each piece you've started. Your Desk is also at the top of **Home**, each piece open at the place you left it, and the dashed **+** opens one from your Library. The Desk is private, and it stays on the device you made it on.
 
 #### The Desk on a phone
 
@@ -179,9 +179,9 @@ In a wide window, an article opens as a page under the bar, with your notes besi
 
 Paged mode, a PDF's original pages and books fill the window.
 
-### If you'd rather have the sidebar
+### If you'd rather have the old design
 
-Skyreader on a computer used to keep everything in a sidebar down the left. If you miss it, turn off **Use the new desktop design** in **Settings → Reading**. That brings it back on this device, with everything where it was: your places, channels, collections and sources are all listed there. It's there while you get used to the bar, and will go away later on.
+Skyreader used to keep everything in a sidebar down the left on a computer, and in a switcher in the bottom bar on a phone. If you miss them, turn off **Use the new design** in **Settings → Reading**. That brings the old design back on this device, with your places, channels, collections and sources all listed in one spot again. A few things in these pages, like the Desk on Home, are only in the new design. The old one is there while you get used to the change, and will go away later on.
 
 ## Discussion
 

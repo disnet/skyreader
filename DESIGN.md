@@ -439,8 +439,10 @@ reader's own), and only Feeds keeps a rail, for its sources and channels. On the
 is `--ground-dim`, surfaces are `--ground-card`, the open rail row is one of those rather than a
 blue wash, and what lies on it (the pill, the Desk's pages, Home's tiles, a site in Feeds, a save in
 the Queue, a collection's pile) may cast `--shadow-ground`. A long list is a page of its own, on the
-shell's card. Below the shell line nothing changes. The plan and what's left are in
-`docs/plans/NEW_DESKTOP_DESIGN.md`; until it's the default, a desktop change has to work in both.
+shell's card. Below the shell line it's the same ground and cards (`newDesign.on`): the places are a pill at the foot, with an
+icon over each name, search, +, the bell and the account menu are a small pill at the top right, a page's name is
+large, and a long list is a sheet with 18px top corners. The plan and what's left are in
+`docs/plans/NEW_DESKTOP_DESIGN.md`; until the old design goes, a change has to work in both.
 While reading, the page is a card there (18px corners, flat edge to the window's foot), its notes are
 on the ground beside it, and the rest of the Desk stands as spines in six muted cloths, one per
 source: the only place the ground carries color that isn't blue. A place opens at its left as a list
@@ -591,7 +593,7 @@ bouncy motion. They are reliable and unobtrusive, and the UI never competes with
   `8px 12px` at 12px radius, Label type.
 - **States:** Default rows in Ink; hover takes a faint neutral tint; the **active** row uses Wash
   Blue with primary text. Selection by tint, never by a heavy fill or a colored side stripe.
-- **Mobile:** Below the shell line the rail becomes an overlay drawer over a `rgba(0,0,0,0.5)` scrim, with
+- **Mobile:** In the old design, below the shell line the rail becomes an overlay drawer over a `rgba(0,0,0,0.5)` scrim, with
   `body.sidebar-open-mobile` locking scroll behind it and a 3.5rem bottom bar respecting safe-area
   insets.
 

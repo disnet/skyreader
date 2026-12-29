@@ -112,10 +112,14 @@ stores when they have it, else as a stub whose text the reader fetches (`sitesSt
 
 ### The new desktop design
 
-On for everyone in a framed window. A switch in Settings › Reading goes back to the old sidebar for
+On for everyone. A switch in Settings › Reading goes back to the old design for
 now (`preferences.oldDesign` in storage, device-local; `preferences.newDesign` in code). E2E tests
-get the new design too; one about the sidebar says `test.use({ oldDesign: true })`. Read `newDesign.active` (`stores/newDesign.svelte.ts`), which
-is also false in the phone layout; in CSS, `html.new-design`. `AppShell` then draws `PlacesBar`
+get the new design too; one about the sidebar says `test.use({ oldDesign: true })`. In `stores/newDesign.svelte.ts`,
+`newDesign.on` is the look, on phones too (in CSS, `html.new-design`), and `newDesign.active` is its wide
+layout: the bar across the top, spines, reading beside notes. In the phone layout `active` is false: the places are a
+pill at the foot (`MobileBottomBar`), the rest is `PlacesEnd` at the top right, which page names stop
+short of (`--places-end-width`), the window scrolls, and Feeds' name opens its sources and channels
+(`MobileFeedSwitcher` with `onlyFeeds`). What follows is the wide layout. `AppShell` draws `PlacesBar`
 across the top, and `Sidebar` lists nothing. It stays mounted, since it hosts the add, channel and
 edit dialogs. Feeds and its channels open with `FeedTabs` instead of a name: the sources
 (`SourcesPanel`) as the first tab, then a tab for each channel.
@@ -187,7 +191,7 @@ Full screen belongs to `ReaderPages` (`at.full`, `at.setFull`): `body.reader-ful
 bar, and the page stands alone in the middle (`fullLayout`). It's never the browser's own full screen, and
 what covers the window already (pages, a book) has none. The old design and phones keep theirs.
 
-Every desktop change has to work with the switch on and off until the old shell goes. See
+Every change has to work with the switch on and off until the old shell goes. See
 [the plan](../docs/plans/NEW_DESKTOP_DESIGN.md).
 
 ### Home's first paint
@@ -301,7 +305,7 @@ the backend's operator switch) queries the reader's server-side index — see
 `docs/plans/FULL_TEXT_SEARCH.md`. It is an **overlay, not a route**: `SearchOverlay` is mounted by
 `AppShell` while `searchStore.isOpen`, which is `page.state.searchOpen` on a shallow history entry
 (`searchStore.open()`), so Back closes it and the page underneath never unmounts. `/`, the sidebar,
-`PlacesBar`, both view switchers and a search button on `MobileBottomBar` (every page that has the bar) open it;
+`PlacesBar`, both view switchers and a phone's search button (`PlacesEnd`, or `MobileBottomBar` in the old design) open it;
 the old `/search` route just lands on the default view and opens it with `?q=`/`?kind=`. Without
 search `/` keeps its old meaning (Saved search on `/saved`, else the old design's switcher), the bottom bar keeps
 the Saved-search button on Saved views, and `g` is the old design's switcher. While it's up,

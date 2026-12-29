@@ -13,7 +13,7 @@ PDFs are a [Supporter](/supporter/) feature. Save a link to a PDF (a paper, a re
 
 A saved PDF opens as text, set for reading. For figures, tables, equations, and layout, switch the toggle under the title from **Text** to **Original** to see the pages as printed. Highlight and take notes on either: a passage you mark in one is marked in the other. The PDF's own links work there too: a reference or a contents entry jumps to its page, and the arrow beside the page number takes you back.
 
-Skyreader remembers which you prefer and the zoom you left each PDF at, and Original opens where you stopped reading, on any of your devices. Whichever view you read in, a PDF you're partway through shows in **Continue reading** on a phone, and on a computer the Queue shows how much of it is left.
+Skyreader remembers which you prefer and the zoom you left each PDF at, and Original opens where you stopped reading, on any of your devices. Whichever view you read in, the Queue shows how much is left of a PDF you're partway through.
 
 In Original, the text-size keys zoom the pages: **Shift +** and **Shift -**, with **Shift 0** to fit the width. On a phone or tablet, pinch the pages to zoom them.
 

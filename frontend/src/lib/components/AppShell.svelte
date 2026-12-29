@@ -425,6 +425,15 @@
     return () => document.documentElement.classList.remove('new-design');
   });
 
+  // A phone's page names stop short of the buttons at the top right, which are
+  // more for some readers (search).
+  let endWidth = $state(0);
+  $effect(() => {
+    if (!endWidth) return;
+    document.documentElement.style.setProperty('--places-end-width', `${endWidth}px`);
+    return () => document.documentElement.style.removeProperty('--places-end-width');
+  });
+
   // ── Resizing the navigation rail ─────────────────────────────────────
   //
   // The rail's width is a user setting (persisted in the sidebar store), applied
@@ -648,7 +657,7 @@
     {#if newDesign.active}
       <div class="shell-places"><PlacesBar /></div>
     {:else if newDesign.on}
-      <div class="shell-end"><PlacesEnd /></div>
+      <div class="shell-end" bind:offsetWidth={endWidth}><PlacesEnd /></div>
     {/if}
 
     <!-- The toolbar strip: the current page's own control bar, on the ground

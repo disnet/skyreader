@@ -141,6 +141,11 @@
       font-weight: var(--weight-bold);
     }
 
+    /* Two lines rather than cut short; a feed's is cut, beside its chevron. */
+    h1[title] {
+      white-space: normal;
+    }
+
     .tools {
       flex: 1;
       flex-wrap: wrap;
