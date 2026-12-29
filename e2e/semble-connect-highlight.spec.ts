@@ -2,7 +2,7 @@ import { test, expect } from './fixtures';
 import { seedSavedArticle } from './seed';
 
 // The moment a connection occurs to a reader is often mid-passage. A
-// highlight's toolbar offers Connect on Semble, and the dialog opens with the
+// highlight's Share offers Connect on Semble, and the dialog opens with the
 // passage quoted in the note, since the connection record has no field of its
 // own for it. (A fresh selection's toolbar is only steps and Highlight.)
 test('connecting from a highlight quotes the passage in the note', async ({
@@ -42,6 +42,7 @@ test('connecting from a highlight quotes the passage in the note', async ({
   expect(quoted.startsWith(selected.split(' ')[0])).toBe(true);
 
   await mark.click();
+  await page.getByRole('button', { name: 'Share this passage' }).click();
   await page.getByRole('button', { name: 'Connect on Semble' }).click();
 
   const note = page.locator('textarea.note');
