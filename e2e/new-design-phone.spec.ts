@@ -1,0 +1,141 @@
+import type { Page } from '@playwright/test';
+import { test, expect } from './fixtures';
+import { seedFeedItems, cleanupFeedItems, seedSavedArticle, seedSubscription } from './seed';
+
+/**
+ * The new design on a phone: the places in a pill at the bottom, the rest at the
+ * top right, and the Desk's pieces side by side to swipe through.
+ */
+test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+const FEED_URL = 'https://example.com/new-design-phone.xml';
+const places = (page: Page) => page.getByRole('navigation', { name: 'Places' });
+const reader = (page: Page) => page.locator('.reader-overlay');
+const noSidewaysScroll = (page: Page) =>
+  expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth))
+    .toBeLessThanOrEqual(0);
+
+const save = (user: Parameters<typeof seedSavedArticle>[0], title: string) =>
+  seedSavedArticle(user, {
+    url: `https://phone.example/${title.toLowerCase().replace(/\W+/g, '-')}`,
+    title,
+    domain: 'phone.example',
+    contentType: 'article',
+    content: '<p>An essay about reading on a small screen.</p>'.repeat(40),
+    wordCount: 900,
+  });
+
+for (const width of [320, 390, 820]) {
+  test(`the pill goes to each place, and none is wider than the screen, at ${width}px`, async ({
+    authedPage: page,
+    testUser,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await save(testUser, 'A Small Screen');
+    await page.goto('/home');
+    for (const [name, path] of [
+      ['Feeds', '/feeds'],
+      ['Queue', '/saved'],
+      ['Shelf', '/shelf'],
+      ['Highlights', '/highlights'],
+      ['Home', '/home'],
+    ]) {
+      const link = places(page).getByRole('link', { name });
+      await link.click();
+      await expect(page).toHaveURL(new RegExp(`${path}$`));
+      await expect(link).toHaveAttribute('aria-current', 'page');
+      await expect(page.getByRole('button', { name: 'Account and more' })).toBeVisible();
+      await expect(page.locator('.sidebar')).toBeHidden();
+      await noSidewaysScroll(page);
+    }
+  });
+}
+
+test('the place you are at goes back to its top', async ({ authedPage: page, testUser }) => {
+  for (let i = 0; i < 12; i++) await save(testUser, `Piece ${i}`);
+  await page.goto('/saved');
+  await expect(page.getByText('Piece 0', { exact: true })).toBeVisible();
+  await page.evaluate(() => window.scrollTo(0, 500));
+  // Scrolling down puts the pill away; back up a little brings it again.
+  await expect(page.locator('.mobile-bottom-bar')).toHaveClass(/hidden/);
+  await page.evaluate(() => window.scrollTo(0, 400));
+  await places(page).getByRole('link', { name: 'Queue' }).click();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+});
+
+test('what was read lies on Home, one piece to a swipe, and + has its own place', async ({
+  authedPage: page,
+  testUser,
+}) => {
+  const titles = ['First Piece', 'Second Piece', 'Third Piece'];
+  const entries = [];
+  for (const title of titles) {
+    const key = `at://${testUser.did}/app.skyreader.feed.saved/${await save(testUser, title)}`;
+    entries.push({ key, title, source: 'phone.example', progressKeys: [key] });
+  }
+  await page.addInitScript(
+    ([key, stored]) => localStorage.setItem(key, stored),
+    [`skyreader-desk:${testUser.did}`, JSON.stringify({ entries, recent: [] })]
+  );
+  await page.goto('/home');
+
+  const desk = page.getByRole('region', { name: 'Your Desk' });
+  // None is closed to a spine: all are pages, the first in view.
+  await expect(desk.getByRole('button', { name: /^Read “/ })).toHaveCount(3);
+  await expect(desk.getByRole('button', { name: 'Read “First Piece”' })).toBeInViewport();
+  await expect(desk.getByRole('button', { name: 'Read “Third Piece”' })).not.toBeInViewport();
+  await noSidewaysScroll(page);
+
+  await desk.getByRole('button', { name: 'Find something to read' }).scrollIntoViewIfNeeded();
+  await desk.getByRole('button', { name: 'Find something to read' }).click();
+  await expect(page.getByRole('searchbox', { name: 'Search your Library' })).toBeVisible();
+  await noSidewaysScroll(page);
+  await page.keyboard.press('Escape');
+
+  // Reading takes the whole screen, and going back returns to the Desk.
+  await desk.getByRole('button', { name: 'Read “First Piece”' }).click();
+  await expect(reader(page).locator('.reader-title')).toHaveText('First Piece');
+  await expect(page.getByRole('button', { name: 'Account and more' })).toBeHidden();
+  await page.goBack();
+  await expect(reader(page)).toHaveCount(0);
+  await expect(desk.getByRole('button', { name: 'Read “First Piece”' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Account and more' })).toBeVisible();
+});
+
+test.describe('Feeds', () => {
+  test.beforeEach(async ({ testUser }) => {
+    await seedSubscription(testUser, { feedUrl: FEED_URL, title: 'Field notes' });
+    await seedFeedItems(FEED_URL, [{ guid: 'phone-1', title: 'A post to read' }]);
+  });
+  test.afterEach(() => cleanupFeedItems(FEED_URL));
+
+  test('its name opens the sources and channels, and the line under it what is shown', async ({
+    authedPage: page,
+  }) => {
+    await page.goto('/feeds');
+    const name = page.locator('h1').getByRole('button');
+    await expect(name).toHaveText('Feeds');
+    await name.click();
+    const sheet = page.locator('.feed-switcher');
+    await expect(sheet).toBeVisible();
+    // The places are in the pill, not listed again here.
+    await expect(sheet.getByText('Highlights', { exact: true })).toHaveCount(0);
+    await sheet.locator('button.section-toggle').click();
+    await sheet.getByRole('button', { name: /Field notes/ }).click();
+    await expect(page).toHaveURL(/feed=/);
+    await expect(name).toHaveText('Field notes');
+
+    await page.getByRole('button', { name: 'View options' }).click();
+    await expect(page.getByRole('dialog', { name: 'View options' })).toBeVisible();
+  });
+});
+
+test('Settings goes back to the old design, on a phone too', async ({ authedPage: page }) => {
+  await page.goto('/settings/reading');
+  await expect(places(page)).toBeVisible();
+  await page.getByRole('checkbox', { name: 'Use the new design' }).click();
+  await expect(places(page)).toHaveCount(0);
+  await page.goto('/home');
+  await expect(page.getByRole('button', { name: 'Switch feed' })).toBeVisible();
+});

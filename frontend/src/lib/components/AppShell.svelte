@@ -1023,6 +1023,11 @@
       visibility: hidden;
     }
 
+    /* No drawer: the bar and Feeds' name have what it lists. */
+    .places .shell-rail {
+      display: none;
+    }
+
     .places .shell-card,
     .places .shell-scroll {
       flex: 1;

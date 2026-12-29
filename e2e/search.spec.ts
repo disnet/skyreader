@@ -106,13 +106,16 @@ test.describe('Full-text search', () => {
     await expect(authedPage).not.toHaveURL(/[?&]read=/);
   });
 
-  test('on a phone, the bottom bar opens search full screen', async ({ authedPage, testUser }) => {
+  test('on a phone, the button at the top opens search full screen', async ({
+    authedPage,
+    testUser,
+  }) => {
     await enableSearchFor(testUser);
     await authedPage.setViewportSize({ width: 390, height: 844 });
 
     await authedPage.goto('/feeds');
     await authedPage.waitForLoadState('networkidle');
-    await authedPage.locator('.mobile-bottom-bar').getByRole('button', { name: 'Search' }).click();
+    await authedPage.getByRole('button', { name: 'Search', exact: true }).click();
     await expect(searchInput(authedPage)).toBeVisible();
 
     await authedPage.getByRole('button', { name: 'Cancel' }).click();

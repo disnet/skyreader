@@ -1142,9 +1142,6 @@
     }
 
     /* 16px, or iOS zooms the page to the field. */
-    .find input {
-      font-size: 1rem;
-    }
   }
 
   h1:focus {
@@ -1220,6 +1217,13 @@
     color: var(--color-text);
     font: inherit;
     font-size: var(--text-md);
+  }
+
+  @media (--shell-mobile) {
+    /* Below 16px, iOS zooms the page to the field. */
+    .find input {
+      font-size: 1rem;
+    }
   }
 
   .find input::placeholder {

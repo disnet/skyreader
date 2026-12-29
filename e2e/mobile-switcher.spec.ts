@@ -22,6 +22,9 @@ function longBody() {
 }
 
 test.describe('Mobile switcher', () => {
+  // The bar and sheet it opens, which the new design does without.
+  test.use({ oldDesign: true });
+
   test.afterEach(async () => {
     await cleanupFeedItems(FEED_URL);
   });

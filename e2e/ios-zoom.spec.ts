@@ -134,7 +134,7 @@ test('the margin note editor is at least 16px at the smallest article size', asy
 
 test('the channel editor is at least 16px, rules included', async ({ authedPage: page }) => {
   await page.goto('/feeds');
-  await page.getByRole('button', { name: 'Switch feed' }).tap({ timeout: 15_000 });
+  await page.locator('h1').getByRole('button', { name: 'Feeds' }).tap({ timeout: 15_000 });
   await page.locator('.feed-switcher').getByRole('button', { name: 'New channel' }).first().tap();
   await expect(page.locator('#channel-name')).toBeVisible();
   await page.getByRole('button', { name: /Sources that match/ }).tap();
@@ -170,17 +170,25 @@ test("the reader's tag and collection fields are at least 16px", async ({
   await expectNoZoomingFields(page, "the reader's tags");
 });
 
-test("the Shelf's collection list is at least 16px, search and new collection included", async ({
+test("the Shelf's search and new collection fields are at least 16px", async ({
   authedPage: page,
   testUser,
 }) => {
   await seedShelfCollection(testUser, { id: '3shelfzoom0001', name: 'Reading list', position: 0 });
   await page.goto('/shelf');
-  await page.getByRole('button', { name: 'All 1' }).click({ timeout: 15_000 });
-  await expect(page.getByRole('searchbox', { name: 'Find a collection' })).toBeVisible();
-  await page.getByRole('button', { name: 'New collection' }).click();
+  await page.getByRole('button', { name: 'New collection' }).click({ timeout: 15_000 });
   await expect(page.getByPlaceholder('Collection name')).toBeVisible();
-  await expectNoZoomingFields(page, 'the Shelf collection list');
+  await expect(page.getByRole('searchbox').first()).toBeVisible();
+  await expectNoZoomingFields(page, 'the Shelf');
+});
+
+test('the Desk’s find field is at least 16px', async ({ authedPage: page, testUser }) => {
+  // With nothing saved, Home has no Desk.
+  await seedSavedArticle(testUser, { url: 'https://example.com/ios-zoom/desk', title: 'A Save' });
+  await page.goto('/home');
+  await page.getByRole('button', { name: 'Find something to read' }).tap({ timeout: 15_000 });
+  await expect(page.getByRole('searchbox', { name: 'Search your Library' })).toBeVisible();
+  await expectNoZoomingFields(page, 'the Desk’s find field');
 });
 
 test("the filter in an article's link list is at least 16px", async ({
