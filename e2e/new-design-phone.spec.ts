@@ -90,6 +90,11 @@ test('what was read lies on Home, one piece to a swipe, and + has its own place'
   // None is closed to a spine: all are pages, the first in view.
   await expect(desk.getByRole('button', { name: /^Read “/ })).toHaveCount(3);
   await expect(desk.getByRole('button', { name: 'Read “First Piece”' })).toBeInViewport();
+  // Its text is there, so its save is: before, there's nothing to open.
+  await expect(desk.getByRole('button', { name: 'Read “First Piece”' })).toContainText(
+    'An essay about reading',
+    { timeout: 15_000 }
+  );
   await expect(desk.getByRole('button', { name: 'Read “Third Piece”' })).not.toBeInViewport();
   await noSidewaysScroll(page);
 

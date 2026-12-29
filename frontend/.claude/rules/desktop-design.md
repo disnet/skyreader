@@ -2,10 +2,10 @@
 paths:
   - 'src/lib/stores/newDesign.svelte.ts'
   - 'src/lib/stores/beside.svelte.ts'
-  - 'src/lib/components/{AppShell,PlacesBar,Sidebar,NavigationDropdown}.svelte'
+  - 'src/lib/components/{AppShell,PlacesBar,PlacesEnd,Sidebar,NavigationDropdown}.svelte'
   - 'src/lib/components/common/{PageTitle,ViewSwitch}.svelte'
   - 'src/lib/components/beside/**'
-  - 'src/lib/components/feed/{FeedTabs,SourcesPanel,HomeDesk,HomeLookBack,HomeLaneCard,HomePage,ReaderPages,ReaderSpines,ReaderEnd,DeskTile,DeskFind,DeskRest,SavedReader,SavedCard,ShareMenu}.svelte'
+  - 'src/lib/components/feed/{FeedTabs,SourcesPanel,HomeDesk,HomeLookBack,HomeLaneCard,MobileBottomBar,MobileFeedSwitcher,HomePage,ReaderPages,ReaderSpines,ReaderEnd,DeskTile,DeskFind,DeskRest,SavedReader,SavedCard,ShareMenu}.svelte'
   - 'src/lib/components/feed/openPage.ts'
   - 'src/lib/components/shelf/{ShelfPage,ShelfPiles}.svelte'
   - 'src/lib/components/shelf/pile.ts'
