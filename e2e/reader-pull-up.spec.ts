@@ -207,6 +207,46 @@ test('the page scrolled to its end lifts, and pulling on steps it back', async (
   await expect(page.getByRole('button', { name: 'Appearance' })).toBeVisible();
 });
 
+test('stopping a little short of the end lifts it too', async ({ authedPage: page, testUser }) => {
+  await open(page, testUser);
+  // A page still growing (the discussion loads late) moves its end.
+  await expect(async () => {
+    await overlay(page).evaluate((el) => (el.scrollTop = 0));
+    await page.waitForTimeout(100);
+    await overlay(page).evaluate((el) => (el.scrollTop = el.scrollHeight - el.clientHeight - 20));
+    await expect(page.locator('.strip')).toHaveClass(/shown/, { timeout: 500 });
+  }).toPass({ timeout: 10_000 });
+});
+
+test('the end of the text offers the strip’s action, with a way back', async ({
+  authedPage: page,
+  testUser,
+}) => {
+  await open(page, testUser);
+  const end = page.getByRole('group', { name: 'Done reading' });
+  await expect(end.getByRole('button', { name: /Come back/ })).toBeVisible();
+  await end.locator('.btn').tap();
+  await expect(overlay(page)).toHaveCount(0);
+  await expect(page.locator('.bookmark-title', { hasText: TITLE })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Undo' }).tap();
+  await expect(page.locator('.bookmark-title', { hasText: TITLE })).toBeVisible();
+});
+
+test('it opens with a way back above the title, until the page lifts', async ({
+  authedPage: page,
+  testUser,
+}) => {
+  await open(page, testUser);
+  const back = page.locator('.page-back');
+  await expect(page.locator('.strip')).not.toHaveClass(/shown/);
+  await expect(back).toBeInViewport();
+  await liftPage(page);
+  await expect(back).toBeHidden();
+  await page.mouse.click(4, 400);
+  await back.tap();
+  await expect(overlay(page)).toHaveCount(0);
+});
+
 // iOS Safari paints behind its address bar in the colour of the fixed element at
 // the bottom edge, but keeps the last colour for one that fills the screen.
 test('the bottom edge says what is there: the page while reading, the ground once lifted', async ({

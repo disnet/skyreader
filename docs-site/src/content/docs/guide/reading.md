@@ -119,13 +119,13 @@ leaving content out. Members-only sections stay on their publication.
 - **Light and dark**: Skyreader follows your device's setting. To keep it light or dark regardless, pick a theme in **Settings → Reading → Appearance**, or under **Appearance** in the reader on a phone.
 - **Highlighting**: double-click a paragraph or select text, then grow it to the whole sentence or paragraph if you like. See [Saving and highlights](/guide/saving-and-highlights/).
 - **Images**: click an image to see it full screen. Click again or press **Esc** to close it.
-- **When you've finished**: under the article on a computer are the things you're likely to want next: **Save** or **Archive**, **Share**, **Recommend**, and coming back to it later.
+- **When you've finished**: under the article on a computer are the things you're likely to want next: **Save** or **Archive**, **Share**, **Recommend**, and coming back to it later. On a phone, an article you've saved has **Archive** there.
 
 ![Paged mode: the same article flowed into two side-by-side columns, turned a page at a time](../../../assets/screenshots/paged-reader.png)
 
 ### On a phone
 
-While you read, the page fills the screen. Tap the text, or scroll back up a little, and the page lifts to show **Back** at the top and a strip along the bottom: the collections the article is in, how long is left, your highlights once you have some, and **Archive**. Scroll on, or tap again, and it settles back.
+An article opens with **Back** above its title. While you read, the page fills the screen. Tap the text, or scroll back up a little, and the page lifts to show **Back** at the top and a strip along the bottom: the collections the article is in, how long is left, your highlights once you have some, and **Archive**. Scroll on, or tap again, and it settles back. At the end of an article, it lifts by itself.
 
 Everything else is under the page. Tap the strip, or pull it up, and the page steps back to make room. You can also pinch the page, or keep pulling up when you're at the end of an article.
 
