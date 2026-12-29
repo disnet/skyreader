@@ -61,7 +61,13 @@ final class DeskTests: XCTestCase {
     XCTAssertEqual(lie(desk), ["z", "~k"])
     desk.take("k")
     XCTAssertNil(desk.loose)
+    desk.putBack("k", at: 1, loose: true)
+    XCTAssertEqual(lie(desk), ["z", "~k"], "as it was")
+    desk.lay("n")
+    desk.putBack("k", at: 1, loose: true)
+    XCTAssertEqual(lie(desk), ["~n", "k", "z"], "another is loose by now")
     // Taken out of the Library elsewhere.
+    desk.take("k")
     desk.lay("g")
     desk.settle(
       isArchived: { $0 != "g" ? false : nil }, saved: { _ in nil }, isComing: { _ in false })

@@ -196,7 +196,8 @@ struct HomeActions: View {
 
   var body: some View {
     let place = model.desk.pieces.firstIndex(of: save.rkey)
-    if model.desk.loose == save.rkey {
+    let isLoose = model.desk.loose == save.rkey
+    if isLoose {
       Button("Keep on your Desk", systemImage: "pin") {
         model.changeDesk { $0.keep(save.rkey) }
       }
@@ -204,7 +205,7 @@ struct HomeActions: View {
     if let place {
       Button("Take off your Desk", systemImage: "rectangle.stack.badge.minus") {
         take()
-        prompts.done = Done("Off your Desk") { put(at: place) }
+        prompts.done = Done("Off your Desk") { putBack(at: place, loose: isLoose) }
       }
     } else {
       Button("Put on your Desk", systemImage: "rectangle.stack.badge.plus") {
@@ -228,10 +229,14 @@ struct HomeActions: View {
           if model.library.saves[rkey]?.resurfaceAt != time {
             model.perform(.resurface(save: rkey, at: time))
           }
-          if let place { put(at: place) }
+          if let place { putBack(at: place, loose: isLoose) }
         }
       }
     }
+  }
+
+  private func putBack(at place: Int, loose isLoose: Bool) {
+    model.changeDesk { $0.putBack(save.rkey, at: place, loose: isLoose) }
   }
 
   private func put(at place: Int) { model.changeDesk { $0.put(save.rkey, at: place) } }

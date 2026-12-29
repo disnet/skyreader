@@ -56,6 +56,13 @@ public struct Desk: Codable, Equatable, Sendable {
     pieces.insert(rkey, at: min(max(place, 0), pieces.count))
   }
 
+  /// Puts one back that was taken off, as it was: loose, unless another is by now.
+  public mutating func putBack(_ rkey: String, at place: Int, loose wasLoose: Bool) {
+    guard !pieces.contains(rkey) else { return }
+    put(rkey, at: place)
+    if wasLoose, loose == nil { loose = rkey }
+  }
+
   public mutating func take(_ rkey: String) {
     pieces.removeAll { $0 == rkey }
     if loose == rkey { loose = nil }

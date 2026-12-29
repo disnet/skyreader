@@ -144,13 +144,14 @@ private struct PickedActions: ViewModifier {
         // Not those that were already, or undoing it would bring them back too.
         let rkeys = picked.filter { $0.isArchived == areArchived }.map(\.rkey)
         let places = model.desk.pieces.enumerated().filter { rkeys.contains($0.element) }
+        let loose = model.desk.loose
         let model = model
         finish(areArchived ? "Moved to Inbox" : "Archived", rkeys) {
           .archive(save: $0, !areArchived)
         } undo: {
           model.perform(.archive(save: "", areArchived), toAll: rkeys)
           model.changeDesk { desk in
-            for (place, rkey) in places { desk.put(rkey, at: place) }
+            for (place, rkey) in places { desk.putBack(rkey, at: place, loose: rkey == loose) }
           }
         }
       }

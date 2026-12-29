@@ -225,11 +225,12 @@ struct ReaderScreen: View {
     if save.isArchived { return library.perform(.archive(save: save.rkey, false)) }
     let (next, side) = nextOnDesk
     let place = library.desk.pieces.firstIndex(of: save.rkey)
+    let wasLoose = library.desk.loose == save.rkey
     step.leave(past: layout.height) {
       library.perform(.archive(save: save.rkey, true))
       prompts.done = Done("Archived") {
         library.perform(.archive(save: save.rkey, false))
-        if let place { library.changeDesk { $0.put(save.rkey, at: place) } }
+        if let place { library.changeDesk { $0.putBack(save.rkey, at: place, loose: wasLoose) } }
         // Unless they've begun to read the next one, or gone back to the list.
         guard next != nil, step.stop == .back, !step.isMovingAlong, !step.isPicking else { return }
         show(save.rkey)
@@ -245,9 +246,12 @@ struct ReaderScreen: View {
 
   /// The open one is gone.
   private func leave() {
-    guard let next = library.onDesk(around: reader.rkey).first?.rkey else {
-      return close()
-    }
+    // As when it's archived: see `nextOnDesk`.
+    let source = linked?.page == reader.rkey ? linked?.source : nil
+    let onDesk = library.onDesk(around: reader.rkey).map(\.rkey)
+    guard let next = onDesk.first(where: { $0 == source }) ?? onDesk.first,
+      next == source || !prompts.wasDeletedLoose
+    else { return close() }
     show(next)
     step.rest(at: .back)
     step.comeIn(from: 1)

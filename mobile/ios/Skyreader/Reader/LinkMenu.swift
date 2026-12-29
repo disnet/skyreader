@@ -61,7 +61,8 @@ struct LinkMenu: View {
           }
         } else if let save, save.rkey != source?.rkey {
           row("Open in Skyreader", "book") { read(save) }
-          if !library.desk.pieces.contains(save.rkey) {
+          // A loose one is only there until the next.
+          if !library.desk.pieces.contains(save.rkey) || library.desk.loose == save.rkey {
             row("Add to Desk", "rectangle.stack.badge.plus") { sendToDesk(save) }
           }
         } else if save == nil, let source {

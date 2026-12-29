@@ -94,6 +94,7 @@ struct LibraryScreen: View {
         titleVisibility: .visible, presenting: prompts.deleting
       ) { save in
         Button("Delete", role: .destructive) {
+          prompts.wasDeletedLoose = model.desk.loose == save.rkey
           model.perform(.delete(save: save.rkey))
           prompts.deleted = save.rkey
         }
@@ -201,6 +202,8 @@ final class LibraryPrompts {
   var deleting: Save?
   /// The last one that was, for its text to close.
   var deleted: String?
+  /// It was loose on the Desk.
+  var wasDeletedLoose = false
   /// Just now, and what undoes it.
   var done: Done?
   var isSigningOut = false
