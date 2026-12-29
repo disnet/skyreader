@@ -25,9 +25,16 @@ struct SiteNames: View {
           .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 10))
         }
       } header: {
-        Text("How much room each one gets on your page.").font(.subheadline)
-          .foregroundStyle(Color(.secondaryLabel))
-          .textCase(nil)
+        // In the order of the buttons, which have no names here.
+        Text(
+          """
+          How much of each one to show in Feeds: nothing, its newest title, its three newest, \
+          or three with a picture and opening lines.
+          """
+        )
+        .font(.subheadline)
+        .foregroundStyle(Color(.secondaryLabel))
+        .textCase(nil)
       }
     }
     .listStyle(.insetGrouped)

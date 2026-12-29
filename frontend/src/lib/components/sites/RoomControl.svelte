@@ -12,7 +12,7 @@
   let { room, site, onchange }: Props = $props();
 </script>
 
-<div class="room" role="group" aria-label="Room for {site}">
+<div class="room" role="group" aria-label="How much of {site} to show">
   {#each ROOM_NAMES as name, value (value)}
     <button
       type="button"

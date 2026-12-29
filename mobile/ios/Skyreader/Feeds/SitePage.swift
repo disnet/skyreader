@@ -18,11 +18,15 @@ struct SitePage: View {
     let site = site
     List {
       about(site)
-      Section("Room on your page") {
+      Section {
         RoomControl(site: site, isLarge: true)
           .listRowInsets(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8))
+      } header: {
+        Text("How much to show in Feeds")
+      } footer: {
+        Text(site.room.meaning)
       }
-      Section("Hidden here") { rules(site) }
+      Section("Hidden posts") { rules(site) }
       Section("Posts") { posts(site) }
       Section {
         Button("Unfollow", role: .destructive) { unfollow(site) }
