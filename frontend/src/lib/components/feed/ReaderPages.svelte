@@ -34,11 +34,11 @@
     PAGE_EDGE,
     foldedLayout,
     fullLayout,
-    SPINE,
     keepsTwo,
     listFits,
     pageLayout,
     pairFits,
+    spineWidth,
     withSpinesBefore,
   } from '$lib/utils/readerPage';
   import { moveRow, rowBefore, stopRow, type RowBefore, type RowPage } from '$lib/utils/rowMotion';
@@ -170,16 +170,17 @@
     return (b < a ? open[0] : open[1]).id;
   });
   let spines = $derived([
-    ...around.before.map((piece, n) => ({ piece, left: around.bare.left + n * SPINE })),
+    ...around.before.map((piece, n) => ({ piece, left: around.bare.left + n * layout.pitch })),
     ...around.between.map((piece, n) => ({
       piece,
-      left: layout.left + layout.width + 12 + n * SPINE,
+      left: layout.left + layout.width + 12 + n * layout.pitch,
     })),
-    ...around.after.map((piece, n) => ({ piece, left: layout.notesEnd + 12 + n * SPINE })),
+    ...around.after.map((piece, n) => ({ piece, left: layout.notesEnd + 12 + n * layout.pitch })),
   ]);
 
-  let restLeft = $derived(layout.notesEnd + 12 + around.after.length * SPINE);
-  let emptyLeft = $derived(restLeft + (around.rest.length > 0 ? SPINE : 0));
+  let spineAt = $derived(spineWidth(layout.pitch));
+  let restLeft = $derived(layout.notesEnd + 12 + around.after.length * layout.pitch);
+  let emptyLeft = $derived(restLeft + (around.rest.length > 0 ? layout.pitch : 0));
   /** A panel opened at `left` is held inside the window. */
   const PANEL = 320;
   const shiftFor = (left: number) => Math.min(0, windowWidth - PANEL - 16 - left);
@@ -350,7 +351,7 @@
       return level ? [{ entry: page.entry, left, width: layout.width }] : [];
     });
     return [
-      ...spines.map((s) => ({ entry: s.piece, left: s.left, width: SPINE - 12 })),
+      ...spines.map((s) => ({ entry: s.piece, left: s.left, width: spineAt })),
       ...pages,
     ].sort((a, b) => a.left - b.left);
   }
@@ -711,6 +712,7 @@
     {#if spines.length > 0}
       <ReaderSpines
         spines={spines.map((s) => (held && isHeld(s.piece) ? { ...s, left: held.x } : s))}
+        width={spineAt}
         held={held?.piece}
         onopen={go}
         onremove={takeOff}
@@ -719,7 +721,7 @@
       />
     {/if}
     {#if around.rest.length > 0}
-      <div class="end" class:resizing style:left={`${restLeft}px`}>
+      <div class="end" class:resizing style:left={`${restLeft}px`} style:width={`${spineAt}px`}>
         <DeskTile
           label={`${around.rest.length} more on your Desk`}
           dialog="More on your Desk"
@@ -741,9 +743,9 @@
     {/if}
     {#if around.empty}
       {@const left = emptyLeft}
-      <div class="end" class:resizing style:left={`${left}px`}>
+      <div class="end" class:resizing style:left={`${left}px`} style:width={`${spineAt}px`}>
         <DeskTile
-          label="Pick something to read"
+          label="Find something to read"
           dialog="Find something to read"
           shift={shiftFor(left)}
           dashed
@@ -794,7 +796,6 @@
     z-index: 63;
     top: var(--ground-top);
     bottom: 16px;
-    width: 46px;
     /* Along with the row (`rowMotion`). */
     transition: left 0.56s cubic-bezier(0.22, 1, 0.36, 1);
   }

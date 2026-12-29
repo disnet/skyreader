@@ -84,9 +84,10 @@ end of the piece (`ReaderEnd`). The daily magazine's reader keeps its own bar.
   side by side stand in their places too, with the pieces between them between them.
 - The page and each spine have an × that closes the piece: it leaves the Desk, whoever put it there.
   Escape is the page's. The ← beside it, the browser's Back and the places in the bar leave it on the Desk.
-- The Desk's empty place is at its left end, where what's opened comes in, on Home and beside the
-  page. As many pieces as fit follow it, from the left, and the rest are in a "4 more" tile at the
-  right end, which can clear them. On Home the piece read last is always among those shown.
+- The Desk's empty place is at its right end, on Home and beside the page: a slim one, with its words
+  only while the Desk is clear. On Home as many pieces as fit lie open, from the left, and the rest
+  are closed to spines: thinner past about 13, and scrolling past about 19 on a laptop, where they
+  can be cleared. Beside a page the spines get thinner too, and then the rest are in a "4 more" tile.
 - The Desk is only what the reader opened. Home names it, and has no Continue reading, clear or not.
 - A piece newly opened goes to the front of the Desk; a link's page goes right after the one it's in.
   The reader puts them in another order by dragging a spine, or a page by its top row.

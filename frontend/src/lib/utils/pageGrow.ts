@@ -11,6 +11,8 @@ const GROW_MS = 460;
 const CLICK_MS = 4000;
 /** How long the page beneath gets to show the card a page goes back to. */
 const FIND_MS = 300;
+/** A card this narrow is a piece closed to its spine: a page closes to it, and doesn't shrink. */
+const SPINE_MAX = 60;
 
 let clicked: { el: HTMLElement; at: number } | null = null;
 
@@ -29,10 +31,20 @@ function onScreen(el: HTMLElement): DOMRect | null {
   return el.checkVisibility({ visibilityProperty: true }) ? r : null;
 }
 
+/** A row of spines may have been scrolled away from this one. */
+function scrollToSpine(el: HTMLElement) {
+  const row = el.parentElement;
+  if (!row || el.offsetWidth > SPINE_MAX) return;
+  const [at, view] = [el.getBoundingClientRect(), row.getBoundingClientRect()];
+  row.scrollLeft += Math.min(0, at.left - view.left) + Math.max(0, at.right - view.right);
+}
+
 function cardFor(keys: string[]): HTMLElement | undefined {
-  return [...document.querySelectorAll<HTMLElement>('[data-lies]')].find(
-    (el) => keys.includes(el.dataset.lies!) && onScreen(el)
-  );
+  return [...document.querySelectorAll<HTMLElement>('[data-lies]')].find((el) => {
+    if (!keys.includes(el.dataset.lies!)) return false;
+    scrollToSpine(el);
+    return onScreen(el);
+  });
 }
 
 function copyAt(rect: DOMRect, content: Node): HTMLElement {
@@ -72,9 +84,12 @@ export function growPage(page: HTMLElement, content: HTMLElement[]) {
   for (const el of content) {
     el.animate([{ opacity: 0 }, { opacity: 0, offset: 0.45 }, { opacity: 1 }], timing);
   }
-  const copy = copyAt(card, from.el.cloneNode(true));
+  const inner = from.el.cloneNode(true) as HTMLElement;
+  // A spine is as big as the shelf it was in makes it.
+  if (card.width <= SPINE_MAX) inner.style.cssText += ';width:100%;height:100%';
+  const copy = copyAt(card, inner);
   document.body.append(copy);
-  const scale = to.width / card.width;
+  const scale = card.width > SPINE_MAX ? to.width / card.width : 1;
   copy
     .animate(
       [
@@ -145,7 +160,7 @@ export async function shrinkPage(copy: HTMLElement, keys: string[]) {
     await new Promise((done) => requestAnimationFrame(done));
   }
   const to = card && onScreen(card);
-  const scale = to ? to.width / from.width : 1;
+  const scale = to && to.width > SPINE_MAX ? to.width / from.width : 1;
   const motion = to
     ? copy.animate(
         [
@@ -153,7 +168,7 @@ export async function shrinkPage(copy: HTMLElement, keys: string[]) {
           { opacity: 1, offset: 0.6 },
           {
             transform: `translate(${to.left - from.left}px, ${to.top - from.top}px) scale(${scale})`,
-            clipPath: `inset(0 0 ${Math.max(0, from.height - to.height / scale)}px 0 round ${14 / scale}px)`,
+            clipPath: `inset(0 ${Math.max(0, from.width - to.width / scale)}px ${Math.max(0, from.height - to.height / scale)}px 0 round ${14 / scale}px)`,
             opacity: 0,
           },
         ],
