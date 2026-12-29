@@ -390,6 +390,17 @@ test('one only looked into goes back to its list when archived', async ({
   await drag(page, [195, 400], [195, 200]);
   await expect(overlay(page)).toHaveCount(0);
   await expect(page.locator('.bookmark-title', { hasText: NAMES[2] })).toHaveCount(0);
+  // Undone, it's loose again: the next one still takes its place.
+  await page.getByRole('button', { name: 'Undo' }).click();
+  const loose = () =>
+    page.evaluate(
+      (key) =>
+        JSON.parse(localStorage.getItem(key)!).entries.flatMap(
+          (e: { title: string; loose?: boolean }) => (e.loose ? [e.title] : [])
+        ),
+      `skyreader-desk:${testUser.did}`
+    );
+  await expect.poll(loose).toEqual([NAMES[2]]);
 });
 
 test('leaving on the way to another piece closes the reader', async ({

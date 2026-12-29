@@ -2967,7 +2967,10 @@
       run: () => {
         void setSavedRowArchived(item, was);
         if (place && !was && !deskStore.has(place.entry.key)) {
-          deskStore.place(place.entry, place.at);
+          const { entry, at } = place;
+          deskStore.place(entry, at);
+          // As it was, unless another is loose by now.
+          if (entry.loose && !deskStore.entries.some((e) => e.loose)) deskStore.loosen(entry);
         }
       },
     });
