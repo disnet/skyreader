@@ -25,9 +25,15 @@ struct SiteNames: View {
           .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 10))
         }
       } header: {
-        Text("How much room each one gets on your page.").font(.subheadline)
-          .foregroundStyle(Color(.secondaryLabel))
-          .textCase(nil)
+        Text(
+          """
+          How much of each one to show in Feeds. A line is its newest title, Some is three, \
+          and Lots adds a picture and opening lines.
+          """
+        )
+        .font(.subheadline)
+        .foregroundStyle(Color(.secondaryLabel))
+        .textCase(nil)
       }
     }
     .listStyle(.insetGrouped)

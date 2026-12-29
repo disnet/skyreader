@@ -100,6 +100,7 @@ final class FeedsUITests: XCTestCase {
       .matching(NSPredicate(format: "label CONTAINS 'Harbor'")).firstMatch.tap()
     let rule = "Title has “Open thread:”"
     XCTAssertTrue(app.staticTexts[rule].firstMatch.waitForExistence(timeout: 5))
+    XCTAssertTrue(app.staticTexts["Its three newest titles."].exists)
     snapshot("feeds-site")
     app.buttons["Hide some more…"].tap()
     let words = app.textFields["rule-words"]
@@ -125,11 +126,12 @@ final class FeedsUITests: XCTestCase {
 
   func testTheFoldedListTheLongOneAndFindingASite() {
     app.buttons["Fold down to sites"].tap()
-    let room = app.descendants(matching: .any)["Room for The long way"]
+    let room = app.descendants(matching: .any)["How much of The long way to show"]
     XCTAssertTrue(room.waitForExistence(timeout: 5))
     snapshot("feeds-folded")
     room.buttons["None"].tap()
-    XCTAssertTrue(app.staticTexts["The long way is off your page"].waitForExistence(timeout: 5))
+    let isAway = app.staticTexts["The long way isn’t shown in Feeds now"]
+    XCTAssertTrue(isAway.waitForExistence(timeout: 5))
     app.buttons["Unfold"].tap()
     XCTAssertTrue(post("What the owls were saying").waitForExistence(timeout: 5))
     XCTAssertFalse(post("The bridge that moved").exists)

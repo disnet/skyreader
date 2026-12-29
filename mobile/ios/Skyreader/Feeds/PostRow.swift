@@ -9,7 +9,7 @@ struct RoomPicker: View {
 
   var body: some View {
     Picker(
-      "Room on the page",
+      "How much to show",
       selection: .init(
         get: { site.room }, set: { feeds.give(site, $0, prompts) })
     ) {
@@ -30,7 +30,7 @@ struct RoomControl: View {
   var body: some View {
     if typeSize.isAccessibilitySize {
       Menu(site.room.name) { RoomPicker(site: site) }
-        .accessibilityLabel("Room for \(site.title), \(site.room.name)")
+        .accessibilityLabel("How much of \(site.title) to show, \(site.room.name)")
     } else {
       HStack(spacing: 0) {
         ForEach(Room.allCases, id: \.self) { choice($0) }
@@ -38,7 +38,7 @@ struct RoomControl: View {
       .padding(2)
       .background(Color(.tertiarySystemFill), in: .rect(cornerRadius: isLarge ? 14 : 11))
       .accessibilityElement(children: .contain)
-      .accessibilityLabel("Room for \(site.title)")
+      .accessibilityLabel("How much of \(site.title) to show")
     }
   }
 
@@ -76,6 +76,17 @@ extension Room {
     case .line: "A line"
     case .some: "Some"
     case .lots: "Lots"
+    }
+  }
+
+  /// What it shows, in words, as the web says it (`ROOM_MEANINGS`). None is off the long list
+  /// too here, so there's no other list to point to.
+  var meaning: String {
+    switch self {
+    case .none: "Nothing. You still follow it, and its posts are on this page."
+    case .line: "Its newest title."
+    case .some: "Its three newest titles."
+    case .lots: "Its newest post with its picture and opening lines, then two more titles."
     }
   }
 
@@ -287,7 +298,7 @@ extension FeedsModel {
     let before = site.room
     withAnimation(.snappy) { give(site, room) }
     guard room == .none, before != .none else { return }
-    prompts.done = Done("\(site.title) is off your page") { [self] in
+    prompts.done = Done("\(site.title) isn’t shown in Feeds now") { [self] in
       withAnimation(.snappy) { give(site, before) }
     }
   }
