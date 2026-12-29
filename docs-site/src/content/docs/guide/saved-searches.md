@@ -9,7 +9,7 @@ Saved searches are part of the [Supporter plan](/supporter/), which includes up 
 
 ## Making one
 
-[Make a new channel](/guide/reading/#making-a-channel), type keywords under **Saved search**, and uncheck any sources it should leave out. A new channel starts with every source checked, your saves included; **Select none** clears them so you can pick a few. A saved search looks through **Your saves** as a whole; **Your Shelf** on its own isn't searched yet. Saved searches use the same words as [search](/guide/search/):
+[Make a new channel](/guide/reading/#making-a-channel), type keywords under **Saved search**, and uncheck any sources it should leave out. A new channel starts with every source checked, your saves included; **Select none** clears them so you can pick a few. A saved search looks through **Your saves** as a whole; **Books, PDFs and collections** on its own isn't searched yet. Saved searches use the same words as [search](/guide/search/):
 
 | Type             | Matches                             |
 | ---------------- | ----------------------------------- |
@@ -30,7 +30,7 @@ Each item shows the passage it matched, with your words marked. A story that rea
 
 Matching reads the whole text each source sends. Some feeds only send a summary, and for those only the summary is searched. For links your follows share, Skyreader fetches the article to search it; on a very busy day some links are matched on the post and its link card alone.
 
-Matches are kept for 90 days, except your saves, which stay as long as you keep them. Reading one marks it read everywhere, the same as reading it anywhere else. A save counts as read once you archive it.
+Matches are kept for 90 days, except your saves, which stay as long as you keep them. Reading one marks it read everywhere, the same as reading it anywhere else. A save counts as read once you're done with it.
 
 ## Changing one
 

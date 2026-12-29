@@ -8,6 +8,7 @@
   import { tick } from 'svelte';
   import Icon from '$lib/components/Icon.svelte';
   import BottomSheet from '$lib/components/common/BottomSheet.svelte';
+  import { KEPT } from './pile';
   import { shelfStore } from '$lib/stores/shelf.svelte';
   import { mobileStore } from '$lib/stores/mediaQuery.svelte';
   import { collectionRow, pushRecent } from '$lib/utils/shelf';
@@ -263,6 +264,20 @@
             <span class="item-count">{shelfStore.items.length}</span>
           </button>
         </li>
+        {#if shelfStore.kept.length > 0}
+          {@const active = collectionId === KEPT}
+          <li class="item" class:active>
+            <button
+              class="item-main"
+              aria-current={active ? 'page' : undefined}
+              onclick={() => choose(KEPT)}
+            >
+              <span class="item-icon"><Icon name={active ? 'check' : 'folder'} size={15} /></span>
+              <span class="item-text"><span class="item-name">Kept</span></span>
+              <span class="item-count">{shelfStore.kept.length}</span>
+            </button>
+          </li>
+        {/if}
       </ul>
       {#if pinned.length > 0}
         <h3 class="group">Pinned</h3>
@@ -351,6 +366,12 @@
         <span class="chip-count">{c.items.length}</span>
       </button>
     {/each}
+    {#if shelfStore.kept.length > 0}
+      <button class="chip" class:active={collectionId === KEPT} onclick={() => onSelect(KEPT)}>
+        Kept
+        <span class="chip-count">{shelfStore.kept.length}</span>
+      </button>
+    {/if}
     {#if collections.length === 0}
       {#if creating}
         {@render newForm(true)}

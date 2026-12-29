@@ -2,7 +2,11 @@ import { SvelteSet } from 'svelte/reactivity';
 import { api } from '$lib/services/api';
 import { getMetadata, setMetadata } from '$lib/services/db';
 import { generateTid } from '$lib/utils/tid';
-import { savedItemLabelKeys } from '$lib/utils/savedPile';
+import {
+  isSavedItemArchived,
+  savedItemLabelKeys,
+  setSavedItemArchived,
+} from '$lib/utils/savedPile';
 import type { SavedItem, ShelfCollection, ShelfLinkProvider, ShelfLinkSync } from '$lib/types';
 import { urlKey } from '$lib/utils/urlKey';
 import { auth } from './auth.svelte';
@@ -12,17 +16,15 @@ import { syncStore } from './sync.svelte';
 import { toastStore } from './toast.svelte';
 
 /**
- * The Shelf: the reference half of Saved.
+ * The Shelf: everything the reader has saved, and the collections they group it
+ * into. The Queue is the part of it that's still to read: Done (the `archived`
+ * label) takes a save out of the Queue and leaves it here.
  *
- * Saved is a queue — read it, archive it, it leaves. The Shelf is what a reader
- * keeps and comes back to: books, papers, long references. It isn't a separate
- * pile, it's a view over the same saves, so a save can be on both (it leaves the
- * queue when archived and stays on the Shelf).
- *
- * Two things put a save on the Shelf:
- *  - its `kept` label (itemLabelsStore.getKeptState), or, with no label, its
- *    kind: an uploaded or linked PDF/EPUB is on by default;
- *  - being in a collection.
+ * It used to hold only what was put on it: a save with the `kept` label, a book
+ * or PDF (kept unless labelled otherwise), or one in a collection. The iPhone app
+ * still does, and the label still arrives from it. Here it's `isReference`, for
+ * the few places that want what's worth coming back to rather than every save,
+ * and `kept`, the pieces put on the Shelf by hand and in no collection.
  *
  * Collections are private, ordered groups of saves, held server-side
  * (routes/shelf.ts) and cached whole in Dexie metadata for offline display.
@@ -50,7 +52,7 @@ const LOCKED_RETRY_MS = 1500;
 /** While a large collection comes in, how often to show what has arrived. */
 const SHOW_PROGRESS_MS = 4000;
 
-/** Kinds of save that are on the Shelf unless taken off ('book': imported as its highlights). */
+/** Kinds of save that are for reference unless marked otherwise ('book': imported as its highlights). */
 export function isReferenceKind(save: Pick<SavedItem, 'contentType'>): boolean {
   return save.contentType === 'pdf' || save.contentType === 'epub' || save.contentType === 'book';
 }
@@ -578,41 +580,54 @@ function createShelfStore() {
     await load(true);
   }
 
-  // --- Shelf membership ---
+  // --- What's on it ---
 
   function collectionIdsFor(save: Pick<SavedItem, 'rkey'>): string[] {
     return membership.get(save.rkey) ?? [];
   }
 
-  /** The explicit kept state, falling back to the save's kind. */
+  /** By its kind, or by hand. A book once taken off the Shelf counts again: nothing takes one off now. */
   function isKept(save: SavedItem): boolean {
-    const explicit = itemLabelsStore.getKeptState(savedItemLabelKeys(save));
-    return explicit ?? isReferenceKind(save);
+    return isReferenceKind(save) || itemLabelsStore.getKeptState(savedItemLabelKeys(save)) === true;
   }
 
-  function isOnShelf(save: SavedItem): boolean {
+  /** Out of the Queue. */
+  function isDone(save: SavedItem): boolean {
+    return isSavedItemArchived(save, itemLabelsStore.isArchived);
+  }
+
+  /** When it was done with (0 while it's in the Queue). */
+  function doneAt(save: SavedItem): number {
+    return itemLabelsStore.archivedAt(savedItemLabelKeys(save));
+  }
+
+  async function setDone(save: SavedItem, done: boolean) {
+    await setSavedItemArchived(save, done, (key, desired) =>
+      desired
+        ? itemLabelsStore.archiveItem(key, 'saved')
+        : itemLabelsStore.unarchiveItem(key, 'saved')
+    );
+  }
+
+  /** Worth coming back to: a book, a PDF, one kept by hand, or one in a collection. */
+  function isReference(save: SavedItem): boolean {
     return isKept(save) || collectionIdsFor(save).length > 0;
   }
 
-  /**
-   * Put a save on the Shelf, or take it off — which also takes it out of its
-   * collections, since a collection member is on the Shelf by definition.
-   */
-  async function setOnShelf(save: SavedItem, on: boolean) {
-    const keys = savedItemLabelKeys(save);
-    if (on) {
-      await itemLabelsStore.setKeptState(keys, true);
-      return;
-    }
-    // Off: clear back to the default when that already means "off", else say so.
-    await itemLabelsStore.setKeptState(keys, isReferenceKind(save) ? false : null);
-    for (const id of collectionIdsFor(save)) {
-      await removeItem(id, save.rkey);
-    }
+  /** Put on the Shelf by hand, and in no collection. */
+  function isLooselyKept(save: SavedItem): boolean {
+    return (
+      collectionIdsFor(save).length === 0 &&
+      itemLabelsStore.getKeptState(savedItemLabelKeys(save)) === true
+    );
   }
 
-  /** Every save on the Shelf, in the saves store's order. */
-  let items = $derived(savesStore.articles.filter((save) => isOnShelf(save)));
+  let kept = $derived(savesStore.articles.filter(isLooselyKept));
+
+  /** Out of Kept. It stays on the Shelf, with every other save. */
+  async function letGo(save: SavedItem) {
+    await itemLabelsStore.setKeptState(savedItemLabelKeys(save), null);
+  }
 
   let savesByRkey = $derived(new Map(savesStore.articles.map((save) => [save.rkey, save])));
 
@@ -658,7 +673,10 @@ function createShelfStore() {
       return loading;
     },
     get items() {
-      return items;
+      return savesStore.articles;
+    },
+    get kept() {
+      return kept;
     },
     get canWrite() {
       return canWrite();
@@ -704,9 +722,11 @@ function createShelfStore() {
     unlink,
     sync,
     collectionIdsFor,
-    isKept,
-    isOnShelf,
-    setOnShelf,
+    isDone,
+    setDone,
+    doneAt,
+    isReference,
+    letGo,
     itemsIn,
     linkSplit,
   };

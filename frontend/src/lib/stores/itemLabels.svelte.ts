@@ -1293,45 +1293,49 @@ function createItemLabelsStore() {
 
   // --- Archive mutations ---
 
+  // Done then Undo is two writes to one label a moment apart. The second waits for
+  // the first: a delete that lands before the create it undoes deletes nothing.
+  const archiveWrites = new Map<string, Promise<void>>();
+
   async function syncArchiveToBackend(
     itemKey: string,
     archived: boolean,
     itemType: ItemLabelType = 'article'
   ) {
-    const payload: LabelPayload = {
-      itemKey,
-      itemType,
-      label: 'archived',
-      props: { archivedAt: Date.now() },
-    };
-    if (archived) {
-      if (canReachBackend()) {
-        try {
-          await api.addLabel({
-            itemKey,
-            itemType: 'article',
-            label: 'archived',
-            props: payload.props,
-          });
-        } catch (e) {
-          console.error('Failed to sync archive label, queueing for retry:', e);
-          await syncQueue.enqueue('create', 'label', `${itemKey}\0archived`, payload);
-        }
-      } else {
-        await syncQueue.enqueue('create', 'label', `${itemKey}\0archived`, payload);
-      }
-    } else {
-      if (canReachBackend()) {
-        try {
+    const write = (archiveWrites.get(itemKey) ?? Promise.resolve()).then(() =>
+      sendArchive(itemKey, archived, itemType)
+    );
+    archiveWrites.set(itemKey, write);
+    try {
+      await write;
+    } finally {
+      if (archiveWrites.get(itemKey) === write) archiveWrites.delete(itemKey);
+    }
+  }
+
+  async function sendArchive(itemKey: string, archived: boolean, itemType: ItemLabelType) {
+    const props = { archivedAt: Date.now() };
+    if (canReachBackend()) {
+      try {
+        if (archived) {
+          await api.addLabel({ itemKey, itemType: 'article', label: 'archived', props });
+        } else {
           await api.deleteLabel(itemKey, 'archived');
-        } catch (e) {
-          console.error('Failed to delete archive label, queueing for retry:', e);
-          await syncQueue.enqueue('delete', 'label', `${itemKey}\0archived`, payload);
         }
-      } else {
-        await syncQueue.enqueue('delete', 'label', `${itemKey}\0archived`, payload);
+        return;
+      } catch (e) {
+        console.error('Failed to sync archive label, queueing for retry:', e);
+        // Changed back while the request was out: the write behind this one says so.
+        if (isArchived(itemKey) !== archived) return;
       }
     }
+    const payload: LabelPayload = { itemKey, itemType, label: 'archived', props };
+    await syncQueue.enqueue(
+      archived ? 'create' : 'delete',
+      'label',
+      `${itemKey}\0archived`,
+      payload
+    );
   }
 
   async function toggleArchive(itemKey: string, itemType: ItemLabelType = 'article') {
@@ -1429,6 +1433,11 @@ function createItemLabelsStore() {
       };
       await syncQueue.enqueue('create', 'label', `${l.itemKey}\0archived`, payload);
     }
+  }
+
+  /** When a save was done with, by any of its keys; 0 if it isn't. */
+  function archivedAt(itemKeys: string[]): number {
+    return Math.max(0, ...itemKeys.map((key) => getLabel(key, 'archived')?.updatedAt ?? 0));
   }
 
   async function unarchiveItem(itemKey: string, itemType: ItemLabelType = 'article') {
@@ -2795,6 +2804,7 @@ function createItemLabelsStore() {
     isArchived,
     toggleArchive,
     archiveMany,
+    archivedAt,
     archiveItem,
     unarchiveItem,
     // Shelf

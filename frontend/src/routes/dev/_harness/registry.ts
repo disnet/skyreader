@@ -99,7 +99,7 @@ export const harnesses: HarnessEntry[] = [
     slug: 'reader-bar',
     title: 'Reader bar',
     description:
-      'The reader’s controls over a saved webpage: the bar, with Save opening the Library panel, and at a phone’s width the lifted page and the ground under it. ?actions=all crowds the bar; ?shelf=1 starts on the Shelf; ?collections=1 adds stubbed collections to file into.',
+      'The reader’s controls over a saved webpage: the bar, with Save opening its panel, and at a phone’s width the lifted page and the ground under it. ?actions=all crowds the bar; ?done=1 starts with it done; ?collections=1 adds stubbed collections to file into.',
     components: ['SavedReader'],
   },
   {

@@ -102,15 +102,15 @@
           <div>
             <span class="title">{piece.title}</span>
             <span class="meta">
-              {[piece.loose && 'Loose', piece.source, piece.meta].filter(Boolean).join(' · ')}
+              {[piece.source, piece.meta].filter(Boolean).join(' · ')}
             </span>
           </div>
           {#if piece.loose}
             <button
               type="button"
               class="quiet"
-              aria-label={`Keep “${piece.title}” on the Desk`}
-              title="Keep it on your Desk, or the next piece you open takes its place"
+              aria-label={`Pin “${piece.title}” to the Desk`}
+              title="Pin it to your Desk, or the next piece you open takes its place"
               onclick={(e) => {
                 // The button goes, and the focus with it.
                 e.currentTarget.closest('li')?.querySelector<HTMLElement>('.off')?.focus();
@@ -118,7 +118,7 @@
               }}
             >
               <Icon name="pin" size={14} />
-              Keep
+              Pin
             </button>
           {/if}
         </div>

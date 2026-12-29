@@ -129,7 +129,7 @@ test.describe('Saved search', () => {
     await expect(authedPage.getByText('Ownership Explained')).toBeVisible();
   });
 
-  test('offers the archive match count and flips to it', async ({ authedPage, testUser }) => {
+  test('finds what is done too, and says how many', async ({ authedPage, testUser }) => {
     await seedLibrary(testUser);
     await authedPage.goto('/saved');
     await expect(authedPage.getByText('Gardening Basics')).toBeVisible({ timeout: 15_000 });
@@ -137,9 +137,9 @@ test.describe('Saved search', () => {
     await authedPage.getByRole('button', { name: 'Search saved items' }).click();
     await authedPage.getByTestId('saved-search-input').fill('sourdough');
 
-    // Nothing in the inbox matches, but the archive has exactly one.
+    // Nothing left to read matches, but one that's done does.
     await expect(authedPage.getByText('No matches for')).toBeVisible({ timeout: 10_000 });
-    const hint = authedPage.getByRole('button', { name: '1 match in Archive' });
+    const hint = authedPage.getByRole('button', { name: "1 match you're done with" });
     await expect(hint).toBeVisible();
 
     await hint.click();

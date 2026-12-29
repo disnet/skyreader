@@ -6,17 +6,18 @@
 
   /** What was ticked while the save was still landing. */
   export interface LandingPicks {
-    shelf: boolean;
+    /** Unticked: out of the Queue as soon as it's there. */
+    done: boolean;
     collections: string[];
   }
 
   // How long picks wait for a save that never lands (refused, queued offline).
   const LANDING_LIMIT_MS = 60_000;
 
-  /** File a save as the picks say: into its collections, or onto the Shelf. */
+  /** File a save as the picks say: into its collections, and out of the Queue. */
   export async function applyPicks(save: Save, picks: LandingPicks): Promise<void> {
     for (const id of picks.collections) await shelf.addItems(id, [save]);
-    if (picks.collections.length === 0 && picks.shelf) await shelf.setOnShelf(save, true);
+    if (picks.done) await shelf.setDone(save, true);
   }
 
   // Picks handed over by a panel that closed before its save landed, by key:
@@ -37,7 +38,7 @@
     const prior = takeWaiting(key);
     const picks: LandingPicks = prior
       ? {
-          shelf: prior.shelf || more.shelf,
+          done: prior.done || more.done,
           collections: [...new Set([...prior.collections, ...more.collections])],
         }
       : more;
@@ -69,10 +70,8 @@
 
 <script lang="ts">
   // The reader's one save control, opened from its Save button: the article is
-  // in your Library, and from here you keep it on the Shelf and file it into
-  // collections, without leaving the page. A collection member is on the Shelf
-  // by definition, so the Shelf box follows the collections: ticking one ticks
-  // it, and unticking the Shelf takes the save out of its collections too.
+  // saved, which puts it on the Shelf, and this is where else it is: in the Queue,
+  // still to read, and in which collections. None changes another.
   //
   // Non-modal: the page stays live behind it, and a click or scroll outside, or
   // Escape, puts it away. Each box applies at once, like the Library's picker.
@@ -130,6 +129,7 @@
   // Changes in flight; the boxes wait for them.
   let working = $state(0);
   let busy = $derived(working > 0);
+  const uid = $props.id();
   // Opened upward from its button (decided on first placement).
   let flipped: boolean | undefined;
 
@@ -137,14 +137,14 @@
   // Only where the host can name the landing save (landingKey).
   let picks = $state<LandingPicks>(
     untrack(() => (landingKey && !save ? takeWaiting(landingKey) : undefined)) ?? {
-      shelf: false,
+      done: false,
       collections: [],
     }
   );
   let canPick = $derived(Boolean(save) || Boolean(landingKey));
-  let picked = $derived(picks.shelf || picks.collections.length > 0);
+  let picked = $derived(picks.done || picks.collections.length > 0);
 
-  let onShelf = $derived(save ? shelfStore.isOnShelf(save) : picked);
+  let inQueue = $derived(save ? !shelfStore.isDone(save) : !picks.done);
 
   // Watch for updates (stores/savedWatches.svelte.ts): an account's saves with
   // a page to watch. An upload has no URL anyone could post or cite.
@@ -173,7 +173,7 @@
     if (!save || !picked) return;
     const landed = save;
     const chosen = $state.snapshot(picks);
-    picks = { shelf: false, collections: [] };
+    picks = { done: false, collections: [] };
     untrack(() => working++);
     void applyPicks(landed, chosen).finally(() => working--);
   });
@@ -190,7 +190,7 @@
   $effect(() => () => {
     destroyed = true;
     const chosen = $state.snapshot(picks);
-    const waiting = chosen.shelf || chosen.collections.length > 0;
+    const waiting = chosen.done || chosen.collections.length > 0;
     const key = lastKey;
     // Out of the teardown: an effect can't be started inside one.
     if (waiting && !lastLanded && key) queueMicrotask(() => fileWhenLanded(key, chosen));
@@ -200,19 +200,18 @@
     return memberOf.includes(collection.id);
   }
 
-  async function toggleShelf(input: HTMLInputElement) {
+  async function toggleQueue(input: HTMLInputElement) {
     if (busy) return;
     if (!save) {
-      // Unticking the Shelf takes it out of its collections too, as below.
-      picks = picked ? { shelf: false, collections: [] } : { shelf: true, collections: [] };
+      picks = { ...picks, done: !picks.done };
       return;
     }
     working++;
     try {
-      await shelfStore.setOnShelf(save, !onShelf);
+      await shelfStore.setDone(save, inQueue);
     } finally {
       working--;
-      input.checked = save ? shelfStore.isOnShelf(save) : false;
+      input.checked = inQueue;
     }
   }
 
@@ -251,7 +250,7 @@
       // Closed while the collection was made: it goes with the other picks
       // (filed at once if the save has landed). A closed host's props are gone.
       if (destroyed && lastKey) {
-        fileWhenLanded(lastKey, { shelf: false, collections: [id] });
+        fileWhenLanded(lastKey, { done: false, collections: [id] });
         return;
       }
       newName = '';
@@ -400,7 +399,7 @@
     <span class="status">
       {#if save}
         <Icon name="check" size={16} />
-        Saved to your Queue
+        Saved
       {:else}
         Saving…
       {/if}
@@ -410,21 +409,20 @@
     {/if}
   </div>
 
-  <label class="row shelf-row" title="Taking it off the Shelf takes it out of its collections too">
+  <label class="row watch-row">
     <input
       type="checkbox"
-      checked={onShelf}
+      checked={inQueue}
       disabled={!canPick || busy}
-      onchange={(e) => toggleShelf(e.currentTarget)}
+      onchange={(e) => toggleQueue(e.currentTarget)}
+      aria-labelledby="{uid}-queue"
+      aria-describedby="{uid}-queue-hint"
     />
-    <Icon name="shelf" size={16} />
-    <span class="name">Shelf</span>
-    {#if memberOf.length > 0}
-      <span class="hint">
-        In {memberOf.length}
-        {memberOf.length === 1 ? 'collection' : 'collections'}
-      </span>
-    {/if}
+    <Icon name="inbox" size={16} />
+    <span class="watch-text">
+      <span class="name" id="{uid}-queue">In your Queue</span>
+      <span class="watch-hint" id="{uid}-queue-hint">It's on your Shelf either way</span>
+    </span>
   </label>
 
   {#if canWatch && save}
@@ -668,8 +666,7 @@
     line-height: var(--leading-snug);
   }
 
-  .watch-row :global(svg),
-  .shelf-row :global(svg) {
+  .watch-row :global(svg) {
     color: var(--color-text-secondary);
     flex-shrink: 0;
   }

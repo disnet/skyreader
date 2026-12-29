@@ -53,7 +53,7 @@ row, and a public one goes in `publicRows`. `/daily` still uses `ReaderBottomBar
   transform comes off when it's back, because a transformed overlay also carries its fixed children.
 - **A piece opens on the plain page**, not lifted; moving along the Desk keeps the lift as it was. Until
   it lifts, `.page-back` above the title is the way out (it scrolls away), and `ReaderEnd` under the text
-  has the strip's Archive.
+  has the strip's Done.
   In e2e, `liftPage` (`e2e/phone-reader.ts`) brings the controls.
 - **`.screen-edge` tells iOS Safari what's at the bottom edge.** Safari paints behind its address bar
   in the colour of the fixed element there, looking past `pointer-events`, and keeps its last colour
@@ -119,7 +119,7 @@ while `searchOpen`, else the page's) swaps its top level to match (`useReaderSta
 reader. `SavedReader` resets scroll and the pager's page when its item changes, then restores the
 new piece's own place; a page turn still in its debounce is flushed before a switch. The piece
 opened last lies loose, and the next one opened takes its place (`layOnDesk`). It's kept by going on from it, moving or
-minimizing it, or the pin. A kept piece stays, finished or not, until it's taken off, archived or unsaved, and there's no limit. One archived
+minimizing it, or the pin. In words it's **Pin** and **Pinned**; a loose one isn't named, only drawn at an angle. A kept piece stays, finished or not, until it's taken off, archived or unsaved, and there's no limit. One archived
 from elsewhere goes the next time the reader opens something (`tidy`), unless it was archived
 already when it was put there (`fromArchive`).
 

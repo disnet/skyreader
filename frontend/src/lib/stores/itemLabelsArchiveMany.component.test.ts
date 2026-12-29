@@ -10,6 +10,7 @@ vi.mock('$lib/services/sync-queue', () => ({ syncQueue: { enqueue, cancelPending
 
 const api = {
   addLabel: vi.fn(async () => ({ success: true })),
+  deleteLabel: vi.fn(async () => ({ success: true })),
   bulkAddLabels: vi.fn(async () => ({ success: true, added: 0 })),
 };
 vi.mock('$lib/services/api', () => ({ api }));
@@ -118,5 +119,43 @@ describe('archiveMany', () => {
     await itemLabelsStore.archiveMany(keys(3), 'saved');
     expect(api.bulkAddLabels).not.toHaveBeenCalled();
     expect(enqueue).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('done, then undone while the request is out', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    syncState.isOnline = true;
+  });
+
+  it('sends the undo after the archive it undoes', async () => {
+    const [key] = keys(1);
+    let land!: () => void;
+    api.addLabel.mockImplementationOnce(
+      () => new Promise((resolve) => (land = () => resolve({ success: true })))
+    );
+    const done = itemLabelsStore.archiveItem(key, 'saved');
+    await vi.waitFor(() => expect(api.addLabel).toHaveBeenCalled());
+    const undone = itemLabelsStore.unarchiveItem(key, 'saved');
+    await new Promise((r) => setTimeout(r, 5));
+    expect(api.deleteLabel).not.toHaveBeenCalled();
+    land();
+    await Promise.all([done, undone]);
+    expect(api.deleteLabel).toHaveBeenCalledWith(key, 'archived');
+  });
+
+  it("doesn't queue an archive that failed after it was undone", async () => {
+    const [key] = keys(1);
+    let fail!: () => void;
+    api.addLabel.mockImplementationOnce(
+      () => new Promise((_, reject) => (fail = () => reject(new Error('offline'))))
+    );
+    const done = itemLabelsStore.archiveItem(key, 'saved');
+    await vi.waitFor(() => expect(api.addLabel).toHaveBeenCalled());
+    const undone = itemLabelsStore.unarchiveItem(key, 'saved');
+    fail();
+    await Promise.all([done, undone]);
+    expect(enqueue).not.toHaveBeenCalled();
+    expect(itemLabelsStore.isArchived(key)).toBe(false);
   });
 });

@@ -120,7 +120,7 @@ test('files the piece in a collection and makes a new one', async ({
   await expect(actions(page)).toContainText('Slow reading, Autumn');
 });
 
-test('a flick up archives, with a way back', async ({ authedPage: page, testUser }) => {
+test('a flick up is Done, with a way back', async ({ authedPage: page, testUser }) => {
   await open(page, testUser);
   await liftPage(page);
   await actions(page).tap();
@@ -140,7 +140,7 @@ test('leaving while the page flies off still archives it', async ({
 }) => {
   await open(page, testUser);
   await liftPage(page);
-  await page.locator('.strip').getByRole('button', { name: 'Archive' }).tap();
+  await page.locator('.strip').getByRole('button', { name: 'Done' }).tap();
   await page.waitForTimeout(150);
   await page.goBack();
   await expect(overlay(page)).toHaveCount(0);

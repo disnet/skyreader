@@ -1,11 +1,7 @@
 <script lang="ts">
   import { formatReadTime } from '$lib/utils/readTime';
   import { goto } from '$app/navigation';
-  import {
-    isSavedRowArchived,
-    setSavedRowArchived,
-    type FeedDisplayItem,
-  } from '$lib/stores/feedView.svelte';
+  import { isSavedRowArchived, type FeedDisplayItem } from '$lib/stores/feedView.svelte';
   import {
     normalizeDisplayItem,
     getAuthorLabel,
@@ -89,6 +85,7 @@
   import { page } from '$app/state';
   import { beforeNavigate } from '$app/navigation';
   import { deskEntryFor, deskStore, isArchived as isArchivedPiece } from '$lib/stores/desk.svelte';
+  import { deskPlace, setDone, type DeskPlace } from '$lib/services/finish';
   import ReaderDesk from '$lib/components/feed/ReaderDesk.svelte';
   import { newDesign } from '$lib/stores/newDesign.svelte';
   import { samePiece } from '$lib/utils/desk';
@@ -910,7 +907,6 @@
     }
     return savesStore.find(itemKey) ?? (itemUrl ? savesStore.find(itemUrl) : undefined);
   });
-  let onShelf = $derived(shelfSave ? shelfStore.isOnShelf(shelfSave) : false);
 
   // "Come back to this": on a save, or on anything Save can make one of (the
   // picker saves it first). An upload has no guid or url for `shelfSave` to
@@ -993,13 +989,13 @@
     });
   }
 
-  // One Save control for the Library, the Shelf and collections. Where there's
+  // One Save control, for saving and for where a save is. Where there's
   // a toggle (onToggleSave), it's split: the button saves and unsaves, and the
-  // arrow beside it opens the panel where you keep it on the Shelf or file it
+  // arrow beside it opens the panel with its Queue box and its collections
   // (saving first if need be). Without one, the one button opens the panel. It
   // shows wherever there's a save to file, or a way to make one.
   let saveTitle = $derived(
-    !isSaved ? 'Save to your Queue (s)' : onShelf ? 'On your Shelf' : 'Saved to your Queue'
+    !isSaved ? 'Save to your Queue (s)' : isArchived ? 'On your Shelf' : 'Saved to your Queue'
   );
   // Saved with no row to file is the one case Save stays a plain toggle: the
   // panel would have nothing to show (yet), so no caret, no popup.
@@ -1009,9 +1005,7 @@
   let saveToggleTitle = $derived(
     isSaved ? `${saveTitle}. Click to remove it (s)` : 'Save to your Queue (s)'
   );
-  let saveMenuTitle = $derived(
-    isSaved ? 'Shelf and collections' : 'Save to the Shelf or a collection'
-  );
+  let saveMenuTitle = $derived(isSaved ? 'Queue and collections' : 'Save to a collection');
   let saveBtnEl = $state<HTMLButtonElement | undefined>(undefined);
   // Where the panel hangs, when it isn't that: the short row's or the end's Saved.
   let saveAnchorEl = $state<HTMLElement | undefined>(undefined);
@@ -1653,7 +1647,7 @@
     tocOpen = !tocOpen;
   }
 
-  /** Save what isn't saved yet; Archive (or Mark read, in a room) what is. */
+  /** Save what isn't saved yet; Done (or Mark read, in a room) what is. */
   let mainAction = $derived.by(
     ():
       | (Omit<LiftAction, 'onclick'> & {
@@ -1664,9 +1658,13 @@
       | undefined => {
       if (onArchive && (isSaved || !onToggleSave)) {
         return {
-          label: isArchived ? 'Inbox' : 'Archive',
-          icon: isArchived ? 'inbox' : 'archive',
-          title: isArchived ? 'Move to inbox (e)' : 'Archive (e)',
+          label: isArchived ? 'Put back' : 'Done',
+          icon: isArchived ? 'inbox' : 'check',
+          title: isArchived
+            ? 'Put back in the Queue (e)'
+            : isSaved
+              ? 'Done. It stays on your Shelf (e)'
+              : 'Done (e)',
           onclick: () => onArchive(),
         };
       }
@@ -1711,7 +1709,7 @@
     if (showSaveControl && saveOpensPanel) {
       keep.push({
         label: saveMenuTitle,
-        hint: isSaved && onShelf ? 'On your Shelf' : undefined,
+        hint: !isSaved ? undefined : isArchived ? 'Done' : 'In your Queue',
         icon: 'shelf',
         onclick: () => {
           saveAnchorEl = undefined;
@@ -2858,8 +2856,7 @@
     if (!archiving) return;
     const { item, place } = archiving;
     archiving = null;
-    void setSavedRowArchived(item, true);
-    offerUndo(item, false, place);
+    setDone(item, true, { place, fly: false });
     deskStore.remove(item.key);
   }
   onDestroy(finishArchive);
@@ -2942,14 +2939,10 @@
     return names.join(', ') || 'Add to a collection';
   });
 
-  /** Archive closes the reader, so the way back is on the list behind it. */
-  function archiveWithUndo() {
-    const item = readerItem;
-    const was = isSavedRowArchived(item);
-    const place = deskPlace(itemKey);
+  /** Done closes the reader; the host says so, with the way back (services/finish.ts). */
+  function archiveHere() {
     archiving = null;
     onArchive?.();
-    offerUndo(item, was, place);
   }
   /** From the stepped back page, the next piece on the Desk takes its place. A loose
    *  one was only looked into, from the list it goes back to. */
@@ -2957,35 +2950,16 @@
     const next = loose ? undefined : desk.next;
     if (next && (await desk.step(next))) return;
     // Null once it's done: they left for another piece, or closed the reader, on the way.
-    if (!next || archiving) archiveWithUndo();
-  }
-  type DeskPlace = { entry: DeskEntry; at: number } | null;
-  function deskPlace(key: string): DeskPlace {
-    const at = deskStore.entries.findIndex((e) => e.key === key);
-    return at < 0 ? null : { entry: deskStore.entries[at], at };
-  }
-  function offerUndo(item: FeedDisplayItem, was: boolean, place: DeskPlace) {
-    toastStore.update(toastStore.add(''), 'success', was ? 'Moved to your inbox' : 'Archived', {
-      label: 'Undo',
-      run: () => {
-        void setSavedRowArchived(item, was);
-        if (place && !was && !deskStore.has(place.entry.key)) {
-          const { entry, at } = place;
-          deskStore.place(entry, at);
-          // As it was, unless another is loose by now.
-          if (entry.loose && !deskStore.entries.some((e) => e.loose)) deskStore.loosen(entry);
-        }
-      },
-    });
+    if (!next || archiving) archiveHere();
   }
 
   // The one thing to do with a finished piece, at the strip's end and on the
-  // ground: Archive where the host has it, else Mark read, else Save.
+  // ground: Done where the host has it, else Mark read, else Save.
   let liftAction = $derived.by((): LiftAction | undefined => {
     if (onArchive) {
       return isArchived
-        ? { label: 'Move to inbox', icon: 'inbox', onclick: archiveWithUndo }
-        : { label: 'Archive', icon: 'archive', onclick: stage.archive };
+        ? { label: 'Put back in the Queue', icon: 'inbox', onclick: archiveHere }
+        : { label: 'Done', icon: 'check', onclick: stage.archive };
     }
     if (onMarkRead || markedRead) {
       return {
@@ -3025,7 +2999,7 @@
       const short = {
         'Mark as read': 'Mark read',
         'You read this': 'Read',
-        'Move to inbox': 'Inbox',
+        'Put back in the Queue': 'Put back',
       };
       const { label } = liftAction;
       items.push({ ...liftAction, id: 'done', label: short[label as keyof typeof short] ?? label });
@@ -3057,19 +3031,20 @@
       onclick: () => stage.open('tags'),
     });
     const save = comeBackSave;
-    if (save) {
-      const on = shelfStore.isOnShelf(save);
+    // Where Done isn't the round button.
+    if (save && !onArchive) {
+      const on = !shelfStore.isDone(save);
       rows.push({
-        label: 'On your Shelf',
-        hint: 'Kept for reference',
-        icon: 'shelf',
+        label: 'In your Queue',
+        hint: "It's on your Shelf either way",
+        icon: 'inbox',
         on,
-        onclick: () => void shelfStore.setOnShelf(save, !on),
+        onclick: () => void shelfStore.setDone(save, on),
       });
     }
     if (canDesk) {
       rows.push({
-        label: 'Keep on your Desk',
+        label: 'Pin to your Desk',
         hint: 'Or the next thing you open takes its place',
         icon: 'pin',
         on: onDesk && !loose,
@@ -3417,7 +3392,7 @@
             class="reader-bar-fold"
             onclick={foldPage}
             aria-label="Minimize"
-            title={`Minimize${loose ? ', which keeps it on your Desk' : ''} (-)`}
+            title={`Minimize${loose ? ', which pins it to your Desk' : ''} (-)`}
           >
             {@render barTitle()}
           </button>
@@ -3435,10 +3410,10 @@
               onclick={toggleKept}
               title={kept
                 ? 'On your Desk until you take it off. Press to let it go.'
-                : 'Keep it on your Desk, or the next piece you open takes its place'}
+                : 'Pin it to your Desk, or the next piece you open takes its place'}
             >
               <Icon name="pin" size={16} />
-              <span>{kept ? 'Kept' : 'Keep'}</span>
+              <span>{kept ? 'Pinned' : 'Pin'}</span>
             </button>
           {/if}
           {#if grounded}
@@ -3605,10 +3580,10 @@
             <button
               class="action-btn"
               onclick={() => onArchive()}
-              title={isArchived ? 'Move to inbox' : 'Archive (e)'}
+              title={isArchived ? 'Put back in the Queue (e)' : 'Done. It stays on your Shelf (e)'}
             >
-              <Icon name={isArchived ? 'inbox' : 'archive'} size={16} />
-              <span class="action-label">{isArchived ? 'Inbox' : 'Archive'}</span>
+              <Icon name={isArchived ? 'inbox' : 'check'} size={16} />
+              <span class="action-label">{isArchived ? 'Put back' : 'Done'}</span>
             </button>
           {/if}
 
@@ -3622,9 +3597,6 @@
                 onclick={savePanel.toggle}
                 title={saveToggleTitle}
               >
-                <!-- Saved, not "On Shelf": this unsaves outright, Shelf and all,
-                   so it doesn't read as just taking it off the Shelf. The
-                   arrow's title says where it is. -->
                 <Icon name="bookmark" size={16} />
                 <span class="action-label">{isSaved ? 'Saved' : 'Save'}</span>
               </button>
@@ -3653,9 +3625,9 @@
               title={saveTitle}
               bind:this={saveBtnEl}
             >
-              <Icon name={onShelf ? 'shelf' : 'bookmark'} size={16} />
-              <span class="action-label">{!isSaved ? 'Save' : onShelf ? 'On Shelf' : 'Saved'}</span>
-              <!-- More than a toggle: it opens the Shelf and collections. -->
+              <Icon name="bookmark" size={16} />
+              <span class="action-label">{isSaved ? 'Saved' : 'Save'}</span>
+              <!-- More than a toggle: it opens the Queue box and collections. -->
               {#if saveOpensPanel}
                 <span class="save-caret" aria-hidden="true"
                   ><Icon name="chevron-down" size={12} /></span
@@ -3836,7 +3808,8 @@
     <!-- The article header + body, shared verbatim between scroll and paged modes
          (same DOM element, so `readerBodyEl` + hooks bind identically either way). -->
     <!-- On a phone, the way out before the page has lifted. It lies on the page and
-         scrolls off with it, and isn't on the small page or a Desk card. Hidden from screen readers: ReaderLift's is always there. -->
+         scrolls off with it, and isn't on the small page or a Desk card. Hidden
+         from screen readers: ReaderLift's is always there. -->
     {#snippet pageBack()}
       {#if mobileStore.isMobile}
         <button
@@ -3980,14 +3953,11 @@
       {/if}
 
       {#if latestCapture && !isFailedSaveBody(displayContent)}
-        <p class="reader-capture">
+        <p class="reader-capture" title="Fingerprint (SHA-256): {latestCapture.sha256}">
           {captureLine(latestCapture)}
           {#if captures.length > 1}
             {captures.length} captures kept.
           {/if}
-          <span class="reader-capture-hash" title="SHA-256 {latestCapture.sha256}">
-            SHA-256 {latestCapture.sha256.slice(0, 12)}…
-          </span>
         </p>
       {/if}
 
@@ -5231,11 +5201,6 @@
     border-top: 1px solid var(--color-border);
     font-size: var(--text-xs);
     color: var(--color-text-secondary);
-  }
-
-  .reader-capture-hash {
-    font-family: var(--font-mono, ui-monospace, monospace);
-    white-space: nowrap;
   }
 
   .reader-mark-read {
