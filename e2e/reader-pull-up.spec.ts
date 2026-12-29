@@ -242,6 +242,10 @@ test('it opens with a way back above the title, until the page lifts', async ({
   await expect(back).toBeInViewport();
   await liftPage(page);
   await expect(back).toBeHidden();
+  // Through the small page and back.
+  await actions(page).tap();
+  await page.getByRole('button', { name: 'Keep reading' }).tap();
+  await expect(page.locator('.reader-overlay.posed')).toHaveCount(0);
   await page.mouse.click(4, 400);
   await back.tap();
   await expect(overlay(page)).toHaveCount(0);

@@ -744,7 +744,7 @@
     }
   });
 
-  let isArchived = $derived(itemLabelsStore.isArchived(itemKey));
+  let isArchived = $derived(isSavedRowArchived(readerItem));
 
   // The Desk (stores/desk.svelte.ts): the pieces open in this sitting. Offered
   // only on a reader stack, since switching swaps the stack's open level, and not
@@ -3836,13 +3836,13 @@
     <!-- The article header + body, shared verbatim between scroll and paged modes
          (same DOM element, so `readerBodyEl` + hooks bind identically either way). -->
     <!-- On a phone, the way out before the page has lifted. It lies on the page and
-         scrolls off with it. Hidden from screen readers: ReaderLift's is always there. -->
+         scrolls off with it, and isn't on the small page or a Desk card. Hidden from screen readers: ReaderLift's is always there. -->
     {#snippet pageBack()}
       {#if mobileStore.isMobile}
         <button
           type="button"
           class="page-back"
-          class:lifted
+          class:away={lifted || stage.posed || desk.over}
           tabindex="-1"
           aria-hidden="true"
           onclick={onClose}
@@ -5275,13 +5275,13 @@
       padding: 0 16px 0 0;
       border: 0;
       background: none;
-      color: var(--color-text-secondary);
+      color: var(--reader-chrome-fg, var(--color-text-secondary));
       font: inherit;
       font-weight: var(--weight-semibold);
       cursor: pointer;
     }
 
-    .page-back.lifted {
+    .page-back.away {
       visibility: hidden;
     }
 
