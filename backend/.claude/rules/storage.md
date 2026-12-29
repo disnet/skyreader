@@ -68,7 +68,7 @@ Key tables:
 - `saved_trash` - Saves the reader deleted (`trashSaves`, from every delete route), or another app
   removed from their private space (the space pull's settle phase): each row whole as JSON with its
   collection places, kept 30 days for the reader to put back (`GET /api/saved/trash`, `POST
-  /api/saved/trash/restore`) or delete for good (`POST /api/saved/trash/delete`). The hourly cron
+/api/saved/trash/restore`) or delete for good (`POST /api/saved/trash/delete`). The hourly cron
   deletes what's older, with its files and snapshots (`services/saved-trash.ts`). Saves backed by
   Semble or Margin skip it: their delete is for good
 - `saved_snapshots` - One row per capture of a save's body (hash, URL, time, method); the body is

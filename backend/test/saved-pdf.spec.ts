@@ -9,6 +9,7 @@ import {
   storeLinkedOriginalForUrl,
   titleFromFilename,
 } from '../src/routes/saved-pdf';
+import { emptyTrash } from './helpers/empty-trash';
 
 // Uploaded PDFs (routes/saved-pdf.ts): Supporter-only, parsed by the extractor
 // Worker (fetch is stubbed), kept in R2, deleted with their save.
@@ -382,9 +383,11 @@ describe('GET /api/saved/<rkey>/file and deleting the save', () => {
     expect(nosy.status).toBe(404);
   });
 
-  it('deletes the file with the save', async () => {
+  it('keeps the file while the save is in the trash, then deletes it with it', async () => {
     const { status } = await call(request(`/api/saved/${RKEY}`, 'DELETE'));
     expect(status).toBe(200);
+    expect(await env.SAVED_FILES.head(savedFileKey(DID, RKEY))).not.toBeNull();
+    expect(await emptyTrash(DID)).toEqual([RKEY]);
     expect(await env.SAVED_FILES.get(savedFileKey(DID, RKEY))).toBeNull();
     const row = await env.DB.prepare('SELECT 1 FROM saved_files WHERE user_did = ? AND rkey = ?')
       .bind(DID, RKEY)
@@ -402,6 +405,7 @@ describe('GET /api/saved/<rkey>/file and deleting the save', () => {
     expect((await call(request(`/api/saved/${RKEY}/file`))).status).toBe(404);
     const { status } = await call(request(`/api/saved/${RKEY}`, 'DELETE'));
     expect(status).toBe(200);
+    await emptyTrash(DID);
     const row = await env.DB.prepare('SELECT 1 FROM saved_files WHERE user_did = ? AND rkey = ?')
       .bind(DID, RKEY)
       .first();

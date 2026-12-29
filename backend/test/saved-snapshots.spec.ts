@@ -5,6 +5,7 @@ import { GRANULAR_SCOPES } from '../src/config/scopes';
 import { sha256Hex } from '../src/utils/sha256';
 import { fillExtractedContent } from '../src/services/saved-content';
 import { MAX_SNAPSHOTS_PER_SAVE } from '../src/services/archive/snapshots';
+import { emptyTrash } from './helpers/empty-trash';
 
 // A save keeps what it captured: each new body becomes an immutable snapshot in
 // R2 with its hash, page, time and method (services/archive/snapshots.ts).
@@ -201,6 +202,9 @@ describe('save snapshots', () => {
     expect(await env.SAVED_FILES.head(row!.r2_key)).not.toBeNull();
 
     expect((await call(request('/api/saved/aaaaaaaaaaaaa', 'DELETE'))).status).toBe(200);
+    // Kept while it's in the trash.
+    expect(await env.SAVED_FILES.head(row!.r2_key)).not.toBeNull();
+    await emptyTrash(DID);
     const left = await env.DB.prepare(
       'SELECT COUNT(*) AS n FROM saved_snapshots WHERE user_did = ?'
     )
@@ -253,6 +257,7 @@ describe('save snapshots', () => {
       .first<{ n: number }>();
     expect(before!.n).toBe(2);
     expect((await call(request('/api/saved/by-guid/g-dup', 'DELETE'))).status).toBe(200);
+    await emptyTrash(DID);
     const after = await env.DB.prepare(
       'SELECT COUNT(*) AS n FROM saved_snapshots WHERE user_did = ?'
     )
