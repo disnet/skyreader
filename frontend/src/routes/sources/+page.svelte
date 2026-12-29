@@ -40,6 +40,7 @@
   import BlueskySavesSourceRows from '$lib/components/sources/BlueskySavesSourceRows.svelte';
   import LimitNotice from '$lib/components/LimitNotice.svelte';
   import { feedLimitLine } from '$lib/utils/limitCopy';
+  import { downloadOPML } from '$lib/utils/opml-exporter';
 
   import type { Subscription, BlueskyProfile } from '$lib/types';
 
@@ -801,9 +802,19 @@
           onchange={(id) => (scope = id)}
         />
       {/if}
+      <span class="scope-gap"></span>
+      {#if !selecting}
+        <button
+          class="scope-action"
+          aria-label="Export OPML"
+          onclick={() => downloadOPML(subscriptionsStore.subscriptions)}
+        >
+          Export&nbsp;<span class="opml">OPML</span>
+        </button>
+      {/if}
       {#if canSelect}
         <button
-          class="select-toggle"
+          class="scope-action"
           aria-pressed={selecting}
           onclick={() => (selecting ? stopSelecting() : (selecting = true))}
         >
@@ -1089,7 +1100,7 @@
     margin-top: 2rem;
   }
 
-  /* Scope control: which kind of source the list shows, plus Select. */
+  /* Scope control: which kind of source the list shows, plus Export and Select. */
   .scope-bar {
     display: flex;
     align-items: center;
@@ -1097,14 +1108,24 @@
     margin: -0.25rem 0 1.5rem;
   }
 
-  .select-toggle:focus-visible {
+  .scope-gap {
+    margin-left: auto;
+  }
+
+  /* On a phone the kinds of source need the room. */
+  @media (max-width: 640px) {
+    .opml {
+      display: none;
+    }
+  }
+
+  .scope-action:focus-visible {
     outline: 2px solid var(--color-primary);
     outline-offset: 2px;
   }
 
-  .select-toggle {
+  .scope-action {
     flex-shrink: 0;
-    margin-left: auto;
     padding: 0.3125rem 0.5rem;
     font: inherit;
     font-size: var(--text-sm);
@@ -1116,7 +1137,7 @@
     cursor: pointer;
   }
 
-  .select-toggle:hover {
+  .scope-action:hover {
     background: var(--color-primary-wash, rgba(0, 102, 204, 0.1));
   }
 

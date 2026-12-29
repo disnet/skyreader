@@ -833,6 +833,11 @@
             {#if onShelf}
               <LibraryChip label="On Shelf" title="Also on your Shelf" />
             {/if}
+            {#if comesBack}
+              <span class="comes-back">
+                <LibraryChip label={resurfaceMenuLabel(comesBack, Date.now())} />
+              </span>
+            {/if}
             {#each tags as tag}
               <span class="tag-chip">{tag}</span>
             {/each}
@@ -1177,12 +1182,17 @@
     white-space: nowrap;
   }
 
+  .comes-back {
+    display: inline-flex;
+  }
+
   .tile .meta-from {
     flex: 0 0 100%;
     max-width: 100%;
   }
 
-  .tile .bookmark-meta:has(.meta-from) {
+  /* The day it comes back shows too, on a line more. */
+  .tile .bookmark-meta:has(.meta-from, .comes-back) {
     max-height: 6.875rem;
   }
 
@@ -1241,7 +1251,7 @@
 
     /* The card grows with it, so all of it shows. */
     .tile .bookmark-meta,
-    .tile .bookmark-meta:has(.meta-from) {
+    .tile .bookmark-meta:has(.meta-from, .comes-back) {
       max-height: none;
     }
   }

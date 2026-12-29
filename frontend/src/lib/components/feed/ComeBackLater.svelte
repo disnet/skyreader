@@ -1,5 +1,5 @@
 <script lang="ts">
-  // At the end of an article: ask for it to come back in a few weeks, so a
+  // At the end of an article: ask for it to come back another day, so a
   // reread happens on purpose (stores/resurface.svelte.ts), and, beside it,
   // watch it for updates (stores/savedWatches.svelte.ts). Quiet lines; once
   // set, each says so, and the same tap changes it. On a phone the first one is
@@ -40,7 +40,7 @@
       <span class="change">Change</span>
     {:else}
       <!-- Shorter on a phone, so Watch fits on the same line. -->
-      <span class="wide">Come back to this in a few weeks</span>
+      <span class="wide">Come back to this later</span>
       <span class="narrow">Come back later</span>
     {/if}
   </button>

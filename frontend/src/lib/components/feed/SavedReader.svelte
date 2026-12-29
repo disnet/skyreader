@@ -3959,14 +3959,11 @@
       {/if}
 
       {#if latestCapture && !isFailedSaveBody(displayContent)}
-        <p class="reader-capture">
+        <p class="reader-capture" title="Fingerprint (SHA-256): {latestCapture.sha256}">
           {captureLine(latestCapture)}
           {#if captures.length > 1}
             {captures.length} captures kept.
           {/if}
-          <span class="reader-capture-hash" title="SHA-256 {latestCapture.sha256}">
-            SHA-256 {latestCapture.sha256.slice(0, 12)}…
-          </span>
         </p>
       {/if}
 
@@ -5205,11 +5202,6 @@
     border-top: 1px solid var(--color-border);
     font-size: var(--text-xs);
     color: var(--color-text-secondary);
-  }
-
-  .reader-capture-hash {
-    font-family: var(--font-mono, ui-monospace, monospace);
-    white-space: nowrap;
   }
 
   .reader-mark-read {

@@ -67,8 +67,9 @@ test.describe('Come back to this', () => {
 
     const dialog = authedPage.getByRole('dialog', { name: 'Come back to this' });
     await expect(dialog).toBeVisible();
-    await dialog.getByRole('button', { name: /In 2 weeks/ }).click();
+    await dialog.getByRole('button', { name: /(This|Next) weekend/ }).click();
     await expect(authedPage.getByText(/It'll come back on/)).toBeVisible();
+    await expect(card.getByText(/Comes back/)).toBeVisible();
 
     await card.hover();
     await card.locator('.menu-trigger').click();
