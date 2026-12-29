@@ -27,7 +27,9 @@ async function seed(user: TestUser) {
       content: Array.from(
         { length: 40 },
         (_, n) => `<p>Essay ${i} line ${n} is long enough to be marked and scrolled past.</p>`
-      ).join(''),
+      )
+        .concat(`<p>See <a href="https://ex${i + 1}.test/essay">the next</a>.</p>`)
+        .join(''),
       wordCount: 700,
     });
     const key = `at://${user.did}/app.skyreader.feed.saved/${rkey}`;
@@ -93,6 +95,7 @@ test.describe('minimizing the page', () => {
     await page.keyboard.press('-');
     await spine(page, TITLES[2]).click();
     await expect(text(page, 2)).toBeVisible();
+    await expect(page_(page)).toBeFocused();
     await expect(row(page).locator('.spine .title')).toHaveText([TITLES[0], TITLES[1]]);
 
     // Escape from the row leaves everything where it is.
@@ -100,6 +103,53 @@ test.describe('minimizing the page', () => {
     await page.keyboard.press('Escape');
     await expect(page.locator('.reader-overlay')).toHaveCount(0);
     expect(await deskTitles(page, testUser)).toEqual(TITLES);
+  });
+
+  test('Escape goes to what is open over the row, then leaves past every piece', async ({
+    authedPage: page,
+    testUser,
+  }) => {
+    await open(page, testUser);
+    // A link's page, then another in its place: Back would go to the first.
+    await expect(async () => {
+      await page_(page).getByRole('link', { name: 'the next' }).click({ timeout: 1000 });
+      await page.getByRole('menuitem', { name: 'Open in Skyreader' }).click({ timeout: 1000 });
+    }).toPass();
+    await expect(page_(page)).toHaveCount(2);
+    await spine(page, TITLES[0]).click();
+    await expect(text(page, 0)).toBeVisible();
+    await expect(page_(page)).toHaveCount(1);
+    await minimize(page).click();
+    await expect(page_(page)).toHaveCount(0);
+
+    await page.keyboard.press('?');
+    await expect(page.locator('.modal-backdrop')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.modal-backdrop')).toHaveCount(0);
+    await expect(spine(page, TITLES[0])).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(row(page)).toHaveCount(0);
+    await expect(page).toHaveURL(/\/saved$/);
+  });
+
+  test('one taken off while closed goes back on when it is opened again', async ({
+    authedPage: page,
+    testUser,
+  }) => {
+    await open(page, testUser);
+    await minimize(page).click();
+    await row(page)
+      .getByRole('button', { name: `Take “${TITLES[1]}”` })
+      .click();
+    await page.getByRole('button', { name: 'Pick something to read' }).last().click();
+    await page
+      .getByRole('dialog', { name: 'Find something' })
+      .getByRole('button', { name: TITLES[1] })
+      .click();
+    await expect(text(page, 1)).toBeVisible();
+    await page_(page).getByRole('button', { name: 'Back', exact: true }).click();
+    await expect(page.locator('.reader-overlay')).toHaveCount(0);
+    expect((await deskTitles(page, testUser)).sort()).toEqual([...TITLES].sort());
   });
 
   test('a drag by the title moves it, without closing it', async ({

@@ -36,6 +36,10 @@ export interface OpenPage {
   setFull: (on: boolean) => void;
   /** Close the page to its spine, leaving it on the Desk. The Desk holds it by now. */
   fold: () => void;
+  /** Closed to its spine: the reader is up with only the row in it. */
+  readonly folded: boolean;
+  /** Leave the reader, from there. */
+  leave: () => void;
   /** Going back to where history is now closes the reader, this page with it. */
   leaves: () => boolean;
   /** The first page open: it grows from its card. Later ones open in the row. */
@@ -84,6 +88,8 @@ const ALONE: OpenPage = {
   full: false,
   setFull: () => {},
   fold: () => {},
+  folded: false,
+  leave: () => {},
   leaves: () => false,
   first: () => true,
   headedFor: () => null,

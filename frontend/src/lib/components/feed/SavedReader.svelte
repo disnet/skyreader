@@ -1943,6 +1943,17 @@
     // So are the link menu's, and the Save panel it opens: Escape there puts
     // that away, not the reader.
     if (linkInterception.menuState) return;
+    // Closed to its spine, it has only the way out. What its other keys do would
+    // happen in the list behind it.
+    if (at.folded) {
+      if (e.key !== 'Escape' && !(/^[sth]$/.test(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey)) {
+        return;
+      }
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.key === 'Escape' && !e.repeat) at.leave();
+      return;
+    }
     if (tagMenuOpen) {
       e.stopPropagation();
       return;
@@ -2308,12 +2319,20 @@
   let full = $derived(grounded && at.full);
 
   // One that wouldn't stay on the Desk (`putDown`) has no spine to close to.
-  let folds = $derived(grounded && isKept(readerItem) && !isWelcomeKey(itemKey));
+  let folds = $derived(
+    grounded && (readerItem.type !== 'saved' || isKept(readerItem)) && !isWelcomeKey(itemKey)
+  );
   /** Close the page to its spine: it stays on the Desk, where it is. */
   function foldPage() {
     if (!folds) return;
     deskStore.add(deskCurrent);
     flushPlace();
+    // What floats over the page would stay behind.
+    highlightsHook.closePopover();
+    highlightsHook.deselectHighlight();
+    highlightsHook.closeNote();
+    communityHighlightsHook.closePopover();
+    linkInterception.closeMenu();
     at.fold();
   }
 
@@ -2779,7 +2798,7 @@
   // By the time the depth has dropped, `grounded` has too.
   let wasGrounded = false;
   $effect(() => {
-    wasGrounded = grounded;
+    wasGrounded = grounded && !at.folded;
   });
   function keepPage() {
     const content = overlayEl?.querySelector<HTMLElement>('.reader-container');
