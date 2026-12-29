@@ -141,7 +141,7 @@
 
   // Account providers in the Atmosphere. Each is a PDS/entryway host: signing up
   // runs OAuth against it, so the user creates an account there and is redirected
-  // back here logged in. Bluesky is the default.
+  // back here logged in. Bluesky comes first.
   const providers = [
     { name: 'Bluesky', pds: 'https://bsky.social', note: 'Most popular, easiest start' },
     { name: 'Eurosky', pds: 'https://eurosky.social', note: 'Hosted in the EU' },
@@ -291,7 +291,7 @@
 
     const trimmedHandle = handle.trim();
     if (!trimmedHandle) {
-      error = 'Enter your Bluesky or Atmosphere handle';
+      error = 'Enter your handle';
       return;
     }
 
@@ -307,8 +307,11 @@
     </div>
 
     <p class="tagline">
-      {choosingAccount ? 'Choose an account to sign in' : 'Sign in with your Bluesky account'}
+      {choosingAccount ? 'Choose an account to sign in' : 'Sign in with your Atmosphere account'}
     </p>
+    {#if !choosingAccount}
+      <p class="tagline">Have Bluesky? You already have one.</p>
+    {/if}
 
     {#if hasGuestFeeds}
       <p class="guest-note">
@@ -327,16 +330,16 @@
         aria-expanded={explainerOpen}
         onclick={() => (explainerOpen = !explainerOpen)}
       >
-        Why a Bluesky account?
+        What's an Atmosphere account?
         <Icon name={explainerOpen ? 'chevron-up' : 'chevron-down'} size={14} />
       </button>
 
       {#if explainerOpen}
         <p class="explainer">
-          Skyreader runs on the Atmosphere, the open network behind Bluesky, so you sign in with an
-          account that's yours to use in other apps too, not a separate Skyreader password. Bluesky
-          is the most popular provider, but any will work. What you save and what you mark stay
-          private unless you share them.
+          It's one account for Skyreader, Bluesky and other apps on the same open network. It lives
+          with a provider you choose, not locked inside one app, so you can take it with you.
+          Bluesky is the most popular provider, and you don't have to use Bluesky itself. What you
+          save and what you mark stay private unless you share them.
         </p>
       {/if}
     {/if}
@@ -400,7 +403,7 @@
     {:else}
       <form onsubmit={handleSubmit}>
         <div class="form-group" bind:this={containerRef}>
-          <label for="handle">Your Bluesky or Atmosphere handle</label>
+          <label for="handle">Your handle</label>
           <div class="input-wrapper">
             <input
               type="text"
@@ -411,6 +414,7 @@
               onfocus={handleFocus}
               placeholder="you.bsky.social"
               disabled={busy}
+              aria-describedby="handle-hint"
               autocomplete="off"
               autocapitalize="none"
               spellcheck="false"
@@ -446,6 +450,7 @@
             </div>
           {/if}
         </div>
+        <p class="field-hint" id="handle-hint">Your Bluesky handle works here.</p>
 
         {#if error}
           <div class="error">{error}</div>
@@ -467,24 +472,16 @@
 
     <div class="signup">
       <p class="signup-prompt">No account yet?</p>
-      <div class="signup-split" bind:this={signupRef}>
+      <div class="signup-picker" bind:this={signupRef}>
         <button
           type="button"
           class="signup-main"
-          disabled={busy}
-          onclick={() => startSignup(providers[0].pds)}
-        >
-          Create a {providers[0].name} account
-        </button>
-        <button
-          type="button"
-          class="signup-caret"
-          aria-label="Other providers"
           aria-expanded={signupOpen}
           disabled={busy}
           onclick={() => (signupOpen = !signupOpen)}
         >
-          <Icon name="chevron-down" size={16} />
+          Create an Atmosphere account
+          <Icon name={signupOpen ? 'chevron-up' : 'chevron-down'} size={16} />
         </button>
 
         {#if signupOpen}
@@ -500,7 +497,7 @@
           </div>
         {/if}
       </div>
-      <p class="signup-hint">It's free, brings you back here, and you never have to post.</p>
+      <p class="signup-hint">It's free, and brings you back here.</p>
     </div>
 
     <a href="/" class="back-link">Back to Home</a>
@@ -732,6 +729,13 @@
     font-weight: var(--weight-medium);
   }
 
+  .field-hint {
+    margin: -0.5rem 0 1rem;
+    text-align: left;
+    color: var(--color-text-secondary);
+    font-size: var(--text-md);
+  }
+
   .input-wrapper {
     position: relative;
   }
@@ -910,10 +914,9 @@
     font-size: var(--text-md);
   }
 
-  .signup-split {
+  .signup-picker {
     position: relative;
     display: flex;
-    gap: 1px;
   }
 
   .signup-main {
@@ -926,33 +929,18 @@
     background: var(--color-bg);
     color: var(--color-text);
     border: 1px solid var(--color-border);
-    border-radius: 4px 0 0 4px;
+    border-radius: 4px;
     font: inherit;
     font-size: var(--text-base);
     font-weight: var(--weight-medium);
     cursor: pointer;
   }
 
-  .signup-caret {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0 0.625rem;
-    background: var(--color-bg);
-    color: var(--color-text);
-    border: 1px solid var(--color-border);
-    border-left: none;
-    border-radius: 0 4px 4px 0;
-    cursor: pointer;
-  }
-
-  .signup-main:hover:not(:disabled),
-  .signup-caret:hover:not(:disabled) {
+  .signup-main:hover:not(:disabled) {
     background: var(--color-bg-secondary);
   }
 
-  .signup-main:disabled,
-  .signup-caret:disabled {
+  .signup-main:disabled {
     opacity: 0.65;
     cursor: not-allowed;
   }
@@ -1007,7 +995,6 @@
   }
 
   .signup-hint {
-    text-wrap: balance;
     margin: 0.75rem 0 0;
     color: var(--color-text-secondary);
     font-size: var(--text-md);

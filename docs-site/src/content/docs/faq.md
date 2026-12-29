@@ -5,7 +5,7 @@ description: Common questions about accounts, cost, feeds, saving, privacy, and 
 
 ## Do I need a Bluesky account?
 
-A Bluesky account is the simplest way in, but any Atmosphere account works, whichever provider it's with. If you don't have one, choose **Create a Bluesky account** on the sign-in page, or pick another provider from the arrow beside it. It's free, and you never have to post. If you used to read as a guest, see [Getting started](/getting-started/#if-you-read-as-a-guest-before) to bring that reading with you.
+No. You need an Atmosphere account, from any provider. If you use Bluesky, you already have one. If you don't, choose **Create an Atmosphere account** on the sign-in page and pick a provider. It's free, and you never have to post. If you used to read as a guest, see [Getting started](/getting-started/#if-you-read-as-a-guest-before) to bring that reading with you.
 
 ## Is Skyreader free?
 
