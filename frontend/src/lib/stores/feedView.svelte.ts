@@ -201,11 +201,12 @@ function sameKeys(a: readonly string[], b: readonly string[]): boolean {
 }
 
 export function isSavedRowArchived(item: FeedDisplayItem): boolean {
-  // The row's own key first: it's a map hit, and it's the alias most archives
-  // land under, so the common case never pays for resolving the save.
-  if (itemLabelsStore.isArchived(item.key)) return true;
+  // The save decides, not the feed's copy of it: a label left under the copy's own
+  // key would keep out of the Queue what the Shelf says is in it.
   const save = saveBehind(item);
-  return save ? isSavedItemArchived(save, itemLabelsStore.isArchived) : false;
+  return save
+    ? isSavedItemArchived(save, itemLabelsStore.isArchived)
+    : itemLabelsStore.isArchived(item.key);
 }
 
 /** Set one saved-pile row's complete alias set to the requested archive state. */
@@ -224,8 +225,7 @@ export async function setSavedRowArchived(item: FeedDisplayItem, archived: boole
       const mutate = desired ? itemLabelsStore.archiveItem : itemLabelsStore.unarchiveItem;
       return mutate(key, 'saved');
     },
-    // Every copy's key when it goes back, whichever row it was done from.
-    archived ? [item.key] : [item.key, ...shelfStore.rowKeysDone(save)]
+    [item.key]
   );
 }
 

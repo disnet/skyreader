@@ -75,8 +75,12 @@ test.describe('Shelf', () => {
     await authedPage.getByRole('button', { name: 'Finished Post', exact: true }).click();
     const reader = authedPage.locator('.reader-overlay');
     await expect(reader.getByRole('button', { name: /^Put back/ }).first()).toBeVisible();
+    const cleared = authedPage.waitForResponse(
+      (res) => res.request().method() === 'DELETE' && res.url().endsWith('/api/labels')
+    );
     await authedPage.keyboard.press('e');
     await expect(authedPage.locator('.toast-container')).toContainText('Back in your Queue');
+    await cleared;
     await authedPage.goto('/saved');
     await expect(authedPage.locator('.bookmark-card')).toHaveText(/Finished Post/);
   });

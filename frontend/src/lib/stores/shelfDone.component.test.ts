@@ -12,12 +12,6 @@ const kept = vi.hoisted(() => ({ state: null as boolean | null }));
 
 vi.mock('$lib/services/api', () => ({ api: {} }));
 vi.mock('$lib/services/db', () => ({ getMetadata: async () => null, setMetadata: async () => {} }));
-vi.mock('$lib/services/liveDb.svelte', () => ({
-  liveDb: { articles: [{ guid: 'guid-a', url: 'https://example.com/a?utm_source=x' }] },
-}));
-vi.mock('./social.svelte', () => ({
-  socialStore: { documents: [{ recordUri: 'at://doc-b', canonicalUrl: 'https://example.com/b' }] },
-}));
 vi.mock('./auth.svelte', () => ({ auth: { user: { did: 'did:plc:me' }, isAuthenticated: true } }));
 vi.mock('./sync.svelte', () => ({ syncStore: { isOnline: true } }));
 vi.mock('./toast.svelte', () => ({ toastStore: {} }));
@@ -32,7 +26,7 @@ vi.mock('./itemLabels.svelte', () => ({
 vi.mock('./saves.svelte', () => ({
   savesStore: {
     articles: [],
-    find: (key: string) => (key.startsWith(URL_) ? save : undefined),
+    find: () => undefined,
   },
 }));
 
@@ -44,10 +38,10 @@ describe('shelfStore', () => {
     kept.state = null;
   });
 
-  it('puts a save back in the Queue that was done from its feed post', async () => {
-    for (const key of ['at://r1', URL_, 'r1', 'guid-a', 'at://doc-b']) archived.add(key);
+  it('puts a save back in the Queue under all its keys', async () => {
+    for (const key of ['at://r1', URL_, 'r1', 'at://other']) archived.add(key);
     await shelfStore.setDone(save, false);
-    expect([...archived]).toEqual(['at://doc-b']);
+    expect([...archived]).toEqual(['at://other']);
   });
 
   it('counts a book as worth coming back to, even one once taken off the Shelf', () => {
