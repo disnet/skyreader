@@ -13,8 +13,8 @@
 </script>
 
 <script lang="ts">
-  // The reader's type settings as rows: the four fonts, each set in its own face
-  // with a check on the one in use, then a size stepper. The desktop Style menu
+  // The reader's text settings as rows: the four fonts, each set in its own face
+  // with a check on the one in use, a size stepper, then light or dark. The desktop Style menu
   // (StyleMenu) floats these under its button; the phone's sheet lays them out
   // in place. A pick applies at once and leaves the rows up, so the reader can
   // watch the page change and keep adjusting.
@@ -24,6 +24,7 @@
     ARTICLE_FONT_SIZE_MIN,
     ARTICLE_FONT_SIZE_MAX,
   } from '$lib/stores/preferences.svelte';
+  import { COLOR_SCHEME_OPTIONS } from '$lib/utils/colorScheme';
 
   interface Props {
     /** Card rows (the floating menu), bordered rows on a sheet, or two short rows
@@ -117,6 +118,19 @@
       </button>
     </div>
   </div>
+
+  <div class="style-theme">
+    <span class="style-size-label" id="{uid}-theme">Theme</span>
+    <div class="style-schemes" role="group" aria-labelledby="{uid}-theme">
+      {#each COLOR_SCHEME_OPTIONS as option (option.value)}
+        <button
+          class="style-scheme"
+          aria-pressed={preferences.colorScheme === option.value}
+          onclick={() => preferences.setColorScheme(option.value)}>{option.label}</button
+        >
+      {/each}
+    </div>
+  </div>
 </div>
 
 <style>
@@ -194,7 +208,8 @@
     color: var(--color-primary);
   }
 
-  .style-size {
+  .style-size,
+  .style-theme {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -206,6 +221,39 @@
 
   .style-size-label {
     font-size: var(--text-md);
+  }
+
+  /* Under Size, the same kind of row: one rule above the pair is enough. */
+  .style-theme {
+    margin-top: 0;
+    padding-bottom: 0.375rem;
+    border-top: 0;
+  }
+
+  .style-schemes {
+    display: flex;
+  }
+
+  .style-scheme {
+    padding: 0.25rem 0.4375rem;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--color-text-secondary);
+    font: inherit;
+    font-size: var(--text-sm);
+    cursor: pointer;
+  }
+
+  .style-scheme:hover,
+  .style-scheme:focus-visible {
+    background: var(--color-bg-secondary);
+    outline: none;
+  }
+
+  .style-scheme[aria-pressed='true'] {
+    color: var(--color-primary);
+    font-weight: var(--weight-semibold);
   }
 
   .style-stepper {
@@ -299,7 +347,8 @@
     border-bottom: none;
   }
 
-  .style-options.sheet .style-size {
+  .style-options.sheet .style-size,
+  .style-options.sheet .style-theme {
     margin-top: 0.625rem;
     padding: 0.25rem 0.25rem 0.25rem 1rem;
     border: 1px solid var(--color-border);
@@ -323,6 +372,9 @@
     .style-step {
       width: 44px;
       height: 44px;
+    }
+    .style-scheme {
+      min-height: 44px;
     }
   }
 </style>

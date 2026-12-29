@@ -179,6 +179,12 @@
   {/if}
 {/snippet}
 
+{#snippet comesBackChip()}
+  {#if comesBack}
+    <LibraryChip label={resurfaceMenuLabel(comesBack, Date.now())} />
+  {/if}
+{/snippet}
+
 {#if view === 'grid'}
   <article
     class="shelf-card"
@@ -220,12 +226,12 @@
         <span class="kind">{SHELF_KIND_LABEL[kind]}</span>
         {#if byline}<span class="byline">{byline}</span>{/if}
       </div>
-      {#if newConnections > 0 || watchUpdates > 0 || archived}
+      {#if newConnections > 0 || watchUpdates > 0 || archived || comesBack}
         <div class="card-chip">
           {#if newConnections > 0}<ConnectionsBadge
               count={newConnections}
             />{/if}{#if watchUpdates > 0}<WatchBadge count={watchUpdates} />{/if}
-          {#if archived}{@render archivedChip()}{/if}
+          {#if archived}{@render archivedChip()}{/if}{@render comesBackChip()}
         </div>
       {/if}
       {#if !selecting}
@@ -269,6 +275,7 @@
               count={newConnections}
             />{/if}{#if watchUpdates > 0}<WatchBadge count={watchUpdates} />{/if}
           {@render archivedChip()}
+          {@render comesBackChip()}
         </span>
       </span>
     </button>

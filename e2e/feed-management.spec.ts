@@ -25,7 +25,7 @@ test.describe('Feed Management', () => {
     });
   });
 
-  test('remove feed via sources page menu', async ({ authedPage, testUser }) => {
+  test('sources page exports the list and removes a feed', async ({ authedPage, testUser }) => {
     await seedSubscription(testUser, {
       feedUrl: 'https://example.com/delete-test.xml',
       title: 'Delete Test Feed',
@@ -38,6 +38,11 @@ test.describe('Feed Management', () => {
       has: authedPage.locator('.source-title', { hasText: 'Delete Test Feed' }),
     });
     await expect(sourceRow).toBeVisible({ timeout: 15_000 });
+
+    // The feed list leaves from here, where people look for it.
+    const download = authedPage.waitForEvent('download');
+    await authedPage.getByRole('button', { name: 'Export OPML' }).click();
+    expect((await download).suggestedFilename()).toMatch(/\.opml$/);
 
     // Accept the confirm dialog that pops up on Remove
     authedPage.on('dialog', (dialog) => dialog.accept());

@@ -36,6 +36,13 @@ test.describe('Settings', () => {
     expect(await authedPage.evaluate(() => localStorage.getItem('skyreader-auth'))).toBeNull();
   });
 
+  test('a copy of the saves downloads from Notes & references too', async ({ authedPage }) => {
+    await authedPage.goto('/settings/notes-apps');
+    const download = authedPage.waitForEvent('download');
+    await authedPage.getByRole('button', { name: 'Export Markdown' }).click();
+    expect((await download).suggestedFilename()).toMatch(/\.md$/);
+  });
+
   test('font option buttons work', async ({ authedPage }) => {
     await authedPage.goto('/settings/reading');
     await expect(authedPage.locator('.font-option').first()).toBeVisible({

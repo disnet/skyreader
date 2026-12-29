@@ -4,6 +4,17 @@ import { isPushSubscription } from '$lib/utils/pushFeeds';
 import { isBskySourceSubscription } from '$lib/utils/bskySources';
 
 /**
+ * A newsletter's `newsletter:` URL isn't a feed any reader can fetch, and
+ * importing it back would be refused: it arrives by email, not OPML. Same for
+ * Bluesky likes/bookmarks, which are gathered from Bluesky, and pushed feeds.
+ */
+export function inOPML(sub: Subscription): boolean {
+  return (
+    !isNewsletterSubscription(sub) && !isBskySourceSubscription(sub) && !isPushSubscription(sub)
+  );
+}
+
+/**
  * Generate OPML XML from a list of subscriptions.
  * Groups feeds by category when present.
  */
@@ -13,11 +24,7 @@ export function generateOPML(subscriptions: Subscription[]): string {
   // Group subscriptions by category
   const byCategory = new Map<string | undefined, Subscription[]>();
   for (const sub of subscriptions) {
-    // A newsletter's `newsletter:` URL isn't a feed any reader can fetch, and
-    // importing it back would be refused: it arrives by email, not OPML. Same for
-    // Bluesky likes/bookmarks, which are gathered from Bluesky.
-    if (isNewsletterSubscription(sub) || isBskySourceSubscription(sub) || isPushSubscription(sub))
-      continue;
+    if (!inOPML(sub)) continue;
     const category = sub.category || undefined;
     if (!byCategory.has(category)) {
       byCategory.set(category, []);
