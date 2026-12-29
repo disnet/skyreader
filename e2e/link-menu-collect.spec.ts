@@ -63,7 +63,7 @@ test('the link menu files a saved link into a collection', async ({ authedPage, 
   await expect(authedPage.getByText('In your Queue')).toBeVisible();
   await authedPage.getByRole('menuitem', { name: 'Edit save…' }).click();
 
-  const panel = authedPage.getByRole('dialog', { name: 'Save to Library' });
+  const panel = authedPage.getByRole('dialog', { name: 'Save options' });
   await expect(panel.getByText('Saved to your Queue')).toBeVisible();
   await expect(authedPage.getByRole('menu', { name: 'Link actions' })).toBeHidden();
 
@@ -129,7 +129,7 @@ test('the link menu saves a link and confirms with a toast', async ({ authedPage
   await reader.locator('.reader-body').getByText('the linked piece').click();
   await authedPage.getByRole('menuitem', { name: 'Save to Skyreader' }).click();
   await expect(authedPage.getByRole('menu', { name: 'Link actions' })).toBeHidden();
-  await expect(authedPage.getByRole('dialog', { name: 'Save to Library' })).toBeHidden();
+  await expect(authedPage.getByRole('dialog', { name: 'Save options' })).toBeHidden();
   await expect(authedPage.getByText('Saving to your Queue…')).toBeVisible();
 
   landSave();

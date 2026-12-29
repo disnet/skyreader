@@ -56,6 +56,13 @@
   // the boundary tracks the same spot under the finger instead of jumping to it.
   let grabDx = 0;
   let grabDy = 0;
+  // A finger hides the words under it, so the end keeps that offset throughout. A
+  // mouse or pen shows exactly where it points: once it has left the line it grabbed
+  // the knob on, the end goes to the word under it. Until then the offset holds, or
+  // sliding a knob sideways would jump to the line it hangs over.
+  const AIM_AFTER = 8;
+  let grabY = 0;
+  let aiming = false;
   let viaPointer = false;
   let dimmed: HTMLElement[] = [];
   let frame: number | null = null;
@@ -197,10 +204,13 @@
     const band = side === 'start' ? startBand : endBand;
     grabDx = band ? e.clientX - band.x : 0;
     grabDy = band ? e.clientY - (band.top + band.height / 2) : 0;
+    grabY = e.clientY;
+    aiming = false;
     // A live text selection under the handles would both fight the drag and
     // leave the reader a "highlight this" toolbar for text they didn't select.
     window.getSelection()?.removeAllRanges();
     document.body.style.userSelect = 'none';
+    document.body.style.cursor = 'grabbing';
     try {
       (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     } catch {
@@ -215,7 +225,9 @@
   function handlePointerMove(e: PointerEvent) {
     if (!drag) return;
     e.preventDefault();
-    drag.moveTo(e.clientX - grabDx, e.clientY - grabDy);
+    if (e.pointerType !== 'touch' && Math.abs(e.clientY - grabY) > AIM_AFTER) aiming = true;
+    if (aiming) drag.moveTo(e.clientX, e.clientY);
+    else drag.moveTo(e.clientX - grabDx, e.clientY - grabDy);
   }
 
   function handleKeydown(e: KeyboardEvent, side: Side) {
@@ -253,6 +265,7 @@
     restoreMarks();
     previewBoxes = [];
     document.body.style.userSelect = '';
+    document.body.style.cursor = '';
     window.removeEventListener('pointermove', handlePointerMove);
     window.removeEventListener('pointerup', commit);
     window.removeEventListener('pointercancel', cancel);
@@ -304,7 +317,7 @@
   });
 </script>
 
-<div class="highlight-handles" bind:this={layerEl}>
+<div class="highlight-handles" class:adjusting={!!adjusting} bind:this={layerEl}>
   {#each previewBoxes as box, i (i)}
     <div
       class="preview"
@@ -430,8 +443,10 @@
     transform: scale(1.25);
   }
 
-  .active .knob {
-    cursor: grabbing;
+  /* Out of the way of the hit test while an end is dragged: a mouse points at the
+     words themselves, and a knob over them would answer instead. */
+  .adjusting .knob {
+    pointer-events: none;
   }
 
   /* The knobs sit just off the ends of the passage — start above the first

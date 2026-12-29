@@ -395,13 +395,13 @@
     return [who, work.year ? String(work.year) : '', work.venue ?? ''].filter(Boolean).join(' · ');
   }
 
-  /** "Cited 1,200 times · In your Library". */
+  /** "Cited 1,200 times · Saved". */
   function citingStanding(work: CitedByVM['works'][number]): string {
     const cited =
       work.citedBy > 0
         ? `Cited ${work.citedBy.toLocaleString()} ${work.citedBy === 1 ? 'time' : 'times'}`
         : '';
-    return [cited, work.readerKey ? 'In your Library' : ''].filter(Boolean).join(' · ');
+    return [cited, work.readerKey ? 'Saved' : ''].filter(Boolean).join(' · ');
   }
 
   function openCitingWork(e: MouseEvent, work: CitedByVM['works'][number]) {
@@ -1370,11 +1370,9 @@
                                 disabled={busy}
                                 aria-busy={busy}
                                 aria-pressed={saved}
-                                title={saved
-                                  ? 'In your Library. Remove it'
-                                  : 'Save to read in Skyreader'}
+                                title={saved ? 'Saved. Remove it' : 'Save to read in Skyreader'}
                                 aria-label={saved
-                                  ? `Remove “${connectionLabel(connection)}” from your Library`
+                                  ? `Remove “${connectionLabel(connection)}” from your saves`
                                   : `Save “${connectionLabel(connection)}” to read in Skyreader`}
                                 onclick={(e) => {
                                   e.stopPropagation();
@@ -1467,9 +1465,7 @@
                     href={safeHref(work.url)}
                     target="_blank"
                     rel="noopener"
-                    title={work.readerKey && onOpenInReader
-                      ? 'In your Library. Open it here'
-                      : undefined}
+                    title={work.readerKey && onOpenInReader ? 'Saved. Open it here' : undefined}
                     onclick={(e) => openCitingWork(e, work)}>{work.title}</a
                   >
                   {#if meta}
@@ -1491,9 +1487,9 @@
                     disabled={busy}
                     aria-busy={busy}
                     aria-pressed={saved}
-                    title={saved ? 'In your Library. Remove it' : 'Save to read in Skyreader'}
+                    title={saved ? 'Saved. Remove it' : 'Save to read in Skyreader'}
                     aria-label={saved
-                      ? `Remove “${work.title}” from your Library`
+                      ? `Remove “${work.title}” from your saves`
                       : `Save “${work.title}” to read in Skyreader`}
                     onclick={(e) => {
                       e.stopPropagation();
@@ -1579,9 +1575,9 @@
                           disabled={busy}
                           aria-busy={busy}
                           aria-pressed={saved}
-                          title={saved ? 'In your Library. Remove it' : 'Save to read in Skyreader'}
+                          title={saved ? 'Saved. Remove it' : 'Save to read in Skyreader'}
                           aria-label={saved
-                            ? `Remove “${similarLabel(item)}” from your Library`
+                            ? `Remove “${similarLabel(item)}” from your saves`
                             : `Save “${similarLabel(item)}” to read in Skyreader`}
                           onclick={(e) => {
                             e.stopPropagation();

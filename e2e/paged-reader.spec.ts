@@ -825,6 +825,64 @@ test.describe('Adjusting a highlight', () => {
     expect(ids).toContain(originalId);
   });
 
+  // A knob hangs off its line, so a mouse on the words is well past where it took
+  // the knob. The end has to land on the word pointed at, not a line further on.
+  test('a handle dropped on a word with the mouse lands on that word', async ({
+    authedPage,
+    testUser,
+  }) => {
+    await openPagedReader(authedPage, testUser);
+    const marks = authedPage.locator('.paged-content mark.highlight');
+    await dragSelect(authedPage, await textDragPoints(authedPage));
+    await authedPage.getByRole('button', { name: 'Save private highlight' }).click();
+    await expect(marks).toHaveCount(1);
+
+    for (const side of ['starts', 'ends'] as const) {
+      const before = await highlightText(authedPage);
+      await selectHighlight(authedPage);
+      const knob = authedPage.getByRole('button', { name: `Adjust where the highlight ${side}` });
+      await expect(knob).toBeVisible();
+      const box = (await knob.boundingBox())!;
+      // A word one line in from the knob's own.
+      const target = await marks.first().evaluate((el, side) => {
+        const tops = new Map(
+          Array.from(el.getClientRects(), (rect) => [Math.round(rect.top), rect] as const)
+        );
+        const lines = [...tops.values()].filter((rect) => rect.width > 100);
+        const line = lines.at(side === 'starts' ? 1 : -2)!;
+        const caret = document.caretPositionFromPoint(
+          line.left + line.width / 2,
+          line.top + line.height / 2
+        )!;
+        const text = caret.offsetNode.textContent!;
+        const word = document.createRange();
+        word.setStart(caret.offsetNode, text.lastIndexOf(' ', caret.offset - 1) + 1);
+        word.setEnd(caret.offsetNode, text.indexOf(' ', caret.offset));
+        const rect = word.getBoundingClientRect();
+        return {
+          x: rect.left + rect.width / 2,
+          y: rect.top + rect.height / 2,
+          lines: lines.length,
+          word: word.toString(),
+        };
+      }, side);
+      expect(target.lines, 'the highlight is long enough to lose a line').toBeGreaterThan(1);
+
+      await authedPage.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await authedPage.mouse.down();
+      await authedPage.mouse.move(target.x, target.y, { steps: 12 });
+      await authedPage.mouse.up();
+
+      await expect.poll(() => highlightText(authedPage)).not.toBe(before);
+      const after = await highlightText(authedPage);
+      const words = after.trim().split(/\s+/);
+      expect(side === 'starts' ? words[0] : words.at(-1)).toBe(target.word);
+      const plain = await plainTextPoint(authedPage);
+      await authedPage.mouse.click(plain.x, plain.y);
+      await expect(knob).toBeHidden();
+    }
+  });
+
   // Hybrid machines (a touchscreen laptop) fire both event families, and one
   // stray tap is enough to arm the touch selection path for the rest of the
   // session. That path realises a highlight the moment a selection collapses —

@@ -28,7 +28,7 @@ test.describe('Import saves', () => {
       buffer: Buffer.from(csv),
     });
     await authedPage.getByRole('button', { name: 'Import 3 articles' }).click();
-    await expect(authedPage.getByText('Added to your Library')).toBeVisible({ timeout: 15_000 });
+    await expect(authedPage.getByText('Added to your saves')).toBeVisible({ timeout: 15_000 });
     const sites = authedPage.getByRole('region', {
       name: 'Sites that show up most in what you imported',
     });
@@ -55,7 +55,7 @@ test.describe('Import saves', () => {
     const done = authedPage.waitForResponse((r) => r.url().includes('/api/saved/import'));
     await authedPage.getByRole('button', { name: 'Import 2 articles' }).click();
     expect((await done).status()).toBe(200);
-    await expect(authedPage.getByText('Added to your Library')).toBeVisible();
+    await expect(authedPage.getByText('Added to your saves')).toBeVisible();
     await authedPage.getByRole('button', { name: 'Done' }).click();
 
     await authedPage.goto('/saved');
@@ -91,7 +91,7 @@ test.describe('Import saves', () => {
     expect(request.items).toEqual([
       expect.objectContaining({ url: 'https://example.com/import-archived', archived: false }),
     ]);
-    await expect(authedPage.getByText('Added to your Library')).toBeVisible();
+    await expect(authedPage.getByText('Added to your saves')).toBeVisible();
     await authedPage.getByRole('button', { name: 'Done' }).click();
 
     await authedPage.goto('/saved');
@@ -141,12 +141,12 @@ test.describe('Import saves', () => {
       buffer: Buffer.from(POCKET_CSV),
     });
 
-    await expect(authedPage.getByText('1 already in your Library')).toBeVisible();
+    await expect(authedPage.getByText('1 already saved')).toBeVisible();
     await expect(
       authedPage.getByRole('checkbox', { name: /Imported Unread Article .*Already saved/ })
     ).toBeChecked();
     await expect(
-      authedPage.getByText('1 article already in your Library keeps its place and tags')
+      authedPage.getByText('1 article already saved keeps its place and tags')
     ).toBeVisible();
 
     await authedPage.getByRole('button', { name: 'Untick the ones already saved' }).click();
@@ -208,7 +208,7 @@ test.describe('Import Kindle highlights', () => {
     const response = await done;
     expect(response.status()).toBe(200);
     expect(response.request().postDataJSON().source).toBe('kindle');
-    await expect(authedPage.getByText('Added to your Library')).toBeVisible();
+    await expect(authedPage.getByText('Added to your saves')).toBeVisible();
     await authedPage.getByRole('button', { name: 'Done' }).click();
 
     await authedPage.goto('/shelf?collection=everything');

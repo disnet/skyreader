@@ -386,8 +386,8 @@
           </span>
         {/if}
         {#if isLibrarySave}
-          <span class="feed-title-label" title="A save from your Library"
-            ><Icon name="bookmark" size={12} />From your Library</span
+          <span class="feed-title-label" title="Something you saved"
+            ><Icon name="bookmark" size={12} />From your saves</span
           >
         {:else if displayFeedTitle && isFollowLink}
           <span class="feed-title-label" title="Shared on Bluesky"
@@ -629,7 +629,7 @@
               class:saved={isSaved}
               aria-label="Save"
               aria-pressed={isSaved}
-              title={isSaved ? 'Saved. Tap to remove from your Library' : 'Save to your Library'}
+              title={isSaved ? 'Saved to your Queue. Tap to remove' : 'Save to your Queue'}
               onclick={(e) => {
                 e.stopPropagation();
                 onToggleSave?.();
@@ -666,7 +666,7 @@
             title={saveExpanded !== undefined
               ? isSaved
                 ? 'Saved to your Queue'
-                : 'Save to your Library'
+                : 'Save to your Queue'
               : isSaved
                 ? 'Saved to read later. Tap to remove'
                 : 'Save to read later'}

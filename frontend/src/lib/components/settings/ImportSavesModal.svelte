@@ -106,7 +106,7 @@
     let books = 0;
     for (const i of alreadySaved) if (!skipped.has(i) && ordered[i].kind === 'book') books++;
     return (
-      `${things(alreadySavedChosen - books, books)} already in your Library ` +
+      `${things(alreadySavedChosen - books, books)} already saved ` +
       (alreadySavedChosen === 1 ? 'keeps its place and tags' : 'keep their place and tags') +
       (books > 0 ? "; a book gains only the highlights it hasn't had." : '.')
     );
@@ -307,9 +307,8 @@
     <p class="found">
       Found {things(saves.length - bookCount, bookCount)} from {file.from}{file.archivedArticles > 0
         ? `, ${bookCount > 0 ? plural(file.archivedArticles, 'article') : `${file.archivedArticles.toLocaleString()} of them`} archived`
-        : ''}{alreadySaved.size > 0
-        ? `, ${alreadySaved.size.toLocaleString()} already in your Library`
-        : ''}. Untick any you'd rather leave behind.
+        : ''}{alreadySaved.size > 0 ? `, ${alreadySaved.size.toLocaleString()} already saved` : ''}.
+      Untick any you'd rather leave behind.
       {#if alreadySavedChosen > 0}
         <button
           type="button"
@@ -418,7 +417,7 @@
             <span class="choice-meta"
               >{fileOnShelf
                 ? 'Out of your Inbox, kept on your Shelf'
-                : 'Out of your Inbox, still in your Library'}</span
+                : 'Out of your Inbox, still saved'}</span
             >
           </span>
         </label>
@@ -459,7 +458,7 @@
       <li>
         {alreadySavedChosen > 0
           ? keptNote
-          : 'Articles already in your Library are otherwise left as they are.'}
+          : 'Articles already saved are otherwise left as they are.'}
       </li>
       {#if bookCount < saves.length}
         <li>Each article's text is fetched the first time you open it.</li>
@@ -494,7 +493,7 @@
   {:else if step === 'complete'}
     {#if totals}
       <dl class="results">
-        <dt>Added to your Library</dt>
+        <dt>Added to your saves</dt>
         <dd>{totals.added.toLocaleString()}</dd>
         {#if totals.duplicates > 0}
           <dt>Already saved</dt>

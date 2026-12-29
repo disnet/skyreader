@@ -128,7 +128,7 @@ test.describe('Where saves live, from elsewhere', () => {
 
     const panel = page.locator('#saved');
     await expect(panel).toContainText('In Semble (Reading queue), public.');
-    await panel.getByRole('link', { name: 'Change in Library' }).click();
+    await panel.getByRole('link', { name: 'Change in the Queue' }).click();
     await expect(page.locator('.queue-backing')).toContainText('Linked to Semble');
   });
 

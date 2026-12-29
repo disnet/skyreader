@@ -43,7 +43,7 @@ function readParam(page: Page): string | null {
  * viewport isn't using, so two buttons carry the title but only one is on
  * screen. Match the one the reader is actually showing.
  */
-function saveControl(page: Page, title: 'Save to your Library (s)') {
+function saveControl(page: Page, title: 'Save to your Queue (s)') {
   return reader(page).getByTitle(title).filter({ visible: true });
 }
 
@@ -164,14 +164,14 @@ test.describe('Reader URLs', () => {
       .getByRole('button', { name: 'Saved' });
     await expect(saved).toHaveAttribute('aria-pressed', 'true');
     await fromMore(reader(authedPage), 'Shelf and collections');
-    const panel = authedPage.getByRole('dialog', { name: 'Save to Library' });
+    const panel = authedPage.getByRole('dialog', { name: 'Save options' });
     await expect(panel).toBeVisible();
     await authedPage.keyboard.press('Escape');
     await expect(panel).toBeHidden();
 
     await saved.click();
     await expect(panel).toBeHidden();
-    await expect(saveControl(authedPage, 'Save to your Library (s)')).toBeVisible();
+    await expect(saveControl(authedPage, 'Save to your Queue (s)')).toBeVisible();
   });
 
   test('an unresolvable link on an empty surface says so and restores the empty state', async ({

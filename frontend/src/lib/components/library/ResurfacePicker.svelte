@@ -84,7 +84,7 @@
     </form>
 
     {#if !save && target.save}
-      <p class="note">This saves it to your Library, so it's here when it comes back.</p>
+      <p class="note">This saves it to your Queue, so it's here when it comes back.</p>
     {/if}
 
     {#if current}

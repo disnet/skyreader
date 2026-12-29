@@ -45,6 +45,10 @@ re-bounds it; releasing commits. There is no mode to be in or fall out of, and n
 "adjust" state to make visible: the handles are the affordance, and clicking
 anywhere else puts them down.
 
+A finger keeps the offset it grabbed the knob with, since it hides the words under
+it. A mouse or pen drops it once it has left the line it started on, and the end goes
+to the word pointed at, so knobs take no pointer while an end is dragged.
+
 Nothing in the article is mutated during a drag. The highlight's own marks are
 dimmed with an inline `background-color`, the dragged bounds are painted as a
 fixed overlay, and the pivot boundary stays a live `Range` — so caret hit-testing

@@ -56,8 +56,8 @@
     type="search"
     bind:this={input}
     bind:value={query}
-    placeholder="Search your Library"
-    aria-label="Search your Library"
+    placeholder="Search your saves"
+    aria-label="Search your saves"
     autocomplete="off"
     autocapitalize="off"
     enterkeyhint="search"
