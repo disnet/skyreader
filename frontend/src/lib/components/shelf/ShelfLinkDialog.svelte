@@ -355,7 +355,9 @@
       ? 'Link to Semble or Margin'
       : 'Link to the Atmosphere'}
   icon="link"
-  description={everything ? 'Every save, in a collection there.' : undefined}
+  description={everything
+    ? 'Two apps for sharing what you read. Every save goes into a collection there.'
+    : undefined}
   maxWidth="440px"
 >
   {#if !everything}

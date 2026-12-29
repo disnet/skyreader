@@ -31,7 +31,7 @@
       icon: 'standard-site' as const,
     },
     { id: 'bluesky' as const, label: 'Bluesky', count: 8, capped: true, icon: 'bluesky' as const },
-    { id: 'margin' as const, label: 'margin.at', count: 2, capped: false, icon: 'margin' as const },
+    { id: 'margin' as const, label: 'Margin', count: 2, capped: false, icon: 'margin' as const },
     { id: 'semble' as const, label: 'Semble', count: 4, capped: false, icon: 'semble' as const },
   ];
 

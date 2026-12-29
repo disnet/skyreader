@@ -197,9 +197,16 @@ To hear when a paper you saved gets new citations, turn on [Watch for updates](/
 
 ### Adding yours
 
-To add yours, use the buttons under **Add yours**. **Bluesky** writes a post from your own account, with the article's link card under your words; it's public like any Bluesky post.
+To add yours, use the buttons under **Add yours publicly**. Anyone can see what you add there.
 
-To connect an article to another one on Semble, choose **Connect this to something** (or **Draw the first connection**), then pick how they relate. The other end can be any link: paste one, or search your library.
+- **Your linkblog** shares the article on [your public page of links](/guide/sharing-and-your-linkblog/), with a note if you like.
+- **Bluesky** writes a post from your own account, with the article's link card under your words.
+- **Margin** saves the article to [Margin](https://margin.at), an app for notes on web pages.
+- **Semble** saves the article to [Semble](https://semble.so), an app for collecting links and connecting one to another.
+
+You don't need Margin or Semble to use Skyreader. If you'd like to try them, the account you sign in with here works there too. **What are these?**, beside the buttons, says the same in the app.
+
+To connect an article to another one on Semble, choose **Connect this to another article on Semble**, then pick how they relate. The other end can be any link: paste one, or search your library.
 
 You don't have to go looking for the article you just finished. At the end of an article, above the Discussion, **Connect this to something you've read** shows your last few reads as cards. Tap one to connect the two, then pick how they relate. The same cards sit under the search field when you open the connect window. They show what you read on this device, plus saves you've read on any device.
 

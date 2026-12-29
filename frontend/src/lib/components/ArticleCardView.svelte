@@ -4,6 +4,7 @@
   // no services, no fetching $effects. All data resolution and interaction logic
   // lives in the container (ArticleCard.svelte). See articleCardView.types.ts.
   import Icon from './Icon.svelte';
+  import { PUBLIC_APP_HINTS } from '$lib/constants/publicApps';
   import AtmospherePanel from '$lib/components/feed/AtmospherePanel.svelte';
   import ConnectToPrevious from '$lib/components/feed/ConnectToPrevious.svelte';
   import CollectionReader from '$lib/components/feed/CollectionReader.svelte';
@@ -921,7 +922,9 @@
                   }}
                 >
                   <Icon name="semble" size={16} />
-                  <span>Save to Semble</span>
+                  <span class="overflow-text"
+                    >Save to Semble<small>{PUBLIC_APP_HINTS.semble}</small></span
+                  >
                 </button>
               {/if}
               {#if showActionBarIntegrations && hasSaveToMargin}
@@ -933,7 +936,9 @@
                   }}
                 >
                   <Icon name="margin" size={16} />
-                  <span>Save to Margin</span>
+                  <span class="overflow-text"
+                    >Save to Margin<small>{PUBLIC_APP_HINTS.margin}</small></span
+                  >
                 </button>
               {/if}
               {#if canFollowSource}
@@ -2203,6 +2208,16 @@
 
   .overflow-menu-item:hover {
     background: var(--color-bg-hover, rgba(0, 0, 0, 0.05));
+  }
+
+  .overflow-text {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .overflow-text small {
+    font-size: var(--text-xs);
+    color: var(--color-text-secondary);
   }
 
   .overflow-menu-item.tagged {

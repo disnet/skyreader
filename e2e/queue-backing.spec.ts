@@ -41,6 +41,7 @@ test.describe('Queue backing line', () => {
 
     const line = page.locator('.queue-backing');
     await expect(line).not.toContainText('Private');
+    await expect(line).toContainText('Keeps your saves in a public collection there');
     await line.getByRole('button', { name: 'Link to Semble or Margin' }).click();
 
     const dialog = page.getByRole('dialog', { name: 'Link to Semble or Margin' });

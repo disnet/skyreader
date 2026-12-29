@@ -4,6 +4,8 @@
 
   interface MenuItem {
     label: string;
+    /** A quiet second line saying what it is or does. */
+    hint?: string;
     icon?: string;
     variant?: 'default' | 'danger';
     active?: boolean;
@@ -179,7 +181,11 @@
           {#if item.icon}
             <span class="item-icon"><Icon name={item.icon as any} size={16} /></span>
           {/if}
-          {item.label}
+          {#if item.hint}
+            <span class="item-text">{item.label}<span class="item-hint">{item.hint}</span></span>
+          {:else}
+            {item.label}
+          {/if}
         </button>
       {/each}
     </div>
@@ -284,6 +290,17 @@
   .menu-rule {
     margin: 0.25rem 0;
     border-top: 1px solid var(--color-border);
+  }
+
+  .item-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .item-hint {
+    font-size: var(--text-xs);
+    color: var(--color-text-secondary);
   }
 
   .item-icon {

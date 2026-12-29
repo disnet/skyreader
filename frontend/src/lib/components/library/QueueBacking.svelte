@@ -45,6 +45,7 @@
   import { formatResumeAt } from '$lib/utils/backingExport';
   import { formatRelativeTime } from '$lib/utils/date';
   import { integrationLabel } from '$lib/types';
+  import { LINK_SAVES_HINT } from '$lib/constants/publicApps';
 
   // The page this line is on, where a provider's grant comes back to (with
   // `?backing`, which reopens the dialog).
@@ -240,6 +241,7 @@
       <Icon name="link" size={14} />
       Link to Semble or Margin
     </button>
+    <span class="hint">{LINK_SAVES_HINT}</span>
   </div>
 {:else if offer && !saveBackingStore.loaded && syncStore.isOnline}
   <!-- Holds the line's height while it loads, so what's below doesn't jump. -->

@@ -107,6 +107,7 @@
   import { linkblogStore } from '$lib/stores/linkblog.svelte';
   import { shareComposerStore } from '$lib/stores/shareComposer.svelte';
   import { blueskyComposerStore } from '$lib/stores/blueskyComposer.svelte';
+  import { PUBLIC_APP_HINTS } from '$lib/constants/publicApps';
   import ShareMenu, { type ShareMenuItem } from '$lib/components/feed/ShareMenu.svelte';
   import { shareDraftsStore } from '$lib/stores/shareDrafts.svelte';
   import { recommendsStore, isRecommendable } from '$lib/stores/recommends.svelte';
@@ -1772,9 +1773,24 @@
     const rest: ShareMenuItem[] = [];
     if (canSaveToIntegration) {
       rest.push(
-        { label: 'Save to Semble', icon: 'semble', onclick: saveToSemble },
-        { label: 'Save to Margin', icon: 'margin', onclick: saveToMargin },
-        { label: 'Connect on Semble', icon: 'link', onclick: connectOnSemble }
+        {
+          label: 'Save to Semble',
+          hint: PUBLIC_APP_HINTS.semble,
+          icon: 'semble',
+          onclick: saveToSemble,
+        },
+        {
+          label: 'Save to Margin',
+          hint: PUBLIC_APP_HINTS.margin,
+          icon: 'margin',
+          onclick: saveToMargin,
+        },
+        {
+          label: 'Connect on Semble',
+          hint: PUBLIC_APP_HINTS.connect,
+          icon: 'link',
+          onclick: connectOnSemble,
+        }
       );
     }
     if (workspaceItem) {
@@ -1811,6 +1827,7 @@
   let overflowItems = $derived.by(() => {
     const items: {
       label: string;
+      hint?: string;
       icon?: string;
       variant?: 'default' | 'danger';
       active?: boolean;
@@ -1829,16 +1846,19 @@
     if (canSaveToIntegration) {
       items.push({
         label: 'Save to Semble',
+        hint: PUBLIC_APP_HINTS.semble,
         icon: 'semble',
         onclick: saveToSemble,
       });
       items.push({
         label: 'Save to Margin',
+        hint: PUBLIC_APP_HINTS.margin,
         icon: 'margin',
         onclick: saveToMargin,
       });
       items.push({
         label: 'Connect on Semble',
+        hint: PUBLIC_APP_HINTS.connect,
         icon: 'link',
         onclick: connectOnSemble,
       });
@@ -3175,9 +3195,24 @@
     }
     if (canSaveToIntegration) {
       rows.push(
-        { label: 'Save to Semble', icon: 'semble', onclick: saveToSemble },
-        { label: 'Save to Margin', icon: 'margin', onclick: saveToMargin },
-        { label: 'Connect on Semble', icon: 'link', onclick: connectOnSemble }
+        {
+          label: 'Save to Semble',
+          hint: PUBLIC_APP_HINTS.semble,
+          icon: 'semble',
+          onclick: saveToSemble,
+        },
+        {
+          label: 'Save to Margin',
+          hint: PUBLIC_APP_HINTS.margin,
+          icon: 'margin',
+          onclick: saveToMargin,
+        },
+        {
+          label: 'Connect on Semble',
+          hint: PUBLIC_APP_HINTS.connect,
+          icon: 'link',
+          onclick: connectOnSemble,
+        }
       );
     }
     return rows;
