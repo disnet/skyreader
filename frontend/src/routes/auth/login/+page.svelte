@@ -137,7 +137,6 @@
   // Explainer + sign-up UI state
   let explainerOpen = $state(false);
   let signupOpen = $state(false);
-  let signupRef: HTMLDivElement | undefined = $state();
 
   // Account providers in the Atmosphere. Each is a PDS/entryway host: signing up
   // runs OAuth against it, so the user creates an account there and is redirected
@@ -147,6 +146,11 @@
     { name: 'Eurosky', pds: 'https://eurosky.social', note: 'Hosted in the EU' },
     { name: 'Blacksky', pds: 'https://blacksky.app', note: 'Community-run' },
   ];
+
+  // The list opens at the foot of the page, often below the fold.
+  function revealed(node: HTMLElement) {
+    node.scrollIntoView({ block: 'nearest' });
+  }
 
   async function startSignup(pds: string) {
     signupOpen = false;
@@ -259,21 +263,6 @@
       document.addEventListener('click', handleClickOutside);
       return () => {
         document.removeEventListener('click', handleClickOutside);
-      };
-    }
-  });
-
-  function handleSignupClickOutside(event: MouseEvent) {
-    if (signupRef && !signupRef.contains(event.target as Node)) {
-      signupOpen = false;
-    }
-  }
-
-  $effect(() => {
-    if (signupOpen) {
-      document.addEventListener('click', handleSignupClickOutside);
-      return () => {
-        document.removeEventListener('click', handleSignupClickOutside);
       };
     }
   });
@@ -472,31 +461,34 @@
 
     <div class="signup">
       <p class="signup-prompt">No account yet?</p>
-      <div class="signup-picker" bind:this={signupRef}>
-        <button
-          type="button"
-          class="signup-main"
-          aria-expanded={signupOpen}
-          disabled={busy}
-          onclick={() => (signupOpen = !signupOpen)}
-        >
-          Create an Atmosphere account
-          <Icon name={signupOpen ? 'chevron-up' : 'chevron-down'} size={16} />
-        </button>
+      <button
+        type="button"
+        class="signup-main"
+        aria-expanded={signupOpen}
+        disabled={busy}
+        onclick={() => (signupOpen = !signupOpen)}
+      >
+        Create an Atmosphere account
+        <Icon name={signupOpen ? 'chevron-up' : 'chevron-down'} size={16} />
+      </button>
 
-        {#if signupOpen}
-          <div class="signup-dropdown">
-            {#each providers as provider (provider.pds)}
-              <button type="button" class="provider-item" onclick={() => startSignup(provider.pds)}>
-                <div class="provider-info">
-                  <span class="provider-name">{provider.name}</span>
-                  <span class="provider-note">{provider.note}</span>
-                </div>
-              </button>
-            {/each}
-          </div>
-        {/if}
-      </div>
+      {#if signupOpen}
+        <div class="signup-list" use:revealed>
+          {#each providers as provider (provider.pds)}
+            <button
+              type="button"
+              class="provider-item"
+              disabled={busy}
+              onclick={() => startSignup(provider.pds)}
+            >
+              <div class="provider-info">
+                <span class="provider-name">{provider.name}</span>
+                <span class="provider-note">{provider.note}</span>
+              </div>
+            </button>
+          {/each}
+        </div>
+      {/if}
       <p class="signup-hint">It's free, and brings you back here.</p>
     </div>
 
@@ -914,18 +906,13 @@
     font-size: var(--text-md);
   }
 
-  .signup-picker {
-    position: relative;
-    display: flex;
-  }
-
   .signup-main {
-    flex: 1;
+    width: 100%;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 0.4rem;
-    padding: 0.75rem 1rem;
+    padding: 0.75rem 0.5rem;
     background: var(--color-bg);
     color: var(--color-text);
     border: 1px solid var(--color-border);
@@ -940,23 +927,17 @@
     background: var(--color-bg-secondary);
   }
 
-  .signup-main:disabled {
+  .signup-main:disabled,
+  .provider-item:disabled {
     opacity: 0.65;
     cursor: not-allowed;
   }
 
-  .signup-dropdown {
-    position: absolute;
-    top: 100%;
-    left: 0;
-    right: 0;
-    margin-top: 4px;
-    background: var(--color-bg);
+  .signup-list {
+    margin-top: 0.5rem;
     border: 1px solid var(--color-border);
-    border-radius: 8px;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+    border-radius: 4px;
     overflow: hidden;
-    z-index: 100;
   }
 
   .provider-item {
@@ -974,7 +955,7 @@
     transition: background-color 0.1s;
   }
 
-  .provider-item:hover {
+  .provider-item:hover:not(:disabled) {
     background: var(--color-bg-secondary);
   }
 
