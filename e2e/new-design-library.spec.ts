@@ -243,11 +243,6 @@ test('the piles are there in a narrow window too, and what is typed goes with it
   await find.fill('');
   await expect(page.locator('.pile')).toHaveCount(5);
 });
-  await expect(pile(page, 'Rivers')).toBeVisible();
-  await expect(pile(page, 'Everything')).toHaveCount(0);
-  await page.getByRole('searchbox', { name: 'Find on your Shelf' }).fill('');
-  await expect(page.locator('.pile')).toHaveCount(5);
-});
 
 test('the piles wait for the first load, rather than say there are none', async ({
   authedPage: page,
