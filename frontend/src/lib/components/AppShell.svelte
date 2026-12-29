@@ -26,6 +26,7 @@
   import { shareComposerStore } from '$lib/stores/shareComposer.svelte';
   import { blueskyComposerStore } from '$lib/stores/blueskyComposer.svelte';
   import Sidebar from '$lib/components/Sidebar.svelte';
+  import PlacesEnd from '$lib/components/PlacesEnd.svelte';
   import PlacesBar from '$lib/components/PlacesBar.svelte';
   import { newDesign } from '$lib/stores/newDesign.svelte';
   import { noteClicked } from '$lib/utils/pageGrow';
@@ -99,13 +100,13 @@
   let railEl = $state<HTMLElement>();
   $effect.pre(() => {
     if (!toolbarEl || !scrollEl || !railEl) return;
-    if (newDesign.active) scrollEl.prepend(toolbarEl);
+    if (newDesign.on) scrollEl.prepend(toolbarEl);
     else railEl.before(toolbarEl);
   });
 
   // The navigation switcher ("go to"), which the new design does without.
   $effect(() => {
-    if (newDesign.active) return;
+    if (newDesign.on) return;
     keyboardStore.register({
       key: 'g',
       description: 'Open switcher',
@@ -357,7 +358,7 @@
           searchStore.open();
         } else if (savedSearchStore.available) {
           savedSearchStore.openSearch();
-        } else if (!newDesign.active) {
+        } else if (!newDesign.on) {
           sidebarStore.toggleNavigationDropdown();
         }
       },
@@ -420,8 +421,17 @@
 
   // Before the theme-color effect below, which reads the ground this sets.
   $effect(() => {
-    document.documentElement.classList.toggle('new-design', newDesign.active);
+    document.documentElement.classList.toggle('new-design', newDesign.on);
     return () => document.documentElement.classList.remove('new-design');
+  });
+
+  // A phone's page names stop short of the buttons at the top right, which are
+  // more for some readers (search).
+  let endWidth = $state(0);
+  $effect(() => {
+    if (!endWidth) return;
+    document.documentElement.style.setProperty('--places-end-width', `${endWidth}px`);
+    return () => document.documentElement.style.removeProperty('--places-end-width');
   });
 
   // ── Resizing the navigation rail ─────────────────────────────────────
@@ -551,7 +561,7 @@
   $effect(() => {
     if (!browser) return;
     void preferences.colorScheme;
-    void newDesign.active;
+    void newDesign.on;
     const framed = window.matchMedia(SHELL_FRAMED_QUERY);
     const scheme = window.matchMedia('(prefers-color-scheme: dark)');
     const tags = [...document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')];
@@ -559,7 +569,9 @@
     const restore = () => tags.forEach((tag, i) => (tag.content = authored[i]));
 
     const sync = () => {
-      if (!framed.matches) return restore();
+      // On a phone the new design is on the ground too, but not what's read on it.
+      const reading = document.body.classList.contains('reader-open');
+      if (!framed.matches && (!newDesign.on || reading)) return restore();
       const canvas = getComputedStyle(document.documentElement)
         .getPropertyValue('--color-canvas')
         .trim();
@@ -569,9 +581,12 @@
     sync();
     framed.addEventListener('change', sync);
     scheme.addEventListener('change', sync);
+    const reader = new MutationObserver(sync);
+    reader.observe(document.body, { attributeFilter: ['class'] });
     return () => {
       framed.removeEventListener('change', sync);
       scheme.removeEventListener('change', sync);
+      reader.disconnect();
       restore();
     };
   });
@@ -638,9 +653,11 @@
 
   <SyncLimitBanner />
 
-  <div class="shell-frame" class:places={newDesign.active}>
+  <div class="shell-frame" class:places={newDesign.on}>
     {#if newDesign.active}
       <div class="shell-places"><PlacesBar /></div>
+    {:else if newDesign.on}
+      <div class="shell-end" bind:offsetWidth={endWidth}><PlacesEnd /></div>
     {/if}
 
     <!-- The toolbar strip: the current page's own control bar, on the ground
@@ -990,6 +1007,64 @@
       .shell-scroll:not(:has(:global(.lies-on-ground), :global(.feed-tabs)))
       > .shell-toolbar {
       max-width: 64rem;
+    }
+  }
+
+  /* The same on a phone: the page scrolls with its name, on the ground or as a
+     sheet that comes up from the bottom, and the pill of places is over its foot
+     (MobileBottomBar). */
+  @media (--shell-mobile) {
+    .shell-frame.places {
+      position: relative;
+      padding-top: var(--safe-area-top);
+    }
+
+    /* Level with the page's name, and scrolls away with it. */
+    .shell-end {
+      position: absolute;
+      top: calc(var(--safe-area-top) + 0.75rem);
+      right: 0.75rem;
+      /* Its menu goes over the pill (10). */
+      z-index: 11;
+      --color-text-secondary: var(--ground-dim);
+    }
+
+    :global(body.reader-open) .shell-end {
+      visibility: hidden;
+    }
+
+    /* No drawer: the bar and Feeds' name have what it lists. */
+    .places .shell-rail {
+      display: none;
+    }
+
+    .places .shell-card,
+    .places .shell-scroll {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      padding: 0;
+    }
+
+    .places .shell-toolbar {
+      display: block;
+      --color-text-secondary: var(--ground-dim);
+    }
+
+    .places .shell-page {
+      flex: 1;
+      display: block;
+      min-width: 0;
+      padding-top: 0.5rem;
+      border-radius: 18px 18px 0 0;
+      background: var(--color-bg);
+    }
+
+    .places .shell-page:has(:global(.lies-on-ground)) {
+      padding-top: 0;
+      border-radius: 0;
+      background: none;
     }
   }
 

@@ -14,8 +14,9 @@ Before finishing work, run `npm run check` (types and formatting) and the tests 
   `triggerReactivity()`; read them through `getLabel` / `hasLabel` (`label-sync.md`).
 - **A sync cursor moves only after its rows are written**, and conflicts go by when the reader acted,
   not when it arrived.
-- **Every desktop change works with the new design on and off** until the old sidebar goes. Read
-  `newDesign.active`; in CSS, `html.new-design` (`desktop-design.md`).
+- **Every change works with the new design on and off** until the old one goes, on phones too. Read
+  `newDesign.on` for the look (in CSS, `html.new-design`) and `newDesign.active` for its wide layout
+  (`desktop-design.md`).
 - **An open article is `?read=` on the page it was opened from**, not a route. An effect on
   `$page.url` runs again when a reader opens or closes, so keep it idempotent (`reader.md`).
 - **Whatever a reader host does per item type needs a `'saved'` branch**: a saved article comes back as a
@@ -88,8 +89,8 @@ another way (search, a shell edit), read the one for your area first. They're in
 
 ### Adding a New Route
 
-Add it in `src/routes/`, then to both ways around the app: `PlacesBar.svelte` and the old
-`Sidebar.svelte`.
+Add it in `src/routes/`, then to both ways around the app: the account menu (`PlacesEnd.svelte`; the
+places themselves are `PLACES` in `utils/newDesign.ts`) and the old `Sidebar.svelte`.
 
 ## Environment
 

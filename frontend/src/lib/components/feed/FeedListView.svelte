@@ -103,7 +103,7 @@
 
   // Only while something shows it: the line and the sidebar's dot are for counts off,
   // the new design's dot for both.
-  useFeedsVisit(() => isFeedsHome(page.url) && (!preferences.showUnreadCounts || newDesign.active));
+  useFeedsVisit(() => isFeedsHome(page.url) && (!preferences.showUnreadCounts || newDesign.on));
 
   // The fullscreen reader as a navigation stack (shared with the saved list), so
   // a curated Collection piece opens on top of the edition and Back returns to it.

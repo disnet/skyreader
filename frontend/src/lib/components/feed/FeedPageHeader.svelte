@@ -37,6 +37,9 @@
     showSourceFilter?: boolean;
     hideControls?: boolean;
     onEditChannel?: (id: number) => void;
+    /** A phone's sheets: the sources and channels, and what the list shows. */
+    onOpenSwitcher?: () => void;
+    onOpenOptions?: () => void;
   }
 
   let {
@@ -55,6 +58,8 @@
     showSourceFilter = true,
     hideControls = false,
     onEditChannel,
+    onOpenSwitcher,
+    onOpenOptions,
   }: Props = $props();
 
   // Tick counter to force re-evaluation of relative time
@@ -301,22 +306,40 @@
   {/if}
 {/snippet}
 
-{#if newDesign.active}
+<!-- A phone's: what the list shows opens as a sheet, with the type in it. -->
+{#snippet phoneTools()}
+  {#if layout !== 'sites'}
+    <button class="shown" aria-haspopup="dialog" aria-label="View options" onclick={onOpenOptions}>
+      <span>{isLinkblogView ? order : `${shown} · ${order}`}</span>
+      {#if filtersChanged}<span class="filter-dot" aria-hidden="true"></span>{/if}
+      <Icon name="chevron-down" size={14} />
+    </button>
+  {:else}
+    <span></span>
+  {/if}
+  {#if onLayout}
+    <ViewSwitch label="View" options={layouts} value={layout} onchange={onLayout} />
+  {/if}
+{/snippet}
+
+{#if newDesign.on}
   <div bind:this={headerRef} use:shellToolbar>
-    {#if showTabs}
+    {#if showTabs && newDesign.active}
       <FeedTabs {title} onEditSource={(id) => onEdit?.(id)} onRemoveSource={(id) => onDelete?.(id)}>
         {#if onRefresh}<RefreshButton {lastRefreshAt} {isRefreshing} {onRefresh} />{/if}
         {@render tools()}
       </FeedTabs>
     {:else}
-      <PageTitle {title}>
+      <PageTitle {title} onopen={onOpenSwitcher}>
         {#snippet menu()}
           <!-- Without controls it only says when the reader's offline. -->
           <PageMenu
             {...hideControls ? {} : { lastRefreshAt, isRefreshing, onRefresh, items: menuItems }}
           />
         {/snippet}
-        {#if !hideControls}{@render tools()}{/if}
+        {#if !hideControls}
+          {#if newDesign.active}{@render tools()}{:else}{@render phoneTools()}{/if}
+        {/if}
       </PageTitle>
     {/if}
   </div>
@@ -707,6 +730,14 @@
     line-height: 1.3;
     white-space: nowrap;
     cursor: pointer;
+  }
+
+  /* Its words start where the page does. */
+  @media (--shell-mobile) {
+    .shown {
+      margin-left: -0.5rem;
+      min-height: 2.5rem;
+    }
   }
 
   .shown:hover,

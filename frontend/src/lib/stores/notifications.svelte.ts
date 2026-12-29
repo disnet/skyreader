@@ -186,7 +186,7 @@ function createNotificationsStore() {
       actorAvatar: null,
       sourceUri: `watch:${day}:${latest}`,
       // Where their lane is.
-      canonicalUrl: newDesign.active ? '/home' : '/shelf',
+      canonicalUrl: newDesign.on ? '/home' : '/shelf',
       title: null,
       detail:
         saves.size === 1 ? '1 save you watch has news' : `${saves.size} saves you watch have news`,

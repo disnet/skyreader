@@ -22,7 +22,7 @@ test.describe('new desktop design', () => {
     await expect(places(page)).toBeVisible();
     await expect(page.locator('.sidebar')).toBeHidden();
 
-    await page.getByRole('checkbox', { name: 'Use the new desktop design' }).click();
+    await page.getByRole('checkbox', { name: 'Use the new design' }).click();
     await expect(page.locator('.sidebar')).toBeVisible();
     await expect(places(page)).toHaveCount(0);
 
@@ -107,8 +107,12 @@ test.describe('new desktop design', () => {
     await expect(page.getByRole('dialog')).toBeVisible();
   });
 
-  for (const counts of [true, false]) {
-    test(`the dot on Feeds goes once it is visited, counts ${counts ? 'on' : 'off'}`, async ({
+  for (const [counts, width] of [
+    [true, 1440],
+    [false, 1440],
+    [true, 390],
+  ] as const) {
+    test(`the dot on Feeds goes once it is visited, counts ${counts ? 'on' : 'off'}, ${width}px`, async ({
       authedPage: page,
       testUser,
     }) => {
@@ -116,6 +120,7 @@ test.describe('new desktop design', () => {
       await seedSubscription(testUser, { feedUrl, title: 'A blog' });
       await seedFeedItems(feedUrl, [{ guid: `${feedUrl}/1`, title: 'Just in' }]);
       await seedFeedsVisit(testUser, Date.now() - 2 * 3_600_000);
+      await page.setViewportSize({ width, height: 900 });
       try {
         await setPreferences(page, { unreadCounts: counts });
         await page.goto('/home');
@@ -133,13 +138,18 @@ test.describe('new desktop design', () => {
     });
   }
 
-  test('a phone-sized window keeps the phone layout', async ({ authedPage: page }) => {
+  test('in a phone-sized window the places go to the foot of the page', async ({
+    authedPage: page,
+  }) => {
     await page.goto('/home');
+    const foot = page.locator('.mobile-bottom-bar');
     await expect(places(page)).toBeVisible();
+    await expect(foot).toHaveCount(0);
     await page.setViewportSize({ width: 800, height: 900 });
-    await expect(places(page)).toHaveCount(0);
-    expect(
-      await page.evaluate(() => document.documentElement.classList.contains('new-design'))
-    ).toBe(false);
+    await expect(foot.getByRole('navigation', { name: 'Places' })).toBeVisible();
+    await expect(places(page)).toHaveCount(1);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect(foot).toHaveCount(0);
+    await expect(places(page)).toBeVisible();
   });
 });

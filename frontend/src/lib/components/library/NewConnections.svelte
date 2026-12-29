@@ -226,7 +226,7 @@
       onpointerenter={() => onHover?.(save)}
       onfocusin={() => onHover?.(save)}
     >
-      {#if !newDesign.active}{@render title(vm, save)}{/if}
+      {#if !newDesign.on}{@render title(vm, save)}{/if}
 
       {#if connections.length > 0}
         <ul class="edges" id="edges-{save.rkey}">
@@ -285,7 +285,7 @@
       {/if}
 
       <!-- The news first, then whose it is, as a card on the ground reads. -->
-      {#if newDesign.active}{@render title(vm, save)}{/if}
+      {#if newDesign.on}{@render title(vm, save)}{/if}
       <span class="meta">
         <span class="meta-text">
           {#if shelfByline(save)}<span class="site">{shelfByline(save)}</span><span

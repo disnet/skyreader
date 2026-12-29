@@ -1194,6 +1194,52 @@
     display: inline-flex;
   }
 
+  /* A phone's are a row each: the title, and the picture running in from the right. */
+  @media (--shell-mobile) {
+    .tile {
+      height: auto;
+    }
+
+    .tile .bookmark-content {
+      min-height: 6.25rem;
+      flex-direction: row-reverse;
+    }
+
+    .top {
+      flex: 0 0 36%;
+      position: relative;
+      border-radius: 0 14px 14px 0;
+      mask-image: linear-gradient(to left, #000 60%, transparent);
+    }
+
+    /* Out of the flow, so the words set the height. */
+    .top img {
+      position: absolute;
+      inset: 0;
+    }
+
+    .top:has(p) {
+      display: none;
+    }
+
+    .tile .row-text {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 0.5rem;
+      padding: 0.875rem 1rem;
+    }
+
+    .top:has(p) ~ .row-text .bookmark-title {
+      padding-right: 2rem;
+    }
+
+    .tile .bookmark-title {
+      font-size: var(--text-lg);
+    }
+  }
+
   .tile .card-actions {
     border-radius: 8px;
     background: var(--color-bg);

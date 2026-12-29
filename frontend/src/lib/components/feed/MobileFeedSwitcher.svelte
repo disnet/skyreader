@@ -35,6 +35,8 @@
   interface Props {
     onclose: () => void;
     currentTitle: string;
+    /** Leaves out the other places, which the new design has in its bar. */
+    onlyFeeds?: boolean;
     /** Whether the hosting sheet is showing. The sheet keeps this component
      *  mounted between opens (BottomSheet `keepMounted`), so the unmount that
      *  used to clear per-open state no longer happens — this is what tells us
@@ -44,7 +46,14 @@
     onCreateChannel?: (type?: 'feed' | 'saved') => void;
   }
 
-  let { onclose, currentTitle, open = true, onEditChannel, onCreateChannel }: Props = $props();
+  let {
+    onclose,
+    currentTitle,
+    onlyFeeds = false,
+    open = true,
+    onEditChannel,
+    onCreateChannel,
+  }: Props = $props();
 
   let searchQuery = $state('');
 
@@ -243,7 +252,7 @@
     const everythingItem: NavItem = {
       type: 'view',
       id: 'all',
-      label: 'Feeds',
+      label: onlyFeeds ? 'All sources' : 'Feeds',
       count: totalUnread,
       icon: 'inbox',
     };
@@ -481,7 +490,9 @@
       });
     }
 
-    return sections;
+    return onlyFeeds
+      ? sections.filter((s) => ['everything', 'channels', 'sources'].includes(s.groupId ?? ''))
+      : sections;
   });
 
   // A kept-mounted sheet must not keep its largest branch reactive while it is

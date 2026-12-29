@@ -89,7 +89,7 @@
       onpointerenter={() => onHover?.(save)}
       onfocusin={() => onHover?.(save)}
     >
-      {#if !newDesign.active}{@render title(vm, save)}{/if}
+      {#if !newDesign.on}{@render title(vm, save)}{/if}
 
       <ul class="events">
         {#each events as event, i (i)}
@@ -109,7 +109,7 @@
       </ul>
 
       <!-- The news first, then whose it is, as a card on the ground reads. -->
-      {#if newDesign.active}{@render title(vm, save)}{/if}
+      {#if newDesign.on}{@render title(vm, save)}{/if}
       <span class="meta">
         <span class="meta-text">
           {#if shelfByline(save)}<span class="site">{shelfByline(save)}</span><span

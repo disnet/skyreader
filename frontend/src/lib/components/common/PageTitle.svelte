@@ -1,8 +1,9 @@
 <script lang="ts">
-  // What a page of the new desktop design opens with: its name on the ground, as
+  // What a page of the new design opens with: its name on the ground, as
   // Home has its greeting, and at the right the few things that change how it's
   // shown. It scrolls away with the page.
   import type { Snippet } from 'svelte';
+  import Icon from '$lib/components/Icon.svelte';
 
   interface Props {
     title: string;
@@ -10,16 +11,27 @@
     menu?: Snippet;
     /** A quiet line under the name. */
     note?: Snippet;
+    /** The name opens what else this page can show (a phone's Feeds). */
+    onopen?: () => void;
     children?: Snippet;
   }
 
-  let { title, menu, note, children }: Props = $props();
+  let { title, menu, note, onopen, children }: Props = $props();
 </script>
 
 <header class="page-title">
   <div class="row">
     <div class="name">
-      <h1 {title}>{title}</h1>
+      {#if onopen}
+        <h1>
+          <button type="button" aria-haspopup="dialog" onclick={onopen}>
+            <span>{title}</span>
+            <Icon name="chevron-down" size={20} />
+          </button>
+        </h1>
+      {:else}
+        <h1 {title}>{title}</h1>
+      {/if}
       {@render menu?.()}
     </div>
     {#if children}
@@ -70,6 +82,36 @@
     color: var(--color-text);
   }
 
+  h1 button {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    max-width: 100%;
+    min-height: 2.75rem;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+  }
+
+  h1 button span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  h1 button :global(.icon) {
+    flex: none;
+    color: var(--ground-dim);
+  }
+
+  h1 button:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+    border-radius: 8px;
+  }
+
   .tools {
     display: flex;
     align-items: center;
@@ -78,5 +120,36 @@
 
   .note > :global(*) {
     margin-bottom: 0;
+  }
+
+  /* A phone: the name is large and has the first row with the buttons at its end
+     (PlacesEnd); the rest is under it. */
+  @media (--shell-mobile) {
+    .row {
+      flex-wrap: wrap;
+      gap: 0.5rem 1rem;
+    }
+
+    .name {
+      flex: 1 0 100%;
+      min-height: 2.875rem;
+      padding-right: var(--places-end-width);
+    }
+
+    h1 {
+      font-size: var(--phone-title);
+      font-weight: var(--weight-bold);
+    }
+
+    /* Two lines rather than cut short; a feed's is cut, beside its chevron. */
+    h1[title] {
+      white-space: normal;
+    }
+
+    .tools {
+      flex: 1;
+      flex-wrap: wrap;
+      justify-content: space-between;
+    }
   }
 </style>

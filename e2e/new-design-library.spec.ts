@@ -223,21 +223,25 @@ test('a pile’s menu edits and deletes its collection', async ({ authedPage: pa
   await expect(page.locator('.pile')).toHaveCount(4);
 });
 
-test('a filter and a selection from a narrow window don’t hide the piles', async ({
+test('the piles are there in a narrow window too, and what is typed goes with it', async ({
   authedPage: page,
   testUser,
 }) => {
   await seedPiles(testUser);
   await page.setViewportSize({ width: 800, height: 900 });
   await page.goto('/shelf');
-  await page.getByRole('button', { name: 'Books', exact: true }).click();
-  await expect(page.getByText('Nothing matches')).toBeVisible();
-  await page.getByRole('button', { name: 'All', exact: true }).click();
-  await page.getByRole('button', { name: 'Select', exact: true }).click();
-  await page.getByRole('button', { name: 'PDFs', exact: true }).click();
-  await page.setViewportSize({ width: 1440, height: 900 });
   await expect(page.locator('.pile')).toHaveCount(5);
-  await expect(page.getByRole('toolbar', { name: 'Selection' })).toHaveCount(0);
+  // Both widths show what was found, and then the piles again.
+  const find = page.getByRole('searchbox', { name: 'Find on your Shelf' });
+  await find.fill('riv');
+  const found = page.getByRole('button', { name: /^Rivers/ });
+  await expect(found).toBeVisible();
+  await expect(page.locator('.pile')).toHaveCount(0);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(found).toBeVisible();
+  await expect(page.locator('.pile')).toHaveCount(0);
+  await find.fill('');
+  await expect(page.locator('.pile')).toHaveCount(5);
 });
 
 test('the piles wait for the first load, rather than say there are none', async ({

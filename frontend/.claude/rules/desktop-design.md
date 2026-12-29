@@ -2,10 +2,10 @@
 paths:
   - 'src/lib/stores/newDesign.svelte.ts'
   - 'src/lib/stores/beside.svelte.ts'
-  - 'src/lib/components/{AppShell,PlacesBar,Sidebar,NavigationDropdown}.svelte'
+  - 'src/lib/components/{AppShell,PlacesBar,PlacesEnd,Sidebar,NavigationDropdown}.svelte'
   - 'src/lib/components/common/{PageTitle,ViewSwitch}.svelte'
   - 'src/lib/components/beside/**'
-  - 'src/lib/components/feed/{FeedTabs,SourcesPanel,HomeDesk,HomeLookBack,HomeLaneCard,HomePage,ReaderPages,ReaderSpines,ReaderEnd,DeskTile,DeskFind,DeskRest,SavedReader,SavedCard,ShareMenu}.svelte'
+  - 'src/lib/components/feed/{FeedTabs,SourcesPanel,HomeDesk,HomeLookBack,HomeLaneCard,MobileBottomBar,MobileFeedSwitcher,HomePage,ReaderPages,ReaderSpines,ReaderEnd,DeskTile,DeskFind,DeskRest,SavedReader,SavedCard,ShareMenu}.svelte'
   - 'src/lib/components/feed/openPage.ts'
   - 'src/lib/components/shelf/{ShelfPage,ShelfPiles}.svelte'
   - 'src/lib/components/shelf/pile.ts'
@@ -17,11 +17,19 @@ paths:
 
 # The new desktop design
 
-On for everyone in a framed window. A switch in Settings › Reading goes back to the old sidebar for
+On for everyone. A switch in Settings › Reading goes back to the old design for
 now (`preferences.oldDesign` in storage, device-local; `preferences.newDesign` in code). E2E tests
-get the new design too; one about the sidebar says `test.use({ oldDesign: true })`. Read `newDesign.active` (`stores/newDesign.svelte.ts`), which
-is also false in the phone layout; in CSS, `html.new-design`. `AppShell` then draws `PlacesBar`
-across the top, and `Sidebar` lists nothing. It stays mounted, since it hosts the add, channel and
+get the new design too; one about the sidebar says `test.use({ oldDesign: true })`. In `stores/newDesign.svelte.ts`,
+`newDesign.on` is the look, on phones too (in CSS, `html.new-design`), and `newDesign.active` its wide
+layout: the bar across the top, spines, reading beside notes.
+
+In the phone layout the places are a pill at the foot (`MobileBottomBar`) and the rest is `PlacesEnd`
+at the top right, which page names stop short of (`--places-end-width`). The window scrolls. Feeds'
+name opens its sources and channels (`MobileFeedSwitcher` with `onlyFeeds`), and Home's Desk is swiped
+through (`HomeDesk`'s `swiped`). A sheet runs to the screen's edges, so what's on one keeps
+`--sheet-gutter` off them. What follows is the wide layout.
+
+`AppShell` draws `PlacesBar` across the top, and `Sidebar` lists nothing. It stays mounted, since it hosts the add, channel and
 edit dialogs. Feeds and its channels open with `FeedTabs` instead of a name: the sources
 (`SourcesPanel`) as the first tab, then a tab for each channel.
 `placeFor(url)` says which place a page belongs to.
@@ -90,5 +98,5 @@ Full screen belongs to `ReaderPages` (`at.full`, `at.setFull`): `body.reader-ful
 bar, and the page stands alone in the middle (`fullLayout`). It's never the browser's own full screen, and
 what covers the window already (pages, a book) has none. The old design and phones keep theirs.
 
-Every desktop change has to work with the switch on and off until the old shell goes. See
+Every change has to work with the switch on and off until the old shell goes. See
 [the plan](../../../docs/plans/NEW_DESKTOP_DESIGN.md).

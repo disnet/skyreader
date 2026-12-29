@@ -102,12 +102,12 @@
   let collectionId = $derived.by(() => {
     const id = page.url.searchParams.get('collection');
     // The new design's own two piles; elsewhere, just the Shelf.
-    return !newDesign.active && (id === EVERYTHING || id === LOOSE) ? null : id;
+    return !newDesign.on && (id === EVERYTHING || id === LOOSE) ? null : id;
   });
   let collection = $derived(collectionId ? shelfStore.find(collectionId) : undefined);
 
   // The new design: the piles, or one of them open.
-  let hasPiles = $derived(newDesign.active && shelfStore.collections.length > 0);
+  let hasPiles = $derived(newDesign.on && shelfStore.collections.length > 0);
   let front = $derived(hasPiles && !collectionId);
   let looseOpen = $derived(hasPiles && collectionId === LOOSE);
   let loose = $derived(
@@ -121,7 +121,7 @@
     Boolean(collectionId) && !collection && collectionId !== EVERYTHING && collectionId !== LOOSE
   );
   let waiting = $derived(
-    newDesign.active && Boolean(auth.user) && (!shelfStore.ready || (unknown && shelfStore.loading))
+    newDesign.on && Boolean(auth.user) && (!shelfStore.ready || (unknown && shelfStore.loading))
   );
 
   let kind = $state<ShelfKindFilter>('all');
@@ -141,7 +141,7 @@
     if (prevCollectionId !== undefined && id !== prevCollectionId) {
       sortChoice = null;
       editing = false;
-      if (newDesign.active) {
+      if (newDesign.on) {
         query = '';
         kind = 'all';
       }
@@ -552,6 +552,7 @@
 {#snippet bar()}
   <div class="bar">
     {#if front}
+      {#if mobileStore.isMobile}<h1>Shelf</h1>{/if}
       {@render find('Find on your Shelf')}
     {:else}
       {#if hasPiles}
@@ -613,8 +614,8 @@
   {/if}
 {/snippet}
 
-<div class="shelf-page" class:lies-on-ground={newDesign.active}>
-  {#if !newDesign.active}
+<div class="shelf-page" class:lies-on-ground={newDesign.on}>
+  {#if !newDesign.on}
     <header class="shelf-header" use:shellToolbar>
       <div class="header-inner">
         <NavigationDropdown currentTitle="Shelf" />
@@ -644,7 +645,7 @@
 
   <div class="shelf-body" class:selecting>
     <!-- Select sits where the Queue's does: on the Library switch's row. -->
-    {#if newDesign.active}
+    {#if newDesign.on}
       {@render bar()}
     {:else}
       <div class="library-intro-row">
@@ -653,7 +654,7 @@
       </div>
     {/if}
 
-    {#if !newDesign.active}
+    {#if !newDesign.on}
       <ShelfCollectionNav
         {collectionId}
         onSelect={selectCollection}
@@ -664,10 +665,10 @@
     <!-- Where all saves live, as on the Queue: Everything's link, where an
          opened collection has its own. Hidden, not unmounted, while a
          collection is open, so going back to Everything doesn't refetch it. -->
-    {#if !newDesign.active}
+    {#if !newDesign.on}
       {@render backing()}
     {:else if front}
-      <h1 class="sr-only">Shelf</h1>
+      {#if !mobileStore.isMobile}<h1 class="sr-only">Shelf</h1>{/if}
     {:else if !collection && !waiting}
       <div class="everything-head">
         {#if hasPiles}<h1 tabindex="-1">{looseOpen ? 'Not in a collection' : 'Everything'}</h1>{/if}
@@ -716,7 +717,7 @@
         {:else}
           <div class="collection-title-row">
             <h1 class="collection-title" tabindex="-1">{collection.name}</h1>
-            {#if !newDesign.active}
+            {#if !newDesign.on}
               <button
                 class="text-btn"
                 onclick={startEdit}
@@ -797,7 +798,7 @@
     />
 
     <!-- The lanes step aside in select mode: a tap there would open, not select. -->
-    {#if continueItems.length > 0 && !selecting && !newDesign.active}
+    {#if continueItems.length > 0 && !selecting && !newDesign.on}
       <HomeLane
         title="Continue reading"
         icon="clock"
@@ -810,7 +811,7 @@
       />
     {/if}
 
-    {#if connectedSaves.length > 0 && !selecting && !newDesign.active}
+    {#if connectedSaves.length > 0 && !selecting && !newDesign.on}
       <NewConnections
         entries={connectedSaves}
         onOpen={open}
@@ -820,7 +821,7 @@
       />
     {/if}
 
-    {#if watchedSaves.length > 0 && !selecting && !newDesign.active}
+    {#if watchedSaves.length > 0 && !selecting && !newDesign.on}
       <WatchedUpdates
         entries={watchedSaves}
         onOpen={open}
@@ -830,7 +831,7 @@
       />
     {/if}
 
-    {#if allEntries.length > 0 && !newDesign.active}
+    {#if allEntries.length > 0 && !newDesign.on}
       <div class="controls-wrap">
         <div class="controls">
           <input
@@ -908,7 +909,7 @@
         />
       {/if}
     {:else}
-      {#if !newDesign.active && !collection && !selecting && (inProgress.length > 0 || connectedSaves.length > 0)}
+      {#if !newDesign.on && !collection && !selecting && (inProgress.length > 0 || connectedSaves.length > 0)}
         <h2 class="section-label">Everything</h2>
       {/if}
       <div class={view === 'grid' ? 'grid' : 'list'}>
@@ -1102,6 +1103,45 @@
     letter-spacing: var(--tracking-tight);
   }
 
+  /* The name, or the way back, has the first row with the buttons at the end of it
+     (PlacesEnd); the rest is under it. */
+  @media (--shell-mobile) {
+    :global(html.new-design) .shelf-page {
+      padding-top: 0;
+    }
+
+    .bar {
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+
+    .bar > :is(h1, .up) {
+      display: flex;
+      align-items: center;
+      min-height: 2.875rem;
+    }
+
+    .bar > h1 {
+      flex: 1 0 100%;
+      padding-right: var(--places-end-width);
+      font-size: var(--phone-title);
+      font-weight: var(--weight-bold);
+    }
+
+    .bar .find,
+    .tools {
+      flex: 1 0 100%;
+    }
+
+    .tools {
+      flex-wrap: wrap;
+    }
+
+    .tools > :global(.view-switch) {
+      margin-left: auto;
+    }
+  }
+
   h1:focus {
     outline: none;
   }
@@ -1177,6 +1217,13 @@
     font-size: var(--text-md);
   }
 
+  @media (--shell-mobile) {
+    /* Below 16px, iOS zooms the page to the field. */
+    .find input {
+      font-size: 1rem;
+    }
+  }
+
   .find input::placeholder {
     color: var(--ground-dim);
     opacity: 1;
@@ -1250,6 +1297,13 @@
   :global(html.new-design) .grid {
     grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
     gap: 1rem;
+  }
+
+  @media (--shell-mobile) {
+    :global(html.new-design) .grid {
+      grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+      gap: 0.75rem;
+    }
   }
 
   /* Its rows lie on a sheet of their own. */

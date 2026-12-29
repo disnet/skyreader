@@ -1,7 +1,7 @@
 # The new desktop design
 
 The desktop app takes after the iPhone app: you arrive at the Desk, on a tinted ground, and pages
-open in columns. Phones and touch tablets keep the layout they have. No backend changes.
+open in columns. Phones and touch tablets followed in December 2026, last below. No backend changes.
 
 It ships in pieces behind a switch (Settings › Reading), each leaving the app usable:
 
@@ -92,3 +92,16 @@ end of the piece (`ReaderEnd`). The daily magazine's reader keeps its own bar.
 - A piece newly opened goes to the front of the Desk; a link's page goes right after the one it's in.
   The reader puts them in another order by dragging a spine, or a page by its top row.
 - A page is only open if the reader opened it: one on most screens, the last two on a wide one.
+
+## On phones and touch tablets
+
+The same design in the phone layout, after the iPhone app. The switch in Settings covers both.
+
+- The places are a pill at the foot of the page, which goes as you scroll down. Search, +, the bell
+  and the account menu are at the top right, and scroll away with the page's name.
+- A page's name is large and has the first row; what changes the list is under it. In Feeds, the
+  name opens the sources and channels, and "Unread · Newest" the view options.
+- On Home every piece on the Desk lies open, one to a swipe, with no spines. The box to paste a link
+  isn't there (+ does it), and Customize is at the foot.
+- The Queue is rows, the Shelf two piles across, Highlights cards in one column.
+- The reading page is as it was: the page and the ground under it.

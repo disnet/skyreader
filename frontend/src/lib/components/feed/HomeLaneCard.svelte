@@ -57,7 +57,7 @@
 
   // The Queue's tiles do the same (SavedCard).
   const own = useOwnWords(() =>
-    newDesign.active && !showCover && !opening && rkey ? { rkey, title } : null
+    newDesign.on && !showCover && !opening && rkey ? { rkey, title } : null
   );
   let words = $derived(opening ?? own.words);
 

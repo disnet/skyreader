@@ -1445,17 +1445,17 @@
 
         <div class="panel">
           <div class="panel-head">
-            <h3>Desktop design</h3>
+            <h3>Design</h3>
           </div>
           <div class="row">
             <SettingToggle
-              label="Use the new desktop design"
+              label="Use the new design"
               checked={preferences.newDesign}
               onchange={(on) => preferences.setNewDesign(on)}
             >
-              Your places are in a bar at the top, and what you read opens as a page beside your
-              notes and the rest of your Desk. Turn it off to go back to the sidebar for now. For
-              wide windows, and only on this device.
+              Your places are in a bar, at the top of a wide window and at the bottom on a phone,
+              and what you're reading lies open on Home. Turn it off to go back to the old design
+              for now, only on this device.
             </SettingToggle>
           </div>
         </div>
@@ -2966,7 +2966,8 @@
 
   @media (--shell-mobile) {
     .settings-page {
-      padding: 0.5rem 0 calc(var(--bottom-bar-height) + var(--safe-area-bottom) + 1.5rem);
+      padding: 0.5rem var(--sheet-gutter, 0)
+        calc(var(--bottom-bar-height) + var(--safe-area-bottom) + 1.5rem);
     }
   }
 

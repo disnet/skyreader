@@ -289,7 +289,7 @@
   });
   // From your highlights: a few passages, and where they're from.
   let passages = $derived.by((): Passage[] => {
-    const entries = newDesign.active ? highlightReviewStore.passages : [];
+    const entries = newDesign.on ? highlightReviewStore.passages : [];
     if (entries.length === 0) return [];
     const lookups = buildHighlightSourceLookups(
       articlesStore.allArticles,
@@ -368,7 +368,7 @@
   // What the top of the page shows already: the Desk, in the new desktop design.
   let shownAbove = $derived(
     new Set(
-      newDesign.active
+      newDesign.on
         ? deskStore.entries.flatMap((e) =>
             e.progressKeys.flatMap((k) => savesStore.find(k)?.rkey ?? [])
           )
@@ -726,7 +726,7 @@
         metaLabel: minutes ? `${formatReadTime(minutes)} read` : null,
         progress: null,
         read: itemLabelsStore.isRead(pick.key),
-        opening: newDesign.active ? laneOpening(a.summary, a.title) : undefined,
+        opening: newDesign.on ? laneOpening(a.summary, a.title) : undefined,
       };
     }
     const d = pick.item;
@@ -744,7 +744,7 @@
       metaLabel: minutes ? `${formatReadTime(minutes)} read` : null,
       progress: null,
       read: itemLabelsStore.isSocialRead(pick.key),
-      opening: newDesign.active ? laneOpening(d.description || d.textContent, d.title) : undefined,
+      opening: newDesign.on ? laneOpening(d.description || d.textContent, d.title) : undefined,
     };
   }
   let followedItems = $derived(followedPicks.map(followedVM));
@@ -792,7 +792,7 @@
   // channels), as opposed to the follows lane, which a new account can have on
   // day one.
   let hasLibraryLane = $derived(
-    (!newDesign.active && continueItems.length > 0) ||
+    (!newDesign.on && continueItems.length > 0) ||
       backAgainEntries.length > 0 ||
       randomItems.length > 0 ||
       recentItems.length > 0 ||
@@ -820,7 +820,7 @@
 
   // What's on the Desk, for the new design (see "The Desk at the top").
   let deskEntries = $derived(
-    newDesign.active ? deskStore.entries.filter((entry) => !isPutAway(entry)) : []
+    newDesign.on ? deskStore.entries.filter((entry) => !isPutAway(entry)) : []
   );
 
   // First run: an account with no sources and nothing in its library. Home then
@@ -863,12 +863,12 @@
   // before the lanes (HomeLookBack).
   let builtInSections = $derived.by((): HomeSectionOption[] => [
     { id: HOME_SECTION.welcome, label: 'Welcome tour', icon: 'book-open' },
-    ...(newDesign.active
+    ...(newDesign.on
       ? LOOK_BACK
       : [{ id: HOME_SECTION.continue, label: 'Continue reading', icon: 'clock' as const }]),
     { id: HOME_SECTION.recent, label: 'Recently saved', icon: 'bookmark' },
     { id: HOME_SECTION.followed, label: 'New from what you follow', icon: 'rss' },
-    ...(newDesign.active ? [] : [LOOK_BACK[1]]),
+    ...(newDesign.on ? [] : [LOOK_BACK[1]]),
     ...(auth.isAuthenticated
       ? [
           { id: HOME_SECTION.connections, label: 'New connections', icon: 'semble' as const },
@@ -879,7 +879,7 @@
           },
         ]
       : []),
-    ...(newDesign.active
+    ...(newDesign.on
       ? []
       : [
           {
@@ -947,7 +947,7 @@
         return magazineStore.magazines.length > 0 || savesStore.articles.length > 0;
       // What HighlightReviewCard itself waits for.
       case HOME_SECTION.highlights:
-        if (newDesign.active) return passages.length > 0;
+        if (newDesign.on) return passages.length > 0;
         return highlightReviewStore.status === 'available' && highlightReviewStore.dueCount > 0;
       case HOME_SECTION.continue:
         return continueItems.length > 0;
@@ -1081,7 +1081,7 @@
   // Archived in the reader that just closed: off the Desk itself, or the next
   // cold start shows it until the labels are in.
   $effect(() => {
-    if (newDesign.active && cacheHydrated && !readerItem) untrack(() => deskStore.tidy(''));
+    if (newDesign.on && cacheHydrated && !readerItem) untrack(() => deskStore.tidy(''));
   });
   /** The paragraph a piece was left at; null when that was a page of an original PDF. */
   function placeIn(keys: string[]): number | null {
@@ -1160,7 +1160,7 @@
   // already warm, and the live lanes are there on the first frame.
   const SNAPSHOT_HOLD_MS = 4000;
   const ofThisDesign = (kept: HomeSnapshot | null) =>
-    kept && !!kept.newDesign === newDesign.active ? kept : null;
+    kept && !!kept.newDesign === newDesign.on ? kept : null;
   const snapshotOwner = auth.user?.did ?? null;
   const snapshot: HomeSnapshot | null =
     browser && snapshotOwner && (appManager.phase === 'idle' || appManager.phase === 'hydrating')
@@ -1193,7 +1193,7 @@
       ? snapshot.sections.filter(
           (section) =>
             !hiddenSections.has(section.id) &&
-            !(newDesign.active && section.id === HOME_SECTION.continue)
+            !(newDesign.on && section.id === HOME_SECTION.continue)
         )
       : []
   );
@@ -1304,7 +1304,7 @@
   function snapshotSectionFor(id: string): SnapshotSection | null {
     switch (id) {
       case HOME_SECTION.highlights:
-        if (!newDesign.active) return { id };
+        if (!newDesign.on) return { id };
         return snapshotLane(id, 'From your highlights', 'highlighter', passages.map(passageTile));
       case HOME_SECTION.welcome:
       case HOME_SECTION.magazine:
@@ -1408,10 +1408,10 @@
         : {
             v: 1,
             savedAt: Date.now(),
-            ...(newDesign.active ? { newDesign: true } : {}),
+            ...(newDesign.on ? { newDesign: true } : {}),
             sections: visibleSectionIds
               // One with nothing to show would stand between two that pair up.
-              .filter((id) => !newDesign.active || laneHasItems(id))
+              .filter((id) => !newDesign.on || laneHasItems(id))
               .map(snapshotSectionFor)
               .filter((section): section is SnapshotSection => section !== null),
             sample: nextSample ?? [],
@@ -1460,7 +1460,7 @@
       onOpen={openWelcome}
       onDismiss={hiddenSections.has(id) ? undefined : () => toggleSection(id)}
     />
-  {:else if newDesign.active && LOOK_BACK.some((section) => section.id === id)}
+  {:else if newDesign.on && LOOK_BACK.some((section) => section.id === id)}
     {@const together = lookBackTogether && !hiddenSections.has(id)}
     {#if together ? id === lookBackFirst : laneHasItems(id)}
       <HomeLookBack
@@ -1633,8 +1633,8 @@
   {/if}
 {/snippet}
 
-<div class="home-page" class:lies-on-ground={newDesign.active}>
-  {#if !newDesign.active}
+<div class="home-page" class:lies-on-ground={newDesign.on}>
+  {#if !newDesign.on}
     <header class="home-header" use:shellToolbar>
       <div class="header-inner">
         <NavigationDropdown currentTitle="Home" />
@@ -1650,16 +1650,19 @@
         <h1 class="masthead-greeting">{isFirstRun ? 'Welcome to Skyreader' : greeting}</h1>
       </div>
 
-      <!-- In the phone layout the toolbar strip is gone (mobile uses the bottom bar), so
+      <!-- The new design has it at the foot of a phone's page.
+           In the phone layout the toolbar strip is gone (mobile uses the bottom bar), so
            the button rides in the masthead there instead. -->
-      <div class="masthead-customize">{@render customizeButton()}</div>
+      {#if !(newDesign.on && mobileStore.isMobile)}
+        <div class="masthead-customize">{@render customizeButton()}</div>
+      {/if}
 
       <!-- Saving stays one paste away after the first run's box is gone; + opens
            the Add dialog for everything else (follow, import, upload). The first
            run has its own, larger box, so not twice, and not before Home knows
            which it is (a new account's would show, then give way to the first
            run's). -->
-      {#if auth.isAuthenticated && !isFirstRun && (libraryKnown || hasAnyLane || showSnapshot)}
+      {#if auth.isAuthenticated && !isFirstRun && !(newDesign.on && mobileStore.isMobile) && (libraryKnown || hasAnyLane || showSnapshot)}
         <div class="masthead-add">
           <SaveLinkPanel compact placeholder="Paste a link to save it" />
           <button
@@ -1675,7 +1678,7 @@
       {/if}
     </div>
 
-    {#if deskPieces.length > 0 || (newDesign.active && (savesStore.articles.length > 0 || snapshotSections.some((section) => section.lane)))}
+    {#if deskPieces.length > 0 || (newDesign.on && (savesStore.articles.length > 0 || snapshotSections.some((section) => section.lane)))}
       <HomeDesk pieces={deskPieces} onOpen={(key) => (openingDeskKey = key)} onPick={pickForDesk} />
     {/if}
 
@@ -1685,7 +1688,7 @@
       {#each snapshotSections as section (section.id)}
         {#if section.lane}
           {@const lane = section.lane}
-          {#if newDesign.active && LOOK_BACK.some((o) => o.id === section.id)}
+          {#if newDesign.on && LOOK_BACK.some((o) => o.id === section.id)}
             {@const at = snapshotSections.indexOf(section)}
             {@const isBeside = (other?: SnapshotSection) =>
               LOOK_BACK.some((o) => o.id === other?.id)}
@@ -1722,9 +1725,9 @@
       {#if !hiddenSections.has(HOME_SECTION.welcome)}
         {@render homeSection(HOME_SECTION.welcome)}
       {/if}
-      {#if newDesign.active && !hiddenSections.has(HOME_SECTION.recent)}
+      {#if newDesign.on && !hiddenSections.has(HOME_SECTION.recent)}
         <HomeLane title="Recently saved" icon="bookmark" items={[]} loading onOpen={() => {}} />
-      {:else if !newDesign.active && !hiddenSections.has(HOME_SECTION.continue)}
+      {:else if !newDesign.on && !hiddenSections.has(HOME_SECTION.continue)}
         <HomeLane title="Continue reading" icon="clock" items={[]} loading onOpen={() => {}} />
       {/if}
       {#if !hiddenSections.has(HOME_SECTION.random)}
@@ -1844,6 +1847,10 @@
       )}
   />
 
+  {#if newDesign.on && mobileStore.isMobile && !isFirstRun}
+    <div class="foot-customize">{@render customizeButton()}</div>
+  {/if}
+
   {#if mobileStore.isMobile && !readerItem}
     <MobileBottomBar
       controlsVisible={scrollDirection.controlsVisible}
@@ -1948,6 +1955,23 @@
     .home-page {
       padding-top: 0.5rem;
       padding-bottom: calc(var(--bottom-bar-height) + var(--safe-area-bottom) + 1rem);
+    }
+  }
+
+  .foot-customize {
+    display: flex;
+    justify-content: center;
+    padding: 0.5rem 0 1rem;
+  }
+
+  @media (--shell-mobile) {
+    .lies-on-ground .masthead {
+      padding-right: calc(var(--places-end-width) - 0.25rem);
+    }
+
+    .lies-on-ground .masthead-greeting {
+      font-size: var(--phone-title);
+      font-weight: var(--weight-bold);
     }
   }
 

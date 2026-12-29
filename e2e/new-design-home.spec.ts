@@ -413,7 +413,9 @@ test.describe('Home as the Desk', () => {
           ?.at(1)
       );
     await expect.poll(kept).toContain('"newDesign":true');
-    await page.setViewportSize({ width: 420, height: 900 });
+    await page.goto('/settings/reading');
+    await page.getByRole('checkbox', { name: 'Use the new design' }).click();
+    await page.goto('/home');
     await expect.poll(kept).not.toContain('"newDesign":true');
   });
 

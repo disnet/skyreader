@@ -311,11 +311,39 @@ html {
   }
 }
 
-/* The new desktop design (AppShell sets the class) lays the frame on the
+/* The new design (AppShell sets the class) lays the app on the
    reader's own tinted ground. */
 html.new-design {
-  --places-bar-height: 4rem;
   --color-canvas: var(--ground);
+}
+
+@media (--shell-framed) {
+  html.new-design {
+    --places-bar-height: 4rem;
+  }
+}
+
+/* A phone's page scrolls with the window, so the ground is the document's. Under
+   the reader it's the reader's paper: browsers paint their own bars from it. */
+@media (--shell-mobile) {
+  html.new-design {
+    --bottom-bar-height: 4.25rem;
+    /* The sheet runs to the screen's edges, so what's on it keeps off them. */
+    --sheet-gutter: 1rem;
+    --phone-title: clamp(1.25rem, 6.4vw, 1.75rem);
+    /* As AppShell measures the buttons at the top right. */
+    --places-end-width: 8.5rem;
+  }
+
+  html.new-design.has-app-shell,
+  html.new-design.has-app-shell body {
+    background: var(--ground);
+  }
+
+  html.new-design.has-app-shell:has(body.reader-open),
+  html.new-design.has-app-shell body.reader-open {
+    background: var(--color-bg);
+  }
 }
 
 /* A page of the new design that lies on the ground instead of in the shell's

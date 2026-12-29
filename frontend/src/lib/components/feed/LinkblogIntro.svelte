@@ -66,7 +66,7 @@
     flex-direction: column;
     gap: 0.5rem;
     padding: 0.875rem 1rem;
-    margin-bottom: 1.5rem;
+    margin: 0 var(--sheet-gutter, 0) 1.5rem;
     background: var(--color-bg-secondary);
     border: 1px solid var(--color-border);
     border-radius: 10px;

@@ -338,11 +338,10 @@ test.describe('highlight review', () => {
     await authedPage.goto('/highlights/review');
     await expect(authedPage.getByText(`1 of ${DECK_SIZE}`)).toBeVisible({ timeout: 15_000 });
 
-    // The installed PWA has no back button, so the bar's switcher is the only
+    // The installed PWA has no back button, so the bar of places is the only
     // in-app way out of the deck.
-    const bar = authedPage.locator('.mobile-bottom-bar');
+    const bar = authedPage.getByRole('navigation', { name: 'Places' });
     await expect(bar).toBeVisible();
-    await expect(bar.getByRole('button', { name: 'Switch feed' })).toContainText('Review');
 
     // The card clears the bar rather than sitting under it. Polled: the resize
     // redeals the deck, so the card may not be mounted on the first look.
@@ -350,15 +349,14 @@ test.describe('highlight review', () => {
       .poll(() =>
         authedPage.evaluate(() => {
           const card = document.querySelector('.review-body .deck-card');
-          const chrome = document.querySelector('.mobile-bottom-bar');
+          const chrome = document.querySelector('nav[aria-label="Places"]');
           if (!card || !chrome) return null;
           return chrome.getBoundingClientRect().top - card.getBoundingClientRect().bottom;
         })
       )
       .toBeGreaterThan(0);
 
-    await bar.getByRole('button', { name: 'Switch feed' }).click();
-    await authedPage.getByRole('button', { name: 'Highlights', exact: true }).click();
+    await bar.getByRole('link', { name: 'Highlights' }).click();
     await expect(authedPage).toHaveURL(/\/highlights$/);
   });
 

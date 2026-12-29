@@ -15,7 +15,7 @@ the backend's operator switch) queries the reader's server-side index — see
 `docs/plans/FULL_TEXT_SEARCH.md`. It is an **overlay, not a route**: `SearchOverlay` is mounted by
 `AppShell` while `searchStore.isOpen`, which is `page.state.searchOpen` on a shallow history entry
 (`searchStore.open()`), so Back closes it and the page underneath never unmounts. `/`, the sidebar,
-`PlacesBar`, both view switchers and a search button on `MobileBottomBar` (every page that has the bar) open it;
+`PlacesBar`, both view switchers and a phone's search button (`PlacesEnd`, or `MobileBottomBar` in the old design) open it;
 the old `/search` route just lands on the default view and opens it with `?q=`/`?kind=`. Without
 search `/` keeps its old meaning (Saved search on `/saved`, else the old design's switcher), the bottom bar keeps
 the Saved-search button on Saved views, and `g` is the old design's switcher. While it's up,
