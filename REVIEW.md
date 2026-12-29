@@ -22,8 +22,9 @@ regressions). Don't flag formatting or lint-level style — CI catches it.
 
 - Lexicon changes stay backwards compatible; record keys are TIDs.
 - `pds_sync_enabled` governs subscriptions (plus the standard.site follow-graph mirror) only.
-- **Must:** nothing writes saves to the PDS — saves live in D1 (optionally a Semble/Margin
-  collection via external backing).
+- **Must:** nothing writes saves to the reader's _public_ repo. Saves live in D1, are mirrored to the
+  reader's private space (`services/spaces/`), and go public only through a link the reader makes to
+  Semble, Margin or their bookmarks.
 
 ## Frontend
 
@@ -37,9 +38,9 @@ regressions). Don't flag formatting or lint-level style — CI catches it.
 - One Blue: `#0066cc` is the only interaction blue. New `#2563eb` / `#3b82f6` / `#0085ff` is
   drift.
 - Flat by default: shadows only on overlapping/floating elements. One system-sans UI typeface;
-  true-white body.
+  articles on true white, over the tinted ground.
 - Copy uses the Atmosphere framing. Copy about the public feed list names the public-visibility
-  tradeoff. Copy never says saves live on the PDS.
+  tradeoff. Copy never says saves are public on the PDS.
 
 ## Docs, CI, operations
 

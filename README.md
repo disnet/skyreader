@@ -79,7 +79,7 @@ npm run test:e2e
 
 ## Documentation
 
-See `CLAUDE.md` for architecture details and development guidance. Each package also has its own `CLAUDE.md`.
+See `CLAUDE.md` for architecture details and development guidance. Each package has its own `CLAUDE.md` or `README.md`.
 
 ## License
 

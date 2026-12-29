@@ -1,5 +1,5 @@
 // Feeds by site: the page is made of the sites the reader follows, each with its
-// latest few posts, rather than of posts (docs in frontend/CLAUDE.md). What
+// latest few posts, rather than of posts (docs in frontend/.claude/rules/feeds-by-site.md). What
 // `GET /api/sites` sends (backend/src/services/sites.ts), and the rules for what
 // shows: the iPhone app has the same ones, in SkyreaderKit's Feeds.swift.
 
