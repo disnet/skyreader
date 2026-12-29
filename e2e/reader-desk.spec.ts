@@ -252,7 +252,7 @@ test('Back while a linked piece is being archived archives only that one', async
   await settled(page);
   await stepBack(page);
   await drag(page, [195, 400], [195, 200]);
-  await page.waitForTimeout(400);
+  // Still on its way up.
   await page.goBack();
   await page.waitForTimeout(1200);
   await expect(title(page)).toHaveText(NAMES[0]);
@@ -354,6 +354,25 @@ test('archiving brings the next one in, still small, with a way back', async ({
   await expect(card(page, NAMES[1])).toBeVisible();
   await page.goBack();
   await expect(page.locator('.bookmark-title', { hasText: NAMES[1] })).toBeVisible();
+});
+
+test('a link’s page archived goes back to the page the link was in', async ({
+  authedPage: page,
+  testUser,
+}) => {
+  await seed(testUser);
+  await open(page, NAMES[0]);
+  await page.locator('.reader-body a').first().click();
+  await page.getByRole('menuitem', { name: 'Open in Skyreader' }).click();
+  await expect(title(page)).toHaveText(NAMES[1]);
+  await settled(page);
+  await stepBack(page);
+  await drag(page, [195, 400], [195, 200]);
+  await expect(title(page)).toHaveText(NAMES[0]);
+  await reading(page);
+  await page.goBack();
+  await expect(page.locator('.bookmark-title', { hasText: NAMES[0] })).toBeVisible();
+  await expect(page.locator('.bookmark-title', { hasText: NAMES[1] })).toHaveCount(0);
 });
 
 test('one only looked into goes back to its list when archived', async ({
