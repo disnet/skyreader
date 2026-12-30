@@ -30,7 +30,7 @@ On a computer, most of Skyreader works from the keyboard. Press `?` anywhere to 
 | `5` | Discover (signed in)                                                                       |
 | `6` | Manage Sources                                                                             |
 | `7` | Settings (signed in)                                                                       |
-| `8` | the [review deck](/guide/saving-and-highlights/#the-review-deck), once you have highlights |
+| `8` | [Look back](/guide/saving-and-highlights/#look-back), once you have highlights          |
 
 ## Acting on an article
 
@@ -84,4 +84,4 @@ While the article is folded down to its [highlights](/guide/saving-and-highlight
 | `?`   | show the shortcuts                                 |
 | `Esc` | close an image or a dialog, or clear the selection |
 
-The [review deck](/guide/saving-and-highlights/#the-review-deck) and [search](/guide/search/#shortcuts) have a few keys of their own, listed on their pages.
+[Look back](/guide/saving-and-highlights/#look-back) and [search](/guide/search/#shortcuts) have a few keys of their own, listed on their pages.

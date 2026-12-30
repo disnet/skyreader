@@ -16,7 +16,7 @@ So when you finish something, choose **Done**. It leaves the Queue, and it's sti
 
 Everything you save starts here. The list is divided by when you saved things, from **Today** to **More than a year ago**, and anything you're partway through shows how much is left. To put the oldest first, choose **Newest** above the list on a computer, or tap **Queue** at the top of the page on a phone.
 
-**Done** is in each item's **⋯** menu, in the reader, and on the `e` key. A note says where the piece went, with **Undo**, and **Show** to go and see it.
+**Done** is in each item's **⋯** menu, in the reader, and on the `e` key. On a phone, swipe a piece left for **Done**, or right to add it to a collection. A note says where the piece went, with **Undo**, and **Show** to go and see it.
 
 If you change your mind later, find the piece on your Shelf and choose **Put back in the Queue** from its **⋯** menu.
 
@@ -54,7 +54,7 @@ Collections group what's on your Shelf, like a course's readings or a project's 
 
 To make one, choose **New collection**, after the last pile on the Shelf. Then add items with **Add to collection**, from their **⋯** menu in the Queue or on the Shelf, or tick one in the [Save panel](/guide/saving-and-highlights/#filing-a-save) on an article's card or in the reader, where you can also start a new one. An item can be in more than one collection. A collection keeps its own order (**Move up** and **Move down** in the item menu) and can carry a short description.
 
-Each collection also shows on [Home](/guide/reading/#home) as its own lane; **Customize** there hides or moves it.
+A collection you pin also has its own lane on [Home](/guide/reading/#home); **Arrange Home** there hides or moves it, or adds one you haven't pinned.
 
 To change their order, choose **Move left** or **Move right** from a pile's **⋯** menu, or, with a mouse, drag the pile to where you want it. The same menu has **Edit**, for its name and description, and **Pin to the front**. Pinned collections also come first when you add something to a collection.
 

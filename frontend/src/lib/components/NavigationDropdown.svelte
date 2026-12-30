@@ -260,14 +260,14 @@
         ? [{ type: 'utility' as const, id: 'search', label: 'Search', icon: 'search' as const }]
         : []),
       { type: 'utility', id: 'highlights', label: 'Highlights', icon: 'highlighter' },
-      // Review is its own destination; the count is today's deck, and it goes
-      // quiet once the deck is done. Hidden until there's a corpus to review.
+      // Look back is its own destination; the count is today's deck, and it goes
+      // quiet once the deck is done. Hidden until there's something to look back on.
       ...(highlightReviewStore.hasHighlights
         ? [
             {
               type: 'utility' as const,
               id: 'highlights/review',
-              label: 'Review',
+              label: 'Look back',
               count: highlightReviewStore.dueCount,
               icon: 'quote' as const,
             },

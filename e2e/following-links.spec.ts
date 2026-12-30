@@ -171,10 +171,10 @@ test.describe('From your follows', () => {
     // The lane looks back a week.
     await expect(authedPage.getByText('Week-old Piece')).toBeVisible();
 
-    // "View all" is the channel.
+    // "See all" is the channel.
     await authedPage
       .getByRole('region', { name: 'Shared by people you follow' })
-      .getByRole('link', { name: 'View all' })
+      .getByRole('link', { name: /^See all/ })
       .click();
     await expect(authedPage).toHaveURL(/\/feeds\?view=/, { timeout: 15_000 });
     await expect(authedPage.locator('.article-list .article-title')).toHaveText([

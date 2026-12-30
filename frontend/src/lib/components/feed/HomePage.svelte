@@ -849,15 +849,15 @@
 
   // --- Layout: which sections show, and in what order ---
   const LOOK_BACK: HomeSectionOption[] = [
-    { id: HOME_SECTION.highlights, label: 'From your highlights', icon: 'highlighter' },
     { id: HOME_SECTION.backAgain, label: 'Back again', icon: 'clock' },
+    { id: HOME_SECTION.highlights, label: 'From your highlights', icon: 'highlighter' },
   ];
   // Every section Home can show right now, in its built-in order. Rooms,
   // collections and channels are listed even while empty (their lanes still
   // hide then), so the reader can place one before it has anything in it.
   // What the reader is reading and just saved leads, then what's due, then the
   // rest of what they have. Skyreader's own suggestions (magazine, follows, random picks, the
-  // Shelf) are off until added (utils/homeLayout.ts's isSectionOnByDefault) and
+  // Shelf) and collections that aren't pinned are off until added (utils/homeLayout.ts's isSectionOnByDefault) and
   // wait under "Show more"; their place here is where they land once added.
   // The new design has its Desk (HomeDesk) for Continue reading, and looks back
   // before the lanes (HomeLookBack).
@@ -868,7 +868,7 @@
       : [{ id: HOME_SECTION.continue, label: 'Continue reading', icon: 'clock' as const }]),
     { id: HOME_SECTION.recent, label: 'Recently saved', icon: 'bookmark' },
     { id: HOME_SECTION.followed, label: 'New from what you follow', icon: 'rss' },
-    ...(newDesign.on ? [] : [LOOK_BACK[1]]),
+    ...(newDesign.on ? [] : [LOOK_BACK[0]]),
     ...(auth.isAuthenticated
       ? [
           { id: HOME_SECTION.connections, label: 'New connections', icon: 'semble' as const },
@@ -898,7 +898,7 @@
           },
         ]
       : []),
-    { id: HOME_SECTION.random, label: 'Random picks', icon: 'layers' },
+    { id: HOME_SECTION.random, label: 'From further down', icon: 'layers' },
     { id: HOME_SECTION.shelf, label: 'From your Shelf', icon: 'shelf' },
     ...roomsStore.rooms.map((room): HomeSectionOption => ({
       id: roomSectionId(room.subject),
@@ -927,9 +927,16 @@
       preferences.homeLayout.order
     ).map((id) => byId.get(id)!);
   });
+  let pinnedCollections = $derived(
+    new Set(shelfStore.collections.filter((c) => c.pinned).map((c) => collectionSectionId(c.id)))
+  );
   // Not on Home: hidden by the reader, or off by default and not added.
   let hiddenSections = $derived(
-    new Set(sections.map((o) => o.id).filter((id) => !isSectionVisible(preferences.homeLayout, id)))
+    new Set(
+      sections
+        .map((o) => o.id)
+        .filter((id) => !isSectionVisible(preferences.homeLayout, id, pinnedCollections))
+    )
   );
   let visibleSectionIds = $derived(
     sections.map((o) => o.id).filter((id) => !hiddenSections.has(id))
@@ -1047,7 +1054,9 @@
   }
 
   function toggleSection(id: string) {
-    saveLayout(setSectionVisible(preferences.homeLayout, id, hiddenSections.has(id)));
+    saveLayout(
+      setSectionVisible(preferences.homeLayout, id, hiddenSections.has(id), pinnedCollections)
+    );
   }
 
   function openWelcome() {
@@ -1321,15 +1330,17 @@
         if (askForFollows) return { id };
         return snapshotLane(id, 'Shared by people you follow', 'share-2', followItems, {
           kind: 'link',
-          label: 'View all',
+          label: 'See all',
           href: FOLLOWING_PATH,
         });
       case HOME_SECTION.random:
-        return snapshotLane(id, 'Random picks', 'layers', nextSampleItems(), { kind: 'shuffle' });
+        return snapshotLane(id, 'From further down', 'layers', nextSampleItems(), {
+          kind: 'shuffle',
+        });
       case HOME_SECTION.recent:
         return snapshotLane(id, 'Recently saved', 'bookmark', recentItems, {
           kind: 'link',
-          label: 'View all in Queue',
+          label: 'See all',
           href: SAVED_PATH,
         });
       case HOME_SECTION.followed:
@@ -1357,7 +1368,7 @@
     if (collection) {
       return snapshotLane(id, collection.name, 'folder', collection.items, {
         kind: 'link',
-        label: 'Open collection',
+        label: 'See all',
         href: collectionPath(collection.collectionId),
       });
     }
@@ -1365,7 +1376,7 @@
     if (channel) {
       return snapshotLane(id, channel.view.name, 'filter', channel.items, {
         kind: 'link',
-        label: 'View all',
+        label: 'See all',
         href: `/saved?view=${channel.view.uuid}`,
       });
     }
@@ -1450,7 +1461,7 @@
 {#snippet customizeButton()}
   <button type="button" class="customize-button" onclick={() => (customizeOpen = true)}>
     <Icon name="sliders" size={14} />
-    Customize
+    Arrange Home
   </button>
 {/snippet}
 
@@ -1466,6 +1477,7 @@
       <HomeLookBack
         passages={together || id === HOME_SECTION.highlights ? passages : []}
         due={together || id === HOME_SECTION.backAgain ? backAgainItems : []}
+        dueFirst={lookBackFirst === HOME_SECTION.backAgain}
         {askedWhen}
         onOpenSource={openHighlightSource}
         onSaveNote={saveHighlightNote}
@@ -1542,7 +1554,7 @@
         title="Shared by people you follow"
         icon="share-2"
         items={followItems}
-        action={{ kind: 'link', label: 'View all', href: FOLLOWING_PATH }}
+        action={{ kind: 'link', label: 'See all', href: FOLLOWING_PATH }}
         onOpen={(vm) => {
           const link = followLinkByKey.get(vm.key);
           if (link) void openFollowLink(link, reader);
@@ -1552,7 +1564,7 @@
   {:else if id === HOME_SECTION.random}
     {#if randomItems.length > 0}
       <HomeLane
-        title="Random picks"
+        title="From further down"
         icon="layers"
         items={randomItems}
         action={{ kind: 'button', label: 'Shuffle', icon: 'refresh-cw', onClick: reshuffle }}
@@ -1567,7 +1579,7 @@
         icon="bookmark"
         items={recentItems}
         sort={sortFor(id)}
-        action={{ kind: 'link', label: 'View all in Queue', href: SAVED_PATH }}
+        action={{ kind: 'link', label: 'See all', href: SAVED_PATH }}
         onOpen={openLaneItem}
         onHover={handlePrefetch}
       />
@@ -1616,7 +1628,7 @@
       icon="folder"
       items={lane.items}
       sort={sortFor(id)}
-      action={{ kind: 'link', label: 'Open collection', href: collectionPath(lane.collectionId) }}
+      action={{ kind: 'link', label: 'See all', href: collectionPath(lane.collectionId) }}
       onOpen={openLaneItem}
       onHover={handlePrefetch}
     />
@@ -1626,7 +1638,7 @@
       title={lane.view.name}
       icon="filter"
       items={lane.items}
-      action={{ kind: 'link', label: 'View all', href: `/saved?view=${lane.view.uuid}` }}
+      action={{ kind: 'link', label: 'See all', href: `/saved?view=${lane.view.uuid}` }}
       onOpen={openLaneItem}
       onHover={handlePrefetch}
     />
@@ -1701,6 +1713,7 @@
               <HomeLookBack
                 passages={kept(HOME_SECTION.highlights).map(paintedPassage)}
                 due={kept(HOME_SECTION.backAgain)}
+                dueFirst={section.id === HOME_SECTION.backAgain}
                 {askedWhen}
                 onOpen={(vm) => openSnapshotItem(HOME_SECTION.backAgain, vm)}
               />
@@ -1731,7 +1744,7 @@
         <HomeLane title="Continue reading" icon="clock" items={[]} loading onOpen={() => {}} />
       {/if}
       {#if !hiddenSections.has(HOME_SECTION.random)}
-        <HomeLane title="Random picks" icon="layers" items={[]} loading onOpen={() => {}} />
+        <HomeLane title="From further down" icon="layers" items={[]} loading onOpen={() => {}} />
       {/if}
     {:else if isFirstRun}
       {#if !hiddenSections.has(HOME_SECTION.welcome)}

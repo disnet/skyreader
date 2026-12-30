@@ -16,7 +16,8 @@ The **Shelf** (`/shelf`) is every save. The **Queue** (`/saved`) is the part sti
 **Put back in the Queue**, never archive or inbox, though the code keeps those names. Anything that finishes a
 piece from a page goes through `services/finish.ts` (`setDone`, `toggleDone`): one toast, with Undo and the way to
 the Shelf, and the piece seen flying there (`utils/flyToShelf.ts`). Only the Save panel's box, which says so
-itself, is `shelfStore.setDone`.
+itself, is `shelfStore.setDone`. On a touch screen a save's card is swiped, as on the iPhone: left for
+Done, right for a collection (`hooks/useSwipe.svelte.ts`, which posts in Feeds share).
 
 The Queue has no view of what's done, only its search looks there too (`feedViewStore.savedView`, back to `inbox`
 when the search ends), and its foot links to `DONE_PATH`. A saved channel still has both views, **To read** and

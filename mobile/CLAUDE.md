@@ -155,7 +155,7 @@ The article is a web page inside the app; everything around it is native.
   until the reader goes on from it, their place and the Desk stay as they were.
 - **The page of all highlights** (`ios/Skyreader/Highlights/`, from Home's "See all") follows the web
   app's rules (`Highlights.swift` in the kit). A passage opens there as Home's does, from its own
-  `Listing`, and is only looked at. Unlike on the web, a pinned one is also still in the list. Look back is the web's review deck: five, dealt once, each seen
+  `Listing`, and is only looked at. A pinned one is also still in the list. Look back is the web's Look back (`HighlightReview`): five, dealt once, each seen
   when it's gone on from. The library has only saves' highlights, so one on a feed post that was
   never saved isn't there.
 - **Feeds is made of sites, not posts** (`ios/Skyreader/Feeds/`). Each site has a card with its latest

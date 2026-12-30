@@ -178,7 +178,7 @@
     { id: 'notes', label: 'With notes', icon: 'message-circle' },
     { id: 'rereads', label: 'From rereads', icon: 'refresh-cw' },
     { id: 'published', label: 'On Margin', icon: 'margin' },
-    { id: 'not-in-review', label: 'Not in review', icon: 'circle-slash' },
+    { id: 'not-in-review', label: 'Not in Look back', icon: 'circle-slash' },
   ];
 
   const SORTS: { id: HighlightSort; label: string }[] = [
@@ -236,26 +236,19 @@
     filterHighlights(rows, activeSource ? filter : { ...filter, sourceKey: null })
   );
 
-  // Pins lead the page as their own shelf. In the Pinned view they ARE the list,
-  // so there's no shelf above it.
-  let pinned = $derived(filter.view === 'pinned' ? [] : pinnedHighlights(matches));
-  // Sorted before the pins come out, so pinning a highlight doesn't move its
-  // article's card.
-  let listed = $derived(
-    sortHighlights(matches, sort).filter(
-      (r) => filter.view === 'pinned' || r.pinnedAt === undefined
-    )
-  );
+  // Pins lead the page as their own shelf, and are in the list too. Narrowed, there's
+  // only the list.
+  let pinned = $derived(isFiltered ? [] : pinnedHighlights(matches));
+  let listed = $derived(sortHighlights(matches, sort));
 
   // Window the list and grow it as the sentinel comes into view. A new filter
   // starts the window over.
   const PAGE_SIZE = 40;
   let loadedCount = $state(PAGE_SIZE);
   let groups = $derived(groupBySource(listed.slice(0, loadedCount)));
-  // Counted over every match: the window can end partway through a source, and
-  // some of its highlights may be up on the pinned shelf.
+  // Counted over every match: the window can end partway through a source.
   let countBySource = $derived(countSources(matches));
-  let pinnedBySource = $derived(countSources(pinned));
+  let pinnedBySource = $derived(countSources(pinnedHighlights(matches)));
   let hasMore = $derived(loadedCount < listed.length);
 
   $effect(() => {
@@ -267,7 +260,7 @@
     loadedCount = PAGE_SIZE;
   });
 
-  // Each highlight is one line until it's opened. `allOpen` is where they all
+  // Each highlight is one line until it's opened (in the new design, its passage and note). `allOpen` is where they all
   // stand and `flipped` the ones the reader has since opened or closed by hand,
   // so rows that scroll in later follow the last Expand all too.
   let allOpen = $state(false);
@@ -378,7 +371,7 @@
   const REVIEW_INTENT_BADGE: Partial<Record<ReviewIntent, string>> = {
     soon: 'Soon',
     someday: 'Someday',
-    never: 'Not in review',
+    never: 'Not in Look back',
   };
 
   // A Margin note is a record in the reader's own atproto repo, anchored on
@@ -445,7 +438,7 @@
         }),
     });
     items.push({
-      label: row.intent === 'never' ? 'Put back in review' : 'Never show in review',
+      label: row.intent === 'never' ? 'Put back in Look back' : 'Leave out of Look back',
       icon: 'circle-slash',
       onclick: () => toggleNeverReview(row),
     });
@@ -612,7 +605,7 @@
   {#if highlightReviewStore.hasHighlights}
     <a class="review-link" href="/highlights/review">
       <Icon name="quote" size={15} />
-      <span>Review</span>
+      <span>Look back</span>
     </a>
   {/if}
 {/snippet}
@@ -810,7 +803,7 @@
               {#each pinned as row (row.id)}
                 <li class="pinned-card" data-pinned-card={row.id}>
                   <button class="pinned-quote" onclick={() => openSource(row.source)}>
-                    {row.text}
+                    <mark>{row.text}</mark>
                   </button>
                   {#if row.note}
                     <p class="pinned-note">{row.note}</p>
@@ -829,7 +822,7 @@
             </ul>
           </div>
           {#if listed.length > 0}
-            <h2 class="section-heading">Everything else</h2>
+            <h2 class="section-heading">All highlights</h2>
           {/if}
         {/if}
 
@@ -868,8 +861,8 @@
                       aria-expanded={open}
                       onclick={(e) => toggleRow(e.currentTarget, row)}
                     >
-                      <span class="quote">{row.text}</span>
-                      {#if row.note && !open}
+                      <span class="quote"><mark>{row.text}</mark></span>
+                      {#if row.note && !open && !newDesign.on}
                         <span class="has-note" title="Has a note">
                           <Icon name="message-circle" size={14} />
                           <span class="sr-only">Has a note</span>
@@ -877,9 +870,12 @@
                       {/if}
                       <span class="chevron"><Icon name="chevron-down" size={16} /></span>
                     </button>
+                    {#if row.note && newDesign.on}
+                      <p class="row-note beside">{row.note}</p>
+                    {/if}
                     {#if open}
                       <div class="row-details">
-                        {#if row.note}
+                        {#if row.note && !newDesign.on}
                           <p class="row-note">{row.note}</p>
                         {/if}
                         <div class="row-footer">
@@ -1420,17 +1416,61 @@
     background: var(--color-bg);
   }
 
-  :global(html.new-design) .quote {
+  /* A highlight looks as it does in its text: marked, in the reading font. A very long
+     one is cut until it's opened. */
+  :global(html.new-design) :is(.quote, .pinned-quote) {
     display: -webkit-box;
-    -webkit-line-clamp: 4;
-    line-clamp: 4;
+    -webkit-line-clamp: 9;
+    line-clamp: 9;
     -webkit-box-orient: vertical;
+    padding-left: 0;
+    border-left: none;
     font-family: var(--article-font);
     white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  :global(html.new-design) .pinned-quote {
+    -webkit-line-clamp: 5;
+    line-clamp: 5;
   }
 
   :global(html.new-design) .highlight-row.open .quote {
     display: block;
+  }
+
+  mark {
+    background: none;
+    color: inherit;
+  }
+
+  :global(html.new-design) mark {
+    padding: 0.1em 0;
+    background: color-mix(in srgb, #f5c518 32%, transparent);
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+
+  :global(html.new-design) .quote-btn {
+    align-items: flex-start;
+    padding-top: 0.75rem;
+  }
+
+  :global(html.new-design) .chevron {
+    margin-top: 0.25rem;
+  }
+
+  :global(html.new-design) .row-details {
+    padding-left: 1rem;
+  }
+
+  :global(html.new-design) :is(.pinned-note, .pinned-footer, .pinned-card .tags) {
+    padding-left: 0;
+  }
+
+  .row-note.beside {
+    margin: 0;
+    padding: 0 2.75rem 0.75rem 1rem;
   }
 
   .source-card {

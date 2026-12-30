@@ -33,7 +33,7 @@
 
 {#if showDeckSize}
   <div class="setting-row">
-    <label for="review-count">Review deck</label>
+    <label for="review-count">Look back</label>
     <select
       id="review-count"
       value={preferences.highlightReviewCount}
@@ -45,7 +45,7 @@
       {/each}
     </select>
   </div>
-  <p class="setting-description">How many highlights a review session brings back.</p>
+  <p class="setting-description">How many highlights it brings up at a time.</p>
 {/if}
 
 <div class="toggle-wrap" class:after-deck={showDeckSize}>

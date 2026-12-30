@@ -292,14 +292,14 @@
         label: 'Highlights',
         icon: 'highlighter' as IconName,
       },
-      // Review is its own destination; the count is today's deck, and it goes
-      // quiet once the deck is done. Hidden until there's a corpus to review.
+      // Look back is its own destination; the count is today's deck, and it goes
+      // quiet once the deck is done. Hidden until there's something to look back on.
       ...(highlightReviewStore.hasHighlights
         ? [
             {
               type: 'utility',
               id: 'highlights/review',
-              label: 'Review',
+              label: 'Look back',
               count: highlightReviewStore.dueCount,
               icon: 'quote' as IconName,
             } as NavItem,

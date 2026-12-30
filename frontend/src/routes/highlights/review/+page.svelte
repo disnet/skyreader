@@ -3,7 +3,7 @@
 </script>
 
 <svelte:head>
-  <title>Review highlights - Skyreader</title>
+  <title>Look back - Skyreader</title>
 </svelte:head>
 
 <HighlightReview />

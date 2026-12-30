@@ -4895,6 +4895,7 @@
   }
 
   .reader-title {
+    font-family: var(--article-font);
     font-size: var(--text-4xl);
     font-weight: var(--weight-bold);
     line-height: var(--leading-tight);

@@ -42,7 +42,7 @@
   function line(c: ShelfCollection): string {
     // Until the saves arrive, what the collection says it holds.
     const n = shelfStore.itemsIn(c.id).length || (savesStore.loading ? c.items.length : 0);
-    const count = n === 0 ? 'Empty' : pieces(n);
+    const count = n === 0 ? 'Empty' : saves(n);
     if (!c.link) return count;
     if (shelfStore.isSyncing(c.id)) return `${count} · Syncing…`;
     const pending = shelfStore.pendingIn(c.id);
@@ -50,7 +50,7 @@
     return `${count} · ${pending} ${c.link.provider === 'bookmarks' ? 'not bookmarked' : `not on ${shelfLinkLabel(c.link)}`} yet`;
   }
 
-  const pieces = (n: number) => `${n.toLocaleString()} ${n === 1 ? 'piece' : 'pieces'}`;
+  const saves = (n: number) => `${n.toLocaleString()} ${n === 1 ? 'save' : 'saves'}`;
 
   // --- Their order ---
   /** Move one to just before or after another. Pinned ones stay ahead of the rest. */
@@ -160,7 +160,7 @@
       <span class="count"
         >{savesStore.loading && shelfStore.items.length === 0
           ? 'Loading…'
-          : pieces(shelfStore.items.length)}</span
+          : saves(shelfStore.items.length)}</span
       >
     </a>
   </li>
@@ -215,7 +215,7 @@
       <a class="pile" href="/shelf?collection={KEPT}" onclick={(e) => open(e, KEPT)}>
         {@render stack(KEPT, shelfStore.kept)}
         <span class="name">Kept</span>
-        <span class="count">{pieces(shelfStore.kept.length)}</span>
+        <span class="count">{saves(shelfStore.kept.length)}</span>
       </a>
     </li>
   {/if}

@@ -109,11 +109,11 @@ test('collections are piles, in an order the reader sets', async ({
   const names = page.locator('.pile .name');
   await expect(names).toHaveText(['Everything', 'Birds', 'Rivers', 'Maps', 'Kept']);
   await expect(page.locator('.pile .count')).toHaveText([
-    '3 pieces',
-    '1 piece',
+    '3 saves',
+    '1 save',
     'Empty',
     'Empty',
-    '2 pieces',
+    '2 saves',
   ]);
 
   // By dragging: Maps to just before Birds, let go between the piles, at the line.

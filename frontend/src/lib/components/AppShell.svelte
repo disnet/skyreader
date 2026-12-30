@@ -303,11 +303,11 @@
       condition: () => auth.isAuthenticated,
     });
 
-    // Gated on the corpus like every other Review entry point: a new account
+    // Gated on the corpus like every other way to Look back: a new account
     // pressing 8 would otherwise land on a page with nothing to deal.
     keyboardStore.register({
       key: '8',
-      description: 'Review highlights',
+      description: 'Look back at highlights',
       category: 'Views',
       action: () => goto('/highlights/review'),
       condition: () => auth.isAuthenticated && highlightReviewStore.hasHighlights,

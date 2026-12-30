@@ -45,7 +45,7 @@ An export carries links, not articles. Skyreader fetches the text of your newest
 
 ## Books from Kindle or Readwise
 
-Your book highlights can live here alongside your articles, so they turn up in your [review deck](/guide/saving-and-highlights/#the-review-deck), in search, and in your [Highlights](/guide/saving-and-highlights/#highlights) list. Import them the same way, with **Import saves**.
+Your book highlights can live here alongside your articles, so they turn up when you [look back](/guide/saving-and-highlights/#look-back), in search, and in your [Highlights](/guide/saving-and-highlights/#highlights) list. Import them the same way, with **Import saves**.
 
 **What a book looks like here.** Skyreader doesn't have the book itself, only what you highlighted. Each book becomes one item on your [Shelf](/guide/your-library/), with its title and author. Open it and you see your highlighted passages, one after another in the order they come in the book, each highlighted, with your notes in the margin. Books come in as **Done**, so they're on your Shelf and not in your Queue; choose **To read** before you import if you'd rather have them there.
 
