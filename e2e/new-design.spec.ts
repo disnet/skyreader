@@ -80,7 +80,7 @@ test.describe('new desktop design', () => {
     const account = page.getByRole('button', { name: 'Account and more' });
     const menu = page.getByRole('navigation', { name: 'Account and more' });
     await account.click();
-    for (const name of ['Rooms', 'Discover', 'Manage Sources', 'Settings', 'Feedback']) {
+    for (const name of ['Discover', 'Manage Sources', 'Settings', 'Feedback']) {
       await expect(menu.getByRole('link', { name })).toBeVisible();
     }
     await page.keyboard.press('Escape');

@@ -139,6 +139,7 @@
   import { itemForReader } from '$lib/workspace/items';
   import ThenAndNow from './ThenAndNow.svelte';
   import { isWelcomeKey, WELCOME_FEEDBACK_URL } from '$lib/content/welcome';
+  import { haveReadIt } from '$lib/utils/sharedCollection';
   import { formatReadingWhen, ordinal, readingLayers, readingTallies } from '$lib/utils/readings';
 
   let {
@@ -149,17 +150,26 @@
     onToggleSave: onToggleSaveProp,
     onMarkRead,
     markedRead = false,
+    shared,
   }: {
     readerItem: FeedDisplayItem;
     onClose: () => void;
     onArchive?: () => void;
     onRemove?: () => void;
     onToggleSave?: () => void;
-    // Host-provided "I'm done" signal (reading rooms): a one-way mark rendered
-    // at the end of the article. `markedRead` flips the button to a quiet
-    // confirmation; there is no unmark.
+    // Done with a piece that isn't a save, in a shared collection: a one-way mark,
+    // which `markedRead` says is made.
     onMarkRead?: () => void;
     markedRead?: boolean;
+    // Read in a shared collection: how many have, and what's next in it. `counts`:
+    // whether Done adds this reader to that.
+    shared?: {
+      name: string;
+      readCount: number;
+      counts: boolean;
+      done: boolean;
+      next?: { title: string; onclick: () => void };
+    };
   } = $props();
 
   // Where this page lies, and whether it's the one the reader is in.
@@ -1700,9 +1710,9 @@
       }
       if (onMarkRead || markedRead) {
         return {
-          label: markedRead ? 'Read' : 'Mark read',
+          label: 'Done',
           icon: 'check',
-          title: markedRead ? 'You read this' : 'Mark as read',
+          title: 'Done',
           active: markedRead,
           disabled: markedRead,
           onclick: () => onMarkRead?.(),
@@ -3064,7 +3074,7 @@
   }
 
   // The one thing to do with a finished piece, at the strip's end and on the
-  // ground: Done where the host has it, else Mark read, else Save.
+  // ground: Done where the host has it, else Save.
   let liftAction = $derived.by((): LiftAction | undefined => {
     if (onArchive) {
       return isArchived
@@ -3073,7 +3083,7 @@
     }
     if (onMarkRead || markedRead) {
       return {
-        label: markedRead ? 'You read this' : 'Mark as read',
+        label: 'Done',
         icon: 'check',
         active: markedRead,
         disabled: markedRead,
@@ -3107,8 +3117,6 @@
     );
     if (liftAction) {
       const short = {
-        'Mark as read': 'Mark read',
-        'You read this': 'Read',
         'Put back in the Queue': 'Put back',
       };
       const { label } = liftAction;
@@ -3767,10 +3775,11 @@
               class:active={markedRead}
               disabled={markedRead}
               onclick={onMarkRead}
-              title={markedRead ? 'You read this' : 'Mark as read'}
+              aria-pressed={markedRead}
+              title="Done"
             >
               <Icon name="check" size={16} />
-              <span class="action-label">{markedRead ? 'Read' : 'Mark read'}</span>
+              <span class="action-label">Done</span>
             </button>
           {/if}
 
@@ -4086,16 +4095,31 @@
         </p>
       {/if}
 
-      {#if (onMarkRead || markedRead) && !short}
-        <div class="reader-mark-read">
-          {#if markedRead}
-            <span class="reader-mark-read-done">
-              <Icon name="check" size={16} />
-              You read this
-            </span>
-          {:else}
-            <button class="btn btn-primary" onclick={onMarkRead}>Mark as read</button>
+      {#if shared || ((onMarkRead || markedRead) && !short)}
+        <div class="reader-shared">
+          {#if shared}
+            <p>
+              {#if shared.readCount > 0}{haveReadIt(shared.readCount, shared.name)}.{:else}Nobody
+                has read it in “{shared.name}” yet.{/if}
+              {#if shared.counts && !shared.done}
+                Done adds one to the count. It doesn’t say who.
+              {/if}
+            </p>
           {/if}
+          <div class="reader-shared-buttons">
+            {#if (onMarkRead || markedRead) && !short}
+              {#if markedRead}
+                <span class="reader-shared-done"><Icon name="check" size={16} /> Done</span>
+              {:else}
+                <button class="btn btn-primary" onclick={onMarkRead}>Done</button>
+              {/if}
+            {/if}
+            {#if shared?.next}
+              <button class="btn btn-secondary" onclick={shared.next.onclick}>
+                Next: {shared.next.title}
+              </button>
+            {/if}
+          </div>
         </div>
       {/if}
 
@@ -5329,13 +5353,31 @@
     color: var(--color-text-secondary);
   }
 
-  .reader-mark-read {
-    display: flex;
-    justify-content: center;
+  .reader-shared {
     margin: 2rem 0 0.5rem;
+    font-size: var(--text-sm);
+    color: var(--color-text-secondary);
   }
 
-  .reader-mark-read-done {
+  .reader-shared p {
+    margin: 0 0 0.75rem;
+  }
+
+  .reader-shared-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+  }
+
+  .reader-shared-buttons .btn {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .reader-shared-done {
     display: inline-flex;
     align-items: center;
     gap: 0.375rem;

@@ -13,6 +13,7 @@ import type {
   ShelfCollectionItem,
   ShelfLinkProvider,
   ShelfLinkSync,
+  ShelfSharedPlace,
 } from '$lib/types';
 import { urlKey } from '$lib/utils/urlKey';
 import { auth } from './auth.svelte';
@@ -41,6 +42,7 @@ import { toastStore } from './toast.svelte';
  */
 
 const CACHE_KEY = 'shelfCollections';
+const SHARED_CACHE_KEY = 'shelfShared';
 
 /** How many saves a collection holds (routes/shelf.ts MAX_ITEMS_PER_COLLECTION). */
 export const MAX_COLLECTION_ITEMS = 2000;
@@ -69,6 +71,9 @@ function sortCollections(list: ShelfCollection[]): ShelfCollection[] {
 
 function createShelfStore() {
   let collections = $state<ShelfCollection[]>([]);
+  // Where the collections they read along with (stores/rooms.svelte.ts) lie among these.
+  // One not in it goes last, pinned.
+  let shared = $state<ShelfSharedPlace[]>([]);
   let orderSend: Promise<unknown> = Promise.resolve();
   let loadedFor = $state<string | null>(null);
   let loading = $state(false);
@@ -107,6 +112,7 @@ function createShelfStore() {
   async function persist() {
     try {
       await setMetadata(CACHE_KEY, $state.snapshot(collections));
+      await setMetadata(SHARED_CACHE_KEY, $state.snapshot(shared));
     } catch (e) {
       console.error('[shelf] Failed to cache collections:', e);
     }
@@ -120,6 +126,7 @@ function createShelfStore() {
     const did = auth.user?.did ?? null;
     if (!did) {
       collections = [];
+      shared = [];
       loadedFor = null;
       ready = false;
       return;
@@ -137,18 +144,23 @@ function createShelfStore() {
       try {
         if (loadedFor !== did) {
           const cached = await getMetadata<ShelfCollection[]>(CACHE_KEY).catch(() => null);
+          const cachedShared = await getMetadata<ShelfSharedPlace[]>(SHARED_CACHE_KEY).catch(
+            () => null
+          );
           if (loadToken !== token) return;
           collections = Array.isArray(cached) ? sortCollections(cached) : [];
+          shared = Array.isArray(cachedShared) ? cachedShared : [];
           ready = Array.isArray(cached);
         }
         if (!syncStore.isOnline) {
           loadedFor = did;
           return;
         }
-        const { collections: fresh } = await api.getShelfCollections();
+        const { collections: fresh, shared: places } = await api.getShelfCollections();
         // A forced reload that started since has the newer list.
         if (loadToken !== token) return;
         collections = sortCollections(fresh);
+        shared = places ?? [];
         loadedFor = did;
         await persist();
       } catch (e) {
@@ -184,6 +196,7 @@ function createShelfStore() {
       return false;
     }
     const before = $state.snapshot(collections) as ShelfCollection[];
+    const sharedBefore = $state.snapshot(shared);
     apply();
     try {
       await send();
@@ -192,6 +205,7 @@ function createShelfStore() {
     } catch (e) {
       console.error(`[shelf] ${failure}:`, e);
       collections = before;
+      shared = sharedBefore;
       const id = toastStore.add(failure);
       toastStore.update(id, 'error', e instanceof Error && e.message ? e.message : failure);
       return false;
@@ -259,6 +273,27 @@ function createShelfStore() {
       () => api.updateShelfCollection(id, { pinned }),
       pinned ? "Couldn't pin the collection" : "Couldn't unpin the collection"
     );
+  }
+
+  function placeOf(uri: string): ShelfSharedPlace {
+    return shared.find((s) => s.uri === uri) ?? { uri, position: null, pinned: true };
+  }
+
+  /** Pin a collection read along with, by its at-uri. */
+  async function setSharedPinned(uri: string, pinned: boolean) {
+    const place = placeOf(uri);
+    if (place.pinned === pinned) return true;
+    return mutate(
+      () => (shared = [...shared.filter((s) => s.uri !== uri), { ...place, pinned }]),
+      () => api.pinShelfShared(uri, pinned),
+      pinned ? "Couldn't pin the collection" : "Couldn't unpin the collection"
+    );
+  }
+
+  /** They stopped reading along: the server has forgotten its place too. */
+  function forgetShared(uri: string) {
+    shared = shared.filter((s) => s.uri !== uri);
+    void persist();
   }
 
   async function remove(id: string) {
@@ -402,7 +437,7 @@ function createShelfStore() {
     );
   }
 
-  /** Put the collections in a new order (their ids, top first). */
+  /** Put the collections in a new order, top first: ids, and at-uris of those read along with. */
   async function reorderCollections(order: string[]) {
     const index = new Map(order.map((id, i) => [id, i]));
     return mutate(
@@ -410,6 +445,12 @@ function createShelfStore() {
         collections = sortCollections(
           collections.map((c) => ({ ...c, position: index.get(c.id) ?? order.length + c.position }))
         );
+        shared = [
+          ...shared.filter((s) => !index.has(s.uri)),
+          ...order
+            .filter((id) => id.startsWith('at://'))
+            .map((uri) => ({ ...placeOf(uri), position: index.get(uri)! })),
+        ];
       },
       // One at a time, so two quick moves can't land out of order.
       () => (orderSend = orderSend.catch(() => {}).then(() => api.reorderShelfCollections(order))),
@@ -421,7 +462,7 @@ function createShelfStore() {
 
   /**
    * Link a collection to one of the reader's Semble/Margin collections, or to a
-   * new one named after it. Throws, ScopeUpgradeError included, so the dialog
+   * new one named after it (which `access` says who may add to). Throws, ScopeUpgradeError included, so the dialog
    * can say why. Returns once the link is saved; the first sync, which brings
    * the other side's members in, carries on behind it (`isSyncing` shows it).
    */
@@ -429,12 +470,14 @@ function createShelfStore() {
     id: string,
     provider: ShelfLinkProvider,
     collectionUri?: string,
-    tag?: string
+    tag?: string,
+    access?: 'open' | 'closed'
   ) {
     const res = await api.linkShelfCollection(id, {
       provider,
       collectionUri,
       tag,
+      access,
       deferSync: true,
     });
     await linked(id, res);
@@ -684,6 +727,12 @@ function createShelfStore() {
     get collections() {
       return collections;
     },
+    get shared() {
+      return shared;
+    },
+    placeOf,
+    setSharedPinned,
+    forgetShared,
     get ready() {
       return ready;
     },

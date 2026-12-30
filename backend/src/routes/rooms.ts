@@ -106,6 +106,14 @@ interface AccessRule {
   record: Record<string, unknown>;
 }
 
+/** May anyone add to it? */
+function isOpen(c: AccessRule): boolean {
+  const access = c.record.accessType;
+  return (
+    c.provider === 'semble' && typeof access === 'string' && access.toUpperCase() === 'OPEN'
+  );
+}
+
 /**
  * May this user add articles to the room?
  *
@@ -118,8 +126,7 @@ interface AccessRule {
 function canAddTo(c: AccessRule, did: string): boolean {
   if (c.ownerDid === did) return true;
   if (c.provider !== 'semble') return false;
-  const access = typeof c.record.accessType === 'string' ? c.record.accessType.toUpperCase() : '';
-  if (access === 'OPEN') return true;
+  if (isOpen(c)) return true;
   const collaborators = Array.isArray(c.record.collaborators) ? c.record.collaborators : [];
   return collaborators.includes(did);
 }
@@ -219,6 +226,7 @@ export async function handleGetRoom(
       name: room.name,
       description: room.description,
       canAdd: canAddTo(room, did),
+      open: isOpen(room),
       complete: room.complete,
       items,
     });

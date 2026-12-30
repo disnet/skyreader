@@ -10,9 +10,11 @@
     place?: boolean;
     onCreated: (id: string) => void;
     onImport: () => void;
+    /** To the page for joining a shared one. */
+    onReadAlong: () => void;
   }
 
-  let { place = false, onCreated, onImport }: Props = $props();
+  let { place = false, onCreated, onImport, onReadAlong }: Props = $props();
 
   let creating = $state(false);
   let name = $state('');
@@ -73,6 +75,7 @@
   <button class="import" onclick={onImport} disabled={!shelfStore.canWrite}>
     Import from the Atmosphere
   </button>
+  <button class="import" onclick={onReadAlong}>Read along from a link</button>
 </div>
 
 <style>

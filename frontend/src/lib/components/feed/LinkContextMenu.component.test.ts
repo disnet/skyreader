@@ -86,6 +86,9 @@ vi.mock('$lib/stores/desk.svelte', () => ({
   }),
 }));
 
+vi.mock('$lib/stores/rooms.svelte', () => ({
+  roomsStore: { rooms: [], load: vi.fn(async () => {}), noteAdded: vi.fn() },
+}));
 vi.mock('$lib/stores/shelf.svelte', () => ({
   shelfStore: {
     collections: [],

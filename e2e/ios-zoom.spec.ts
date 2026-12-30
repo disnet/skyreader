@@ -23,7 +23,7 @@ const PAGES = [
   '/settings/ai-apps',
   '/sources',
   '/discover',
-  '/rooms',
+  '/shelf?collection=read-along',
   '/home',
   '/saved',
 ];

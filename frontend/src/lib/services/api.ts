@@ -22,6 +22,7 @@ import type {
   SembleCollection,
   ShelfCollection,
   ShelfCollectionLink,
+  ShelfSharedPlace,
   ShelfLinkProvider,
   ShelfLinkSync,
   SavedConnectionActivity,
@@ -1841,7 +1842,10 @@ class ApiClient {
 
   // --- Shelf collections (routes/shelf.ts) ---
 
-  async getShelfCollections(): Promise<{ collections: ShelfCollection[] }> {
+  async getShelfCollections(): Promise<{
+    collections: ShelfCollection[];
+    shared?: ShelfSharedPlace[];
+  }> {
     return this.fetch('/api/shelf/collections');
   }
 
@@ -1899,7 +1903,16 @@ class ApiClient {
     });
   }
 
-  /** Set the order of the collections themselves (their ids, top first). */
+  /** Pin a collection the reader reads along with, or not. */
+  async pinShelfShared(uri: string, pinned: boolean): Promise<{ success: boolean }> {
+    return this.fetch('/api/shelf/shared', {
+      method: 'PUT',
+      body: JSON.stringify({ uri, pinned }),
+    });
+  }
+
+  /** Set the order of the collections themselves, top first: their ids, and the
+   *  at-uris of those the reader reads along with. */
   async reorderShelfCollections(ids: string[]): Promise<{ success: boolean }> {
     return this.fetch('/api/shelf/collections', {
       method: 'PUT',
@@ -1918,6 +1931,8 @@ class ApiClient {
       provider: ShelfLinkProvider;
       collectionUri?: string;
       tag?: string;
+      /** Who may add to a new Semble collection. Closed when left out. */
+      access?: 'open' | 'closed';
       deferSync?: boolean;
     }
   ): Promise<{ success: boolean; link: ShelfCollectionLink; sync: ShelfLinkSync | null }> {
@@ -2659,33 +2674,6 @@ class ApiClient {
   // Reading Rooms (spike) — see docs/plans/READING_ROOMS_SPIKE.md
   async getRoom(uri: string): Promise<RoomInfo> {
     return this.fetch(`/api/rooms?uri=${encodeURIComponent(uri)}`);
-  }
-
-  /** Start a room: a new collection in the user's own repo, joined on the way
-   *  out. `joined: false` means the collection exists but the join write
-   *  failed; the room page offers Join as usual. */
-  async createRoom(room: {
-    name: string;
-    description?: string;
-    provider?: 'semble' | 'margin';
-    access?: 'open' | 'closed';
-  }): Promise<{
-    uri: string;
-    provider: 'semble' | 'margin';
-    name: string;
-    description?: string;
-    access: 'open' | 'closed';
-    joined: boolean;
-  }> {
-    return this.fetch('/api/rooms', {
-      method: 'POST',
-      body: JSON.stringify({
-        name: room.name,
-        description: room.description || undefined,
-        provider: room.provider,
-        access: room.access,
-      }),
-    });
   }
 
   async getRoomJoined(uri: string): Promise<{ joined: boolean }> {
