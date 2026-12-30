@@ -60,7 +60,10 @@
   import StyleOptions from '$lib/components/feed/StyleOptions.svelte';
   import ReaderEnd from '$lib/components/feed/ReaderEnd.svelte';
   import DeskCards from '$lib/components/feed/DeskCards.svelte';
-  import ReaderLift, { type LiftAction } from '$lib/components/feed/ReaderLift.svelte';
+  import ReaderLift, {
+    type LiftAction,
+    type LiftPlace,
+  } from '$lib/components/feed/ReaderLift.svelte';
   import ReaderGround, {
     type GroundAction,
     type GroundRow,
@@ -3047,16 +3050,29 @@
 
   let minutesLeft = $derived.by(() => {
     if (isFailedSaveBody(displayContent) || collection || showOriginalPdf) return '';
-    if (railVisible && railProgress > 0.99) return 'At the end';
+    if (railVisible && railProgress > 0.99) return 'Finished';
     return `${formatReadTime(readTimeMinutes * (1 - railProgress))} left`;
   });
 
-  let liftLabel = $derived.by(() => {
+  // As on the iPhone: a piece from the Queue or the Shelf says where it's filed, and one from
+  // Feeds, saved or not, which site it's from.
+  let liftPlace = $derived.by((): LiftPlace => {
     const save = comeBackSave;
-    if (!save) return 'More';
+    if (!onArchive || !save) {
+      return {
+        label: sourceLabel || 'More',
+        icon: feedTitle ? 'rss' : 'globe',
+        image: faviconUrl,
+        detail: publishedAt ? formatRelativeDate(publishedAt).replace(/ ago$/, '') : '',
+      };
+    }
     const ids = shelfStore.collectionIdsFor(save);
     const names = shelfStore.collections.filter((c) => ids.includes(c.id)).map((c) => c.name);
-    return names.join(', ') || 'Add to a collection';
+    return {
+      label: names.join(', ') || 'Add to a collection',
+      icon: 'folder',
+      detail: minutesLeft,
+    };
   });
 
   /** Done closes the reader; the host says so, with the way back (services/finish.ts). */
@@ -3093,7 +3109,8 @@
     if (onToggleSave) {
       return {
         label: isSaved ? 'Saved' : 'Save',
-        icon: 'bookmark',
+        icon: isSaved ? 'inbox' : 'inbox-down',
+        worded: true,
         active: isSaved,
         onclick: savePanel.toggle,
       };
@@ -3137,7 +3154,7 @@
     if (onToggleSave && (onArchive || onMarkRead || markedRead)) {
       rows.push({
         label: 'Saved',
-        icon: 'bookmark',
+        icon: 'inbox',
         on: isSaved,
         onclick: savePanel.toggle,
       });
@@ -4265,8 +4282,7 @@
     {stage}
     {lifted}
     tools={fold.view ? foldStrip : undefined}
-    label={liftLabel}
-    left={minutesLeft}
+    place={liftPlace}
     highlights={articleHighlights.length}
     onHighlights={toggleHighlights}
     action={liftAction}

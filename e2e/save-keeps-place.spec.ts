@@ -179,3 +179,21 @@ test('saving from under the page keeps the place too', async ({ authedPage: page
   await page.waitForTimeout(300);
   expect(Math.abs((await topOf(page, shown.n)) - shown.top)).toBeLessThanOrEqual(3);
 });
+
+test('the strip under a post says which site it is from, and Save', async ({
+  authedPage: page,
+  testUser,
+}) => {
+  await open(page, testUser, null);
+  await liftPage(page);
+  const strip = page.locator('.strip');
+  const actions = strip.getByRole('button', { name: 'Long Posts. Actions for this piece' });
+  await expect(actions).toHaveText(/^\s*Long Posts\s+(just now|\d+\w+)\s*$/);
+  await expect(strip.getByRole('button', { name: 'Save', exact: true })).toHaveText('Save');
+  // Saved, it still says so: collections are for a piece from the Queue or the Shelf.
+  await strip.getByRole('button', { name: 'Save', exact: true }).tap();
+  await expect(strip.getByRole('button', { name: 'Saved', exact: true })).toHaveText('Saved');
+  await expect(actions).toBeVisible();
+  await actions.tap();
+  await expect(page.getByRole('button', { name: 'Appearance' })).toBeVisible();
+});
