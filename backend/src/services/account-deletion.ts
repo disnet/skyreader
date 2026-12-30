@@ -53,6 +53,7 @@ export const READER_TABLES: readonly (readonly [table: string, column: string])[
   ['backed_unsave_tombstones', 'user_did'],
   ['backed_collection_members', 'user_did'],
   ['shelf_link_members', 'user_did'],
+  ['shelf_shared', 'user_did'],
   ['shelf_collection_items', 'user_did'],
   ['shelf_collections', 'user_did'],
   ['save_watches', 'user_did'],

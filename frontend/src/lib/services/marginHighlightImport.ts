@@ -260,7 +260,7 @@ function announceRemovals(removed: number, unpublished: number): void {
   }
   if (parts.length === 0) return;
   // A sentence about something that happened off-screen needs reading time.
-  const id = toastStore.add(`${parts.join('. ')}.`);
+  const id = toastStore.add(`${parts.join('. ')}.`, 'highlights');
   toastStore.update(id, 'success', undefined, undefined, 6000);
 }
 

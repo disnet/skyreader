@@ -2,14 +2,14 @@ import SkyreaderKit
 import SwiftUI
 
 /// Home to pick up from, Feeds for what's new, the Queue to read next, the Shelf for
-/// everything saved, and a search through it.
+/// everything saved, and what was highlighted in it. Each has a way to search at its top.
 struct LibraryScreen: View {
   private enum Place: String {
     case home = "Home"
     case feeds = "Feeds"
     case queue = "Queue"
     case shelf = "Shelf"
-    case search = "Search"
+    case highlights = "Highlights"
   }
 
   let reader: Reader
@@ -81,7 +81,8 @@ struct LibraryScreen: View {
       .transition(.opacity)
       .task(id: done.id) {
         AccessibilityNotification.Announcement(done.text).post()
-        try? await Task.sleep(for: .seconds(isVoiceOverOn || isDrivenByTests ? 20 : done.more == nil ? 5 : 8))
+        try? await Task.sleep(
+          for: .seconds(isVoiceOverOn || isDrivenByTests ? 20 : done.more == nil ? 5 : 8))
         if !Task.isCancelled { prompts.done = nil }
       }
     }
@@ -103,17 +104,20 @@ struct LibraryScreen: View {
         titleVisibility: .visible, presenting: prompts.deleting
       ) { save in
         Button("Delete", role: .destructive) {
-          prompts.wasDeletedLoose = model.desk.loose == save.rkey
-          model.perform(.delete(save: save.rkey))
-          prompts.deleted = save.rkey
+          prompts.delete([save.rkey], in: model)
         }
       } message: { save in
-        Text("“\(save.displayTitle)” will be gone from all your devices.")
+        Text(
+          model.isBacked == true
+            ? "“\(save.displayTitle)” will be gone for good, from Semble or Margin too."
+            : "“\(save.displayTitle)” will be gone from all your devices.")
       }
       .confirmationDialog(
         "Sign out?", isPresented: $prompts.isSigningOut, titleVisibility: .visible
       ) {
         Button("Sign out", role: .destructive) {
+          // What could still be undone has to reach the server first.
+          prompts.done = nil
           Task { isLosingChanges = await !session.signOut() }
         }
       } message: {
@@ -144,7 +148,7 @@ struct LibraryScreen: View {
       // What was opened from Home is over the tabs too, which wait as they were.
       .allowsHitTesting(home.piece == nil && !home.isPicking)
       .accessibilityHidden(home.piece != nil || home.isPicking)
-      .background(Color(.systemGroupedBackground).ignoresSafeArea())
+      .background(Color(.ground).ignoresSafeArea())
       .background { PageStudio(home: home) }
       .overlay { HomePicker(home: home) }
       .overlay { OpenedPage(home: home) }
@@ -179,6 +183,7 @@ struct LibraryScreen: View {
           prompts.loadFailed = true
         }
       }
+      .task { await model.learnBacking() }
       .task {
         await feeds.load()
         await feeds.send()
@@ -190,6 +195,7 @@ struct LibraryScreen: View {
         let time = BackgroundTime()
         Task {
           await feeds.send()
+          await model.sync()
           time.end()
         }
       }
@@ -197,16 +203,19 @@ struct LibraryScreen: View {
 
   private var tabs: some View {
     TabView(selection: $place) {
-      HomePage(handle: reader.handle, home: home) { place = .queue }
-        .tabItem { Label("Home", systemImage: "house") }.tag(Place.home)
+      HomePage(
+        handle: reader.handle, home: home, showQueue: { place = .queue },
+        showHighlights: { place = .highlights }
+      )
+      .tabItem { Label("Home", systemImage: "house") }.tag(Place.home)
       FeedsPage(handle: reader.handle, home: home, isShown: place == .feeds)
         .tabItem { Label("Feeds", systemImage: "newspaper") }.tag(Place.feeds)
       QueuePage(handle: reader.handle)
         .tabItem { Label("Queue", systemImage: "tray") }.tag(Place.queue)
       ShelfPage(handle: reader.handle)
         .tabItem { Label("Shelf", systemImage: "books.vertical") }.tag(Place.shelf)
-      SearchPage()
-        .tabItem { Label("Search", systemImage: "magnifyingglass") }.tag(Place.search)
+      HighlightsPage(handle: reader.handle)
+        .tabItem { Label("Highlights", systemImage: "highlighter") }.tag(Place.highlights)
     }
   }
 }
@@ -220,7 +229,9 @@ final class LibraryPrompts {
   /// It was loose on the Desk.
   var wasDeletedLoose = false
   /// Just now, and what undoes it.
-  var done: Done?
+  var done: Done? {
+    didSet { if let oldValue, oldValue.id != done?.id { oldValue.settle() } }
+  }
   /// Goes up each time the reader asks to see what they're done with, on the Shelf.
   private(set) var timesDoneShown = 0
   /// Saves whose collections are being chosen from a list. Up here, as the list may give way to
@@ -239,6 +250,8 @@ struct Done: Identifiable {
   var more: More?
   /// It's among what's done with, on the Shelf.
   var offersShelf = false
+  /// Once it can't be undone any more. Also after it was.
+  var settle: () -> Void = {}
 
   struct More {
     let title: String
@@ -265,6 +278,30 @@ extension Done {
 
 extension LibraryPrompts {
   func showDone() { timesDoneShown += 1 }
+
+  /// Deletes it, after asking if there would be no way back.
+  func askToDelete(_ save: Save, in model: LibraryModel) {
+    if model.isBacked == false { delete([save.rkey], in: model) } else { deleting = save }
+  }
+
+  /// They go from the phone at once, and from the server when they can't be undone any more. What
+  /// Semble or Margin backs has no way back.
+  func delete(_ rkeys: [String], in model: LibraryModel) {
+    wasDeletedLoose = model.desk.loose.map(rkeys.contains) ?? false
+    if model.isBacked == true {
+      model.perform(.delete(save: ""), toAll: rkeys)
+    } else {
+      guard let deletion = model.delete(rkeys) else { return }
+      let text = rkeys.count == 1 ? "Deleted" : "Deleted \(rkeys.count.formatted()) saves"
+      var done = Done(text) { [weak self] in
+        self?.deleted = nil
+        model.undo(deletion)
+      }
+      done.settle = { model.finish(deletion) }
+      self.done = done
+    }
+    deleted = rkeys.count == 1 ? rkeys[0] : nil
+  }
 
   /// Done with it, or back in the Queue, and what undoes that: also where it lay on the Desk, and
   /// when it was due back.
@@ -304,8 +341,11 @@ enum Opened: Hashable {
   case collection(String?)
   /// Of all that's on it, what the reader is done with, and what they once put there by hand.
   case done, kept
-  /// All the reader's, and a few of them to see again.
-  case highlights, lookBack
+  /// A few highlights to see again.
+  case lookBack
+  case search
+  /// One the reader follows, in Feeds.
+  case site(Site)
 }
 
 private struct QueuePage: View {
@@ -315,13 +355,15 @@ private struct QueuePage: View {
   @State private var opened: [Opened] = []
   @State private var picking = Picking()
   @State private var adding: Adding?
+  @AppStorage("queue.oldestFirst") private var isOldestFirst = false
 
   var body: some View {
     let all = model.library.inbox
     let saves = all.tagged(picking.tags)
     NavigationStack(path: $opened) {
       SaveList(
-        saves: saves, showsAges: true, picking: $picking, note: coming, showDone: prompts.showDone,
+        saves: saves, showsAges: true, isOldestFirst: isOldestFirst, picking: $picking,
+        note: coming, showDone: prompts.showDone,
         open: { opened = [.save($0.rkey)] }
       ) {
         SaveCard(save: $0)
@@ -336,12 +378,29 @@ private struct QueuePage: View {
           }
         }
       }
-      .leadingTitle(picking.title(among: saves) ?? "Queue") { $0 }
+      .leadingTitle(picking.title(among: saves) ?? "Queue") { title in
+        if picking.isOn {
+          title
+        } else {
+          TitleMenu(title: title) {
+            Picker("Sort", selection: $isOldestFirst) {
+              Text("Newest first").tag(false)
+              Text("Oldest first").tag(true)
+            }
+            ListChoices(saves: all, picking: $picking)
+          }
+          .accessibilityValue(picking.filterValue)
+        }
+      }
       .toolbar {
         ToolbarItemGroup(placement: .topBarTrailing) {
-          if !picking.isOn { AddMenu(adding: $adding) }
-          ListTools(saves: all, picking: $picking)
-          if !picking.isOn { AccountMenu(handle: handle) }
+          if picking.isOn {
+            PickingTools(saves: all, picking: $picking)
+          } else {
+            SearchButton(opened: $opened)
+            AddMenu(adding: $adding)
+            AccountMenu(handle: handle)
+          }
         }
       }
       .picks($picking, from: saves, offersShelf: true)
@@ -355,6 +414,16 @@ private struct QueuePage: View {
     guard let first = model.coming.first else { return nil }
     let what = model.coming.count == 1 ? "“\(first)”" : "\(model.coming.count) things"
     return model.isSyncing || model.isSendingFiles ? "Adding \(what)…" : "Waiting to add \(what)."
+  }
+}
+
+/// On each tab but Highlights, which has a search of its own.
+struct SearchButton: View {
+  @Binding var opened: [Opened]
+
+  var body: some View {
+    Button("Search", systemImage: "magnifyingglass") { opened = [.search] }
+      .accessibilityIdentifier("search")
   }
 }
 
@@ -415,8 +484,9 @@ extension View {
         CollectionScreen(list: id.map { .collection($0) } ?? .everything, opened: opened)
       case .done: CollectionScreen(list: .everything, part: .done, opened: opened)
       case .kept: CollectionScreen(list: .kept, opened: opened)
-      case .highlights: HighlightsPage(opened: opened)
       case .lookBack: LookBack()
+      case .search: SearchPage { opened.wrappedValue.append(.save($0.rkey)) }
+      case .site(let site): SitePage(opened: site)
       }
     }
   }

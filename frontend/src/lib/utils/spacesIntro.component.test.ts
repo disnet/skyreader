@@ -106,7 +106,7 @@ describe('the choices after allowing', () => {
 
   it('says what changed without claiming the public copies are gone', () => {
     expect(switchedMessage(['saves'], 'Semble')).toBe(
-      'Your saves aren’t linked to Semble now; it keeps what it already has.'
+      'Only you can see your saves here now. The collection on Semble stays public.'
     );
     expect(switchedMessage([], 'Semble')).toBeNull();
   });

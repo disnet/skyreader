@@ -104,7 +104,7 @@ import {
 } from './routes/saved';
 import { handleSavedTrash } from './routes/saved-trash';
 import { purgeSavedTrash } from './services/saved-trash';
-import { handleBookmarkTags, handleShelfCollections } from './routes/shelf';
+import { handleBookmarkTags, handleShelfCollections, handleShelfShared } from './routes/shelf';
 import { handleSavedConnections } from './routes/saved-connections';
 import { handleSaveWatches } from './routes/save-watches';
 import { handlePaperCitations } from './routes/paper-citations';
@@ -1166,6 +1166,12 @@ async function route(
       url.pathname.startsWith('/api/shelf/collections/'):
       if (!session) return unauthorizedResponse(headers);
       response = await handleShelfCollections(request, env, session, ctx);
+      break;
+
+    // Where a collection read along with lies on the Shelf (routes/shelf.ts)
+    case url.pathname === '/api/shelf/shared':
+      if (!session) return unauthorizedResponse(headers);
+      response = await handleShelfShared(request, env, session);
       break;
 
     // Settings routes

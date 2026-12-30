@@ -1,6 +1,8 @@
 <script lang="ts">
   export type IconName =
     | 'inbox'
+    | 'inbox-down'
+    | 'inbox-up'
     | 'mail'
     | 'bookmark'
     | 'share'
@@ -108,6 +110,16 @@
     <path
       d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"
     />
+  {:else if name === 'inbox-down'}
+    <path d="M12 2v8" />
+    <path d="m8.5 7 3.5 3.5L15.5 7" />
+    <path d="M22 14h-6l-2 3h-4l-2-3H2" />
+    <path d="M6 6 2 14v4a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-4l-4-8" />
+  {:else if name === 'inbox-up'}
+    <path d="M12 10.5v-8" />
+    <path d="M8.5 5.5 12 2l3.5 3.5" />
+    <path d="M22 14h-6l-2 3h-4l-2-3H2" />
+    <path d="M6 6 2 14v4a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-4l-4-8" />
   {:else if name === 'mail'}
     <rect width="20" height="16" x="2" y="4" rx="2" />
     <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />

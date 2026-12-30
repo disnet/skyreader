@@ -334,6 +334,20 @@ export function useReaderStack(
     config.onReaderChange?.(true);
   }
 
+  /** Go on to another piece in place of the open page of `key`, so Back still closes the reader. */
+  function replaceReader(item: FeedDisplayItem, key: string) {
+    const top = levels.at(-1);
+    if (!top) return openReader(item);
+    // The older of two side by side: the address is the newer one's.
+    if (top.item.key !== key && levels.at(-2)?.item.key === key) {
+      levels = levels.map((l, i) => (i === levels.length - 2 ? { ...l, item } : l));
+      return;
+    }
+    chosen = 0;
+    levels = [...levels.slice(0, -1), { id: top.id, item, linked: false }];
+    replaceState(readerUrl(currentUrl(), item.key), page.state);
+  }
+
   // Pop one level; the popstate-driven effect updates the stack (and restores the
   // list scroll position once it empties). Back also restores the entry beneath's
   // URL, so the `read` param follows the stack for free.
@@ -409,6 +423,7 @@ export function useReaderStack(
       return depth < openDepth() && levelsAt(depth).length === 0;
     },
     openReader,
+    replaceReader,
     closeReader,
     leaveReader,
     closeItem,

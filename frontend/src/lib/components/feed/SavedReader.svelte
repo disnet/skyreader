@@ -22,6 +22,7 @@
   import { saveCollectionPiece, isCollectionPieceSaved } from '$lib/utils/collectionPiece';
   import { sanitizeHtml } from '$lib/utils/sanitize';
   import { formatRelativeDate } from '$lib/utils/date';
+  import { siteOf, subscriptionIconUrl } from '$lib/utils/subscriptionDisplay';
   import { subscriptionsStore } from '$lib/stores/subscriptions.svelte';
   import { loadStoredBody } from '$lib/services/itemBody';
   import { itemLabelsStore } from '$lib/stores/itemLabels.svelte';
@@ -60,7 +61,10 @@
   import StyleOptions from '$lib/components/feed/StyleOptions.svelte';
   import ReaderEnd from '$lib/components/feed/ReaderEnd.svelte';
   import DeskCards from '$lib/components/feed/DeskCards.svelte';
-  import ReaderLift, { type LiftAction } from '$lib/components/feed/ReaderLift.svelte';
+  import ReaderLift, {
+    type LiftAction,
+    type LiftPlace,
+  } from '$lib/components/feed/ReaderLift.svelte';
   import ReaderGround, {
     type GroundAction,
     type GroundRow,
@@ -139,6 +143,7 @@
   import { itemForReader } from '$lib/workspace/items';
   import ThenAndNow from './ThenAndNow.svelte';
   import { isWelcomeKey, WELCOME_FEEDBACK_URL } from '$lib/content/welcome';
+  import { haveReadIt } from '$lib/utils/sharedCollection';
   import { formatReadingWhen, ordinal, readingLayers, readingTallies } from '$lib/utils/readings';
 
   let {
@@ -149,17 +154,26 @@
     onToggleSave: onToggleSaveProp,
     onMarkRead,
     markedRead = false,
+    shared,
   }: {
     readerItem: FeedDisplayItem;
     onClose: () => void;
     onArchive?: () => void;
     onRemove?: () => void;
     onToggleSave?: () => void;
-    // Host-provided "I'm done" signal (reading rooms): a one-way mark rendered
-    // at the end of the article. `markedRead` flips the button to a quiet
-    // confirmation; there is no unmark.
+    // Done with a piece that isn't a save, in a shared collection: a one-way mark,
+    // which `markedRead` says is made.
     onMarkRead?: () => void;
     markedRead?: boolean;
+    // Read in a shared collection: how many have, and what's next in it. `counts`:
+    // whether Done adds this reader to that.
+    shared?: {
+      name: string;
+      readCount: number;
+      counts: boolean;
+      done: boolean;
+      next?: { title: string; onclick: () => void };
+    };
   } = $props();
 
   // Where this page lies, and whether it's the one the reader is in.
@@ -758,17 +772,19 @@
     }
   });
 
-  // The bar's subtitle: the most specific source we know — the feed, then the
-  // author, then the bare domain.
-  let sourceLabel = $derived.by(() => {
-    if (feedTitle) return feedTitle;
-    if (authorLabel) return authorLabel.replace(/^by\s+/i, '');
-    if (!itemUrl) return '';
+  let itemHost = $derived.by(() => {
     try {
       return new URL(itemUrl).hostname.replace(/^www\./, '');
     } catch {
       return '';
     }
+  });
+  // The bar's subtitle: the most specific source we know — the feed, then the
+  // author, then the bare domain.
+  let sourceLabel = $derived.by(() => {
+    if (feedTitle) return feedTitle;
+    if (authorLabel) return authorLabel.replace(/^by\s+/i, '');
+    return itemHost;
   });
 
   let isArchived = $derived(isSavedRowArchived(readerItem));
@@ -997,7 +1013,10 @@
         seen ||= Boolean(landed);
       }
       if (landed?.uri) await savedWatchesStore.setWatching([landed.rkey], true);
-      else toastStore.add("It isn't saved yet, so it can't be watched. Try again in a moment.");
+      else {
+        const message = "It isn't saved yet, so it can't be watched. Try again in a moment.";
+        toastStore.update(toastStore.add(message), 'error');
+      }
     } finally {
       watchSavingKey = null;
     }
@@ -1689,7 +1708,7 @@
       if (onArchive && (isSaved || !onToggleSave)) {
         return {
           label: isArchived ? 'Put back' : 'Done',
-          icon: isArchived ? 'inbox' : 'check',
+          icon: isArchived ? 'inbox-up' : 'check',
           title: isArchived
             ? 'Put back in the Queue (e)'
             : isSaved
@@ -1700,9 +1719,9 @@
       }
       if (onMarkRead || markedRead) {
         return {
-          label: markedRead ? 'Read' : 'Mark read',
+          label: 'Done',
           icon: 'check',
-          title: markedRead ? 'You read this' : 'Mark as read',
+          title: 'Done',
           active: markedRead,
           disabled: markedRead,
           onclick: () => onMarkRead?.(),
@@ -1711,7 +1730,7 @@
       if (!showSaveControl) return undefined;
       return {
         label: isSaved ? 'Saved' : 'Save',
-        icon: 'bookmark',
+        icon: isSaved ? 'inbox' : 'inbox-down',
         title: saveSplit ? saveToggleTitle : saveTitle,
         active: isSaved,
         toggles: saveSplit,
@@ -2354,7 +2373,7 @@
     },
   });
 
-  // A link to a page already saved carries a bookmark after it. Runs again
+  // A link to a page already saved carries a tray before it. Runs again
   // when the body is re-rendered and when a save comes or goes (isSaved reads
   // the store), so a link saved from its menu is marked at once.
   $effect(() => {
@@ -3037,16 +3056,30 @@
 
   let minutesLeft = $derived.by(() => {
     if (isFailedSaveBody(displayContent) || collection || showOriginalPdf) return '';
-    if (railVisible && railProgress > 0.99) return 'At the end';
+    if (railVisible && railProgress > 0.99) return 'Finished';
     return `${formatReadTime(readTimeMinutes * (1 - railProgress))} left`;
   });
 
-  let liftLabel = $derived.by(() => {
+  // As on the iPhone: a save says where it's filed, except from Feeds, where a piece,
+  // saved or not, says which site it's from.
+  let liftPlace = $derived.by((): LiftPlace => {
     const save = comeBackSave;
-    if (!save) return 'More';
+    if (!save || (onToggleSave && !onArchive)) {
+      const site = siteOf(shownItem, subscriptionsStore.subscriptions);
+      return {
+        label: site?.customTitle || site?.title || itemHost || sourceLabel || 'More',
+        icon: 'globe',
+        image: site ? subscriptionIconUrl(site) : faviconUrl,
+        detail: publishedAt ? formatRelativeDate(publishedAt).replace(/^just | ago$/, '') : '',
+      };
+    }
     const ids = shelfStore.collectionIdsFor(save);
     const names = shelfStore.collections.filter((c) => ids.includes(c.id)).map((c) => c.name);
-    return names.join(', ') || 'Add to a collection';
+    return {
+      label: names.join(', ') || 'Add to a collection',
+      icon: 'folder',
+      detail: minutesLeft,
+    };
   });
 
   /** Done closes the reader; the host says so, with the way back (services/finish.ts). */
@@ -3064,16 +3097,16 @@
   }
 
   // The one thing to do with a finished piece, at the strip's end and on the
-  // ground: Done where the host has it, else Mark read, else Save.
+  // ground: Done where the host has it, else Save.
   let liftAction = $derived.by((): LiftAction | undefined => {
     if (onArchive) {
       return isArchived
-        ? { label: 'Put back in the Queue', icon: 'inbox', onclick: archiveHere }
+        ? { label: 'Put back in the Queue', icon: 'inbox-up', onclick: archiveHere }
         : { label: 'Done', icon: 'check', onclick: stage.archive };
     }
     if (onMarkRead || markedRead) {
       return {
-        label: markedRead ? 'You read this' : 'Mark as read',
+        label: 'Done',
         icon: 'check',
         active: markedRead,
         disabled: markedRead,
@@ -3083,7 +3116,8 @@
     if (onToggleSave) {
       return {
         label: isSaved ? 'Saved' : 'Save',
-        icon: 'bookmark',
+        icon: isSaved ? 'inbox' : 'inbox-down',
+        worded: true,
         active: isSaved,
         onclick: savePanel.toggle,
       };
@@ -3107,8 +3141,6 @@
     );
     if (liftAction) {
       const short = {
-        'Mark as read': 'Mark read',
-        'You read this': 'Read',
         'Put back in the Queue': 'Put back',
       };
       const { label } = liftAction;
@@ -3129,7 +3161,7 @@
     if (onToggleSave && (onArchive || onMarkRead || markedRead)) {
       rows.push({
         label: 'Saved',
-        icon: 'bookmark',
+        icon: 'inbox-down',
         on: isSaved,
         onclick: savePanel.toggle,
       });
@@ -3707,7 +3739,7 @@
               onclick={() => onArchive()}
               title={isArchived ? 'Put back in the Queue (e)' : 'Done. It stays on your Shelf (e)'}
             >
-              <Icon name={isArchived ? 'inbox' : 'check'} size={16} />
+              <Icon name={isArchived ? 'inbox-up' : 'check'} size={16} />
               <span class="action-label">{isArchived ? 'Put back' : 'Done'}</span>
             </button>
           {/if}
@@ -3722,7 +3754,7 @@
                 onclick={savePanel.toggle}
                 title={saveToggleTitle}
               >
-                <Icon name="bookmark" size={16} />
+                <Icon name={isSaved ? 'inbox' : 'inbox-down'} size={16} />
                 <span class="action-label">{isSaved ? 'Saved' : 'Save'}</span>
               </button>
               {#if saveOpensPanel}
@@ -3750,7 +3782,7 @@
               title={saveTitle}
               bind:this={saveBtnEl}
             >
-              <Icon name="bookmark" size={16} />
+              <Icon name={isSaved ? 'inbox' : 'inbox-down'} size={16} />
               <span class="action-label">{isSaved ? 'Saved' : 'Save'}</span>
               <!-- More than a toggle: it opens the Queue box and collections. -->
               {#if saveOpensPanel}
@@ -3767,10 +3799,11 @@
               class:active={markedRead}
               disabled={markedRead}
               onclick={onMarkRead}
-              title={markedRead ? 'You read this' : 'Mark as read'}
+              aria-pressed={markedRead}
+              title="Done"
             >
               <Icon name="check" size={16} />
-              <span class="action-label">{markedRead ? 'Read' : 'Mark read'}</span>
+              <span class="action-label">Done</span>
             </button>
           {/if}
 
@@ -4086,16 +4119,31 @@
         </p>
       {/if}
 
-      {#if (onMarkRead || markedRead) && !short}
-        <div class="reader-mark-read">
-          {#if markedRead}
-            <span class="reader-mark-read-done">
-              <Icon name="check" size={16} />
-              You read this
-            </span>
-          {:else}
-            <button class="btn btn-primary" onclick={onMarkRead}>Mark as read</button>
+      {#if shared || ((onMarkRead || markedRead) && !short)}
+        <div class="reader-shared">
+          {#if shared}
+            <p>
+              {#if shared.readCount > 0}{haveReadIt(shared.readCount, shared.name)}.{:else}Nobody
+                has read it in “{shared.name}” yet.{/if}
+              {#if shared.counts && !shared.done}
+                Done adds one to the count. It doesn’t say who.
+              {/if}
+            </p>
           {/if}
+          <div class="reader-shared-buttons">
+            {#if (onMarkRead || markedRead) && !short}
+              {#if markedRead}
+                <span class="reader-shared-done"><Icon name="check" size={16} /> Done</span>
+              {:else}
+                <button class="btn btn-primary" onclick={onMarkRead}>Done</button>
+              {/if}
+            {/if}
+            {#if shared?.next}
+              <button class="btn btn-secondary" onclick={shared.next.onclick}>
+                Next: {shared.next.title}
+              </button>
+            {/if}
+          </div>
         </div>
       {/if}
 
@@ -4241,8 +4289,7 @@
     {stage}
     {lifted}
     tools={fold.view ? foldStrip : undefined}
-    label={liftLabel}
-    left={minutesLeft}
+    place={liftPlace}
     highlights={articleHighlights.length}
     onHighlights={toggleHighlights}
     action={liftAction}
@@ -5211,25 +5258,25 @@
     color: var(--color-primary, #0066cc);
   }
 
-  /* A link to a page already saved: a small outlined bookmark before it, in
-     the link's own color, so it reads as part of the link and not as a new
+  /* A link to a page already saved: a small tray before it, in the
+     link's own color, so it reads as part of the link and not as a new
      control. */
   .reader-body :global(a[data-saved-link]::before) {
     /* A word joiner, inline, so the mark never wraps away from the link's first
        word; it's drawn in the padding. The alt text tells a screen reader. */
     content: '\2060';
     content: '\2060' / 'saved';
-    padding-right: 0.85em;
+    padding-right: 1.1em;
     /* The color is painted only in the mark's own tile, the same one the mask
        sits in, never the whole box: iOS Safari can leave a mask's area outside
        its tile unmasked, which drew a solid square around the mark. The SVG
        keeps a margin inside its viewBox so the tile edge never trims a stroke. */
-    background: linear-gradient(currentColor, currentColor) left center / 0.7em 0.86em no-repeat;
+    background: linear-gradient(currentColor, currentColor) left center / 0.92em 0.76em no-repeat;
     opacity: 0.8;
-    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='3.5 1.5 17 21' fill='none' stroke='black' stroke-width='2.25' stroke-linejoin='round'%3E%3Cpath d='M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z'/%3E%3C/svg%3E")
-      left center / 0.7em 0.86em no-repeat;
-    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='3.5 1.5 17 21' fill='none' stroke='black' stroke-width='2.25' stroke-linejoin='round'%3E%3Cpath d='M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z'/%3E%3C/svg%3E")
-      left center / 0.7em 0.86em no-repeat;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0.5 2.5 23 19' fill='none' stroke='black' stroke-width='2.25' stroke-linejoin='round'%3E%3Cpath d='M22 12h-6l-2 3h-4l-2-3H2M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z'/%3E%3C/svg%3E")
+      left center / 0.92em 0.76em no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0.5 2.5 23 19' fill='none' stroke='black' stroke-width='2.25' stroke-linejoin='round'%3E%3Cpath d='M22 12h-6l-2 3h-4l-2-3H2M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z'/%3E%3C/svg%3E")
+      left center / 0.92em 0.76em no-repeat;
   }
 
   @media (forced-colors: active) {
@@ -5329,13 +5376,31 @@
     color: var(--color-text-secondary);
   }
 
-  .reader-mark-read {
-    display: flex;
-    justify-content: center;
+  .reader-shared {
     margin: 2rem 0 0.5rem;
+    font-size: var(--text-sm);
+    color: var(--color-text-secondary);
   }
 
-  .reader-mark-read-done {
+  .reader-shared p {
+    margin: 0 0 0.75rem;
+  }
+
+  .reader-shared-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+  }
+
+  .reader-shared-buttons .btn {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .reader-shared-done {
     display: inline-flex;
     align-items: center;
     gap: 0.375rem;

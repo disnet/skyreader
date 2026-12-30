@@ -39,6 +39,7 @@ vi.mock('$lib/stores/desk.svelte', () => ({
     loosen: vi.fn(),
   },
 }));
+vi.mock('$lib/stores/shelf.svelte', () => ({ shelfStore: {} }));
 vi.mock('$lib/stores/toast.svelte', () => ({
   toastStore: { add: () => ++m.next, update: m.update, remove: m.remove },
 }));

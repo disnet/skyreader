@@ -1,5 +1,5 @@
 // Links in an article's body that go to a page the reader already saved get a
-// small bookmark before them (drawn in CSS from `data-saved-link`), so a trail
+// small tray before them (drawn in CSS from `data-saved-link`), so a trail
 // already kept reads as kept before it's followed. Only an attribute changes:
 // the body's text, which highlights are anchored to, stays as it was.
 import { looseKey } from '$lib/utils/articleLinks';

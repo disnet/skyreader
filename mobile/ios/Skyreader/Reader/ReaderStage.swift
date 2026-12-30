@@ -157,13 +157,31 @@ struct ReaderStage<Page: View>: View {
   }
 
   /// Not in the place of the way back to where the reader was.
-  private var endsInDiscussion: Bool {
-    isAtEnd && reader.earlierPlace == nil && reader.discussion?.count ?? 0 > 0
-  }
+  private var isFree: Bool { isAtEnd && reader.earlierPlace == nil }
+
+  private var endsInDiscussion: Bool { isFree && reader.discussion?.count ?? 0 > 0 }
 
   @ViewBuilder private var atEnd: some View {
     if isAtEnd {
       HStack(spacing: 10) {
+        if isFree, reader.post == nil, let save, let archive {
+          Button(action: archive) {
+            HStack(spacing: 8) {
+              Image(systemName: save.isArchived ? "tray.and.arrow.up" : "checkmark")
+                .font(.body.weight(.semibold))
+              Text(save.isArchived ? "Put back" : "Done").font(.subheadline.weight(.semibold))
+            }
+            .lineLimit(1).fixedSize()
+            .padding(.horizontal, 20).frame(minHeight: 52)
+            .foregroundStyle(save.isArchived ? Color.primary : Color(.onAccent))
+            .background { if !save.isArchived { Capsule().fill(Color.accentColor) } }
+            .contentShape(.capsule)
+          }
+          .floats(in: .capsule)
+          .accessibilityLabel(save.isArchived ? "Put back in the Queue" : "Done with this")
+          .accessibilityIdentifier("end-done")
+          ComeBackMenu(save: save, library: library)
+        }
         if endsInDiscussion, let discussion = reader.discussion {
           Button {
             panel = .discussion
@@ -171,7 +189,9 @@ struct ReaderStage<Page: View>: View {
           } label: {
             HStack(spacing: 8) {
               Image(systemName: "bubble.left.and.bubble.right").font(.body.weight(.medium))
-              if next == nil { Text("Discussion").font(.subheadline.weight(.semibold)) }
+              if next == nil, reader.post != nil {
+                Text("Discussion").font(.subheadline.weight(.semibold))
+              }
               Text(discussion.tally).font(.subheadline).monospacedDigit()
                 .foregroundStyle(.secondary)
             }
@@ -186,7 +206,7 @@ struct ReaderStage<Page: View>: View {
         next
       }
       .buttonStyle(.plain)
-      .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+      .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
       .padding(.horizontal, layout.origin.x + 28)
       .padding(.bottom, layout.bottom + PageLayout.stripHeight + 14)
       .transition(.opacity)
@@ -501,7 +521,9 @@ struct ReaderStage<Page: View>: View {
       .accessibilityAction { readOn() }
       .accessibilityActions {
         deskActions
-        if let archive { Button(isArchived ? "Put back in the Queue" : "Done with this", action: archive) }
+        if let archive {
+          Button(isArchived ? "Put back in the Queue" : "Done with this", action: archive)
+        }
       }
       .accessibilityAction(.escape) { goBack() }
       .accessibilityIdentifier("read-on")
@@ -705,6 +727,57 @@ private struct TimeLeft: View {
   }
 }
 
+/// "Come back to this" at the end of a text, in as few words as there's room for.
+private struct ComeBackMenu: View {
+  let save: Save
+  let library: LibraryModel
+  @State private var isPickingDay = false
+
+  var body: some View {
+    Menu {
+      Button("In 2 weeks") { comeBack(ComeBack.twoWeeks.date()) }
+      Button("In a month") { comeBack(ComeBack.month.date()) }
+      Button("In 3 months") { comeBack(ComeBack.threeMonths.date()) }
+      Button("Pick a day…") { isPickingDay = true }
+      if save.resurfaceAt != nil {
+        Divider()
+        Button("Don’t bring it back") { comeBack(nil) }
+      }
+    } label: {
+      ViewThatFits(in: .horizontal) {
+        HStack(spacing: 8) {
+          icon
+          Text(title).font(.subheadline.weight(.semibold)).lineLimit(1).fixedSize()
+        }
+        .padding(.horizontal, 18)
+        icon.frame(width: 52)
+      }
+      .frame(minHeight: 52).contentShape(.capsule)
+    }
+    .floats(in: .capsule)
+    .accessibilityLabel(title)
+    .accessibilityIdentifier("end-come-back")
+    .sheet(isPresented: $isPickingDay) { DayPicker { comeBack($0) } }
+  }
+
+  private var icon: some View {
+    Image(systemName: save.resurfaceAt == nil ? "clock" : "clock.fill")
+      .font(.body.weight(.medium))
+  }
+
+  /// Said by the button itself: a message would be over it, and over Done beside it.
+  private func comeBack(_ day: Date?) {
+    library.perform(.resurface(save: save.rkey, at: day?.milliseconds))
+  }
+
+  private var title: String {
+    guard let time = save.resurfaceAt else { return "Come back to this" }
+    let day = Date(timeIntervalSince1970: time / 1000)
+    guard day > .now else { return "Come back to this" }
+    return "Comes back " + day.formatted(.dateTime.day().month())
+  }
+}
+
 /// Down the page's right edge: where its highlights are, and which part was on the screen.
 private struct HighlightTicks: View {
   let reader: ReaderController
@@ -796,6 +869,20 @@ private struct Heading: View {
   }
 }
 
+extension View {
+  /// A list on the ground, as the pages around it are. Its rows need `Color(.chip)`.
+  func onGround() -> some View {
+    scrollContentBackground(.hidden).background(Color(.ground))
+  }
+}
+
+extension Font {
+  /// The reader's own notes, in the hand the web app sets them in. It's small for its size.
+  static func hand(_ style: TextStyle = .callout) -> Font {
+    .custom("Kalam-Regular", size: style == .callout ? 18 : 17, relativeTo: style)
+  }
+}
+
 extension UIColor {
   private convenience init(_ light: UInt32, dark: UInt32) {
     self.init {
@@ -810,6 +897,8 @@ extension UIColor {
   /// What the page lies on, and what's on that.
   static let ground = UIColor(0xD5E4EF, dark: 0x0C1A25)
   static let chip = UIColor(0xFFFFFF, dark: 0x24313C)
+  /// Words straight on the ground that aren't the first to be read. The system's grey is too faint.
+  static let groundDim = UIColor(0x47606F, dark: 0x9FB3C1)
   static let groundLine = UIColor(0xB9CDDB, dark: 0x223542)
   /// A highlighted passage (`--gold` in reader.css, on the page), and a note on one.
   static let passage = UIColor(0xFBE7A0, dark: 0x5F5019)

@@ -112,6 +112,8 @@
      (ReaderLift, ReaderGround). Tinted, so the page's own paper stands apart. */
   --ground: #d5e4ef;
   --ground-card: #ffffff;
+  /* What floats over the cards (Toast): a step up from them in the dark. */
+  --ground-float: #ffffff;
   --ground-rule: #b9cddb;
   --ground-dim: #47606f;
   --ground-danger: #b3261e;
@@ -233,6 +235,7 @@
     --color-canvas: #111111;
     --ground: #0c1a25;
     --ground-card: #24313c;
+    --ground-float: #2e3f4b;
     --ground-rule: #223542;
     --ground-dim: #9fb3c1;
     --ground-danger: #ff8a80;

@@ -69,7 +69,11 @@
       case ("/api/subscriptions", _): answer = Data(#"{"rkey": "3kfeedeeeeee"}"#.utf8)
       case ("/api/settings", _):
         let lastSeen = Self.hoursAgo(12)
-        answer = Data(#"{"feedsVisit": {"marker": null, "lastSeen": \#(lastSeen)}}"#.utf8)
+        answer = Data(
+          #"""
+          {"feedsVisit": {"marker": null, "lastSeen": \#(lastSeen)},
+          "backing": {"provider": "skyreader"}}
+          """#.utf8)
       case ("/api/recommends", _): answer = Data(#"{"recommends": []}"#.utf8)
       case ("/api/linkblog/publication", _):
         answer = Data(#"{"name": "Walks and links", "format": "leaflet", "disabled": false}"#.utf8)

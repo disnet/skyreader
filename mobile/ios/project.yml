@@ -44,6 +44,8 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         ITSAppUsesNonExemptEncryption: false
+        # Notes, in the web app's hand: its Kalam (frontend/static/fonts), made one file.
+        UIAppFonts: [Kalam-Regular.ttf]
         # Reading aloud goes on with the screen locked.
         UIBackgroundModes: [audio]
         # A debug build can talk to scripts/dev-local.sh.

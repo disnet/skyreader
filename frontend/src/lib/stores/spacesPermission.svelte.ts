@@ -18,6 +18,7 @@ import { auth } from '$lib/stores/auth.svelte';
 import { toastStore } from '$lib/stores/toast.svelte';
 import { saveBackingStore } from '$lib/stores/saveBacking.svelte';
 import { savesStore } from '$lib/stores/saves.svelte';
+import { whoCanSeePath } from '$lib/utils/viewNav';
 import { integrationLabel } from '$lib/types';
 import {
   clearSpacesGrantPending,
@@ -229,8 +230,8 @@ function createSpacesPermission() {
         const provider =
           intro.backingProvider === 'skyreader' ? '' : integrationLabel(intro.backingProvider);
         await startBackup(switched, provider, madePublic);
-        // Linking the saves picks an app first: the Queue's link dialog.
-        if (toPublic.includes('saves')) await goto('/saved?backing');
+        // Making them public is Everything's own question, on the Shelf.
+        if (toPublic.includes('saves')) await goto(whoCanSeePath('everything', 'anyone'));
       } finally {
         saving = false;
       }

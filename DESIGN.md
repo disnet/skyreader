@@ -313,7 +313,7 @@ semantic signals. The point of the restraint is that when color appears, it mean
 
 ### Semantic
 
-- **Success** (`#4caf50`): Sync-complete, confirmation toasts, online status.
+- **Success** (`#4caf50`): Sync-complete, online status.
 - **Warning** (`#ff9800`): Stale-feed and degraded-state signals.
 - **Error** (`#f44336`) and **Error Pressed** (`#d32f2f`): Failed sync, destructive actions,
   validation errors, and the danger button's hover.
@@ -620,6 +620,13 @@ bouncy motion. They are reliable and unobtrusive, and the UI never competes with
 - **PopoverMenu**: Surface background, 1px Divider border, 8px radius, Floating shadow, 140px
   minimum width. Items are `10px 14px` at Label size, hovering to Sunken; destructive items hover to
   a 10% Error tint.
+- **Toast** (`Toast.svelte`): A short message that hangs from the bar of places, with a small point at
+  the place it's about (Shelf when a piece is done), which turns One Blue while it's up. On a phone it
+  stands on the bar at the foot. While reading, or with no bar in sight,
+  it lies in the bottom right corner, or on a phone low in the middle. `--ground-float`
+  surface, 16px radius, 44px tall, Label size. The tick is `--ground-dim`; only an error's icon has a
+  color (`--ground-danger`), never the edge. Actions are One Blue text. It comes from the bar's side in
+  240ms.
 - **Tooltip** (`.app-tooltip`, body-portaled): Surface background, 1px Divider border, 6px radius,
   Floating shadow, `4px 8px` padding, Micro size in Muted Ink, fading in over 0.12s.
 

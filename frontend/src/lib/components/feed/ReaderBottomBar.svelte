@@ -70,7 +70,7 @@
     tagCount?: number;
     tagActive?: boolean;
     tagButtonEl?: HTMLButtonElement | null;
-    /** One-way "I'm done" signal (reading rooms); markedRead flips it to a lit check. */
+    /** Done with a piece that isn't a save, in a shared collection: one way; markedRead lights it. */
     onMarkRead?: () => void;
     markedRead?: boolean;
     onMore: () => void;
@@ -121,7 +121,7 @@
         aria-label={isArchived ? 'Put back in the Queue' : 'Done'}
         title={isArchived ? 'Put back in the Queue' : 'Done (e)'}
       >
-        <Icon name={isArchived ? 'inbox' : 'check'} size={20} />
+        <Icon name={isArchived ? 'inbox-up' : 'check'} size={20} />
       </button>
     {/if}
 
@@ -134,7 +134,7 @@
         aria-label={saveTitle}
         title={saveTitle}
       >
-        <Icon name="bookmark" size={20} />
+        <Icon name={isSaved ? 'inbox' : 'inbox-down'} size={20} />
       </button>
     {/if}
 
@@ -187,8 +187,8 @@
         disabled={markedRead}
         onclick={onMarkRead}
         aria-pressed={markedRead}
-        aria-label={markedRead ? 'You read this' : 'Mark as read'}
-        title={markedRead ? 'You read this' : 'Mark as read'}
+        aria-label="Done"
+        title="Done"
       >
         <Icon name="check" size={20} />
       </button>

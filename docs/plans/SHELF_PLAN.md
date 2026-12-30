@@ -255,7 +255,7 @@ Ordered by how much they add to "reading should add up":
 5. **Share a collection.** ~~Export to Semble/Margin (public)~~ (shipped as linking, above) ~~or open
    as a reading room~~ (shipped: a linked collection's link line carries **Open as room**, and a room
    started from `/rooms` is imported as a linked Shelf collection; see the spike doc's "Rooms and the
-   Shelf"). Uploads have no URL, so a shared collection carries only its linkable members,
+   Shelf"), then **Share**, with rooms gone as a place (`frontend/.claude/rules/shared-collections.md`). Uploads have no URL, so a shared collection carries only its linkable members,
    and the UI must say so. Always surface that a shared collection is public.
 6. ~~**External backing.**~~ Settled by linking: a Shelf collection links to its own Semble/Margin
    collection, independent of whether the Saved list is backed.

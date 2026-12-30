@@ -439,7 +439,7 @@ private struct NoteEditor: View {
       VStack(alignment: .leading, spacing: 12) {
         Text(highlight.selector.exact.replacing(/\s+/, with: " "))
           .font(.subheadline).foregroundStyle(.secondary).lineLimit(3)
-        TextEditor(text: $note).focused($isFocused).accessibilityIdentifier("note")
+        TextEditor(text: $note).font(.hand()).focused($isFocused).accessibilityIdentifier("note")
       }
       .padding()
       .navigationTitle("Note")

@@ -21,7 +21,7 @@ struct LongList: View {
             rows(posts[line...])
           } header: {
             Text(feeds.visit.line() ?? "").font(.subheadline.weight(.semibold))
-              .foregroundStyle(Color(.secondaryLabel))
+              .foregroundStyle(Color(.groundDim))
               .textCase(nil)
           }
         }
@@ -29,6 +29,7 @@ struct LongList: View {
       end.frame(maxWidth: .infinity).listRowBackground(Color.clear)
     }
     .listStyle(.insetGrouped)
+    .onGround()
     .contentMargins(.top, 8, for: .scrollContent)
     .task(id: onPage) { await load() }
     // Which has it load again too.
@@ -39,6 +40,7 @@ struct LongList: View {
     ForEach(posts) { row in
       PostRow(post: row.post, site: row.site, home: home, look: .listed)
         .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+        .listRowBackground(Color(.chip))
     }
   }
 
@@ -51,7 +53,7 @@ struct LongList: View {
     } else if feeds.longList?.isPartial != false {
       ProgressView()
     } else {
-      Text("That’s all of the last month.").font(.footnote).foregroundStyle(.secondary)
+      Text("That’s all of the last month.").font(.footnote).foregroundStyle(Color(.groundDim))
     }
   }
 

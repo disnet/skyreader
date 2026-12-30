@@ -229,7 +229,7 @@
               {#if row.host}<span class="host">{row.host}</span>{/if}
             </a>
             {#if saved}
-              <span class="action saved"><Icon name="bookmark" size={14} /> Saved</span>
+              <span class="action saved"><Icon name="inbox" size={14} /> Saved</span>
             {:else}
               <button
                 type="button"
@@ -238,7 +238,7 @@
                 aria-label="Save {row.label}"
                 onclick={() => save(row)}
               >
-                <Icon name="bookmark" size={14} />
+                <Icon name="inbox-down" size={14} />
                 {pending ? 'Saving…' : 'Save'}
               </button>
             {/if}
@@ -407,10 +407,6 @@
 
   .saved {
     color: var(--color-text-secondary);
-  }
-
-  .saved :global(svg path) {
-    fill: currentColor;
   }
 
   .save {

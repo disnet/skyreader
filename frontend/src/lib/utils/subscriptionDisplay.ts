@@ -1,3 +1,4 @@
+import type { FeedDisplayItem } from '$lib/stores/feedView.svelte';
 import type { Subscription } from '$lib/types';
 import { getFaviconUrl } from './favicon';
 
@@ -29,4 +30,30 @@ export function subscriptionIconUrl(sub: Subscription): string {
     return sub.siteUrl ? getFaviconUrl(sub.siteUrl) : '/icons/icon-192.svg';
   }
   return getFaviconUrl(sub.siteUrl || sub.feedUrl || '');
+}
+
+const hostOf = (url: string | undefined) => {
+  try {
+    return new URL(url ?? '').hostname.replace(/^www\./, '');
+  } catch {
+    return '';
+  }
+};
+
+/**
+ * The followed site a piece is from. A save doesn't say, so it's the one site
+ * followed at the save's address, if there's just one.
+ */
+export function siteOf(item: FeedDisplayItem, subs: Subscription[]): Subscription | undefined {
+  if (item.type === 'article') return subs.find((s) => s.id === item.item.subscriptionId);
+  if (item.type === 'document') {
+    const { siteUri, authorDid } = item.item;
+    return (
+      subs.find((s) => s.feedUrl === siteUri) ??
+      subs.find((s) => s.sourceType === 'atproto.documents' && s.subjectDid === authorDid)
+    );
+  }
+  const host = hostOf(item.item.url);
+  const there = host ? subs.filter((s) => hostOf(s.siteUrl || s.feedUrl) === host) : [];
+  return there.length === 1 ? there[0] : undefined;
 }

@@ -17,11 +17,11 @@ Yes. Skyreader can sync NetNewsWire, Reeder, ReadKit, Unread and other apps that
 
 ## Is my reading public?
 
-No. Read state, saves, highlights, and notes are private to you. A few things are public by your choice: your linkblog (that's its point), recommends, the reading rooms you join, and anything you publish, sync or back externally. [Your data](/your-data/) has the complete list.
+No. Read state, saves, highlights, and notes are private to you. A few things are public by your choice: your linkblog (that's its point), recommends, the collections you share or read along with, your saves if you make them public, and anything you publish or sync. [Your data](/your-data/) has the complete list.
 
 ## Why does Skyreader ask for permission when I turn something on?
 
-Sign-in only asks for what Skyreader needs to keep your reading in order. Features that write to other Atmospheric apps, like backing your saves with Semble or Margin, publishing a linkblog, or posting feedback, ask for their own permission the first time you use them. Choose **Allow access**, confirm on your account provider's page, and you land back where you were, still signed in. Skyreader remembers what you've allowed, so signing in again later asks for the same set.
+Sign-in only asks for what Skyreader needs to keep your reading in order. Features that write to other Atmospheric apps, like making a collection public on Semble or Margin, publishing a linkblog, or posting feedback, ask for their own permission the first time you use them. Choose **Allow access**, confirm on your account provider's page, and you land back where you were, still signed in. Skyreader remembers what you've allowed, so signing in again later asks for the same set.
 
 ## A feed hasn't shown anything new in a while. Is it broken?
 
@@ -39,7 +39,7 @@ The **Shelf** has everything you've saved. The **Queue** is the part you haven't
 
 ## What are Semble and Margin? Do I need them?
 
-They're other Atmospheric apps for collecting and annotating links in public. You don't need either. If you use one, Skyreader can keep your saves or a collection in step with it, which makes that list public. See [Words you'll see](/words/#the-atmosphere).
+They're other Atmospheric apps for collecting and annotating links in public. You don't need either. If you make a collection or all your saves public, Skyreader keeps the public copy in one of them. If you already use one, a collection here can stay in step with one of yours there. See [Words you'll see](/words/#the-atmosphere).
 
 ## A saved article came in truncated. Can I get the full text?
 
@@ -47,7 +47,7 @@ Often, yes. The [Chrome](https://chromewebstore.google.com/detail/skyreader/kdef
 
 ## I deleted a save by mistake. Can I get it back?
 
-Yes, for 30 days. Open **Settings → Library & privacy → Saved articles** and choose **Put back** beside it under **Recently deleted**. The exception is saves you've linked to Semble or Margin. [More about it](/guide/your-library/#getting-back-something-you-deleted)
+Yes, for 30 days. Open **Settings → Library & privacy → Saved articles** and choose **Put back** beside it under **Recently deleted**. The exception is while [all your saves are public](/guide/saving-and-highlights/#who-can-see-your-saves). [More about it](/guide/your-library/#getting-back-something-you-deleted)
 
 ## What works offline?
 

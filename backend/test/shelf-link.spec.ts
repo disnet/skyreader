@@ -363,6 +363,27 @@ describe('linking a Shelf collection', () => {
     expect(body.link.uri).toBe(`at://${DID}/at.margin.collection/fresh`);
   });
 
+  it('shares a new Semble collection as closed, or open when asked', async () => {
+    fakeRemote();
+    vi.spyOn(write, 'listCollectionNames').mockResolvedValue([]);
+    const created = vi
+      .spyOn(write, 'createCollection')
+      .mockResolvedValueOnce({ uri: `at://${DID}/network.cosmik.collection/closed` })
+      .mockResolvedValueOnce({ uri: `at://${DID}/network.cosmik.collection/open` });
+    await createCollection(C1, 'One');
+    await createCollection(C2, 'Two');
+    const share = (id: string, body: object) =>
+      call('PUT', `/api/shelf/collections/${id}/link`, {
+        provider: 'semble',
+        deferSync: true,
+        ...body,
+      });
+    expect((await share(C1, {})).status).toBe(200);
+    expect((await share(C2, { access: 'open' })).status).toBe(200);
+    expect(created.mock.calls.map((c) => c[3]?.accessType)).toEqual(['CLOSED', 'OPEN']);
+    expect((await share(C1, { access: 'everyone' })).status).toBe(400);
+  });
+
   it("refuses someone else's collection, a mismatched provider, and the Library's backing", async () => {
     fakeRemote();
     await createCollection();

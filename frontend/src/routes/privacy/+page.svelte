@@ -97,9 +97,8 @@
         app, and it also makes them publicly visible. This is off unless you enable it.
       </li>
       <li>
-        <strong>External backing is your choice.</strong> If you connect a Semble or Margin backup, your
-        Saved list is stored in that external collection, which is public. Connecting one of these is
-        entirely up to you.
+        <strong>Making your saves public is your choice.</strong> If you do, your Saved list is stored
+        in a Semble or Margin collection, which is public. Doing that is entirely up to you.
       </li>
     </ul>
     <p>
@@ -198,8 +197,8 @@
     <ul>
       <li>
         You can make your feed list public, or stop publishing it, at any time in settings (what's
-        already published stays on your PDS), and choose where your saves live (private, or a Semble
-        or Margin collection) at any time from the Queue.
+        already published stays on your PDS), and choose who can see your saves (only you, or
+        anyone, in a Semble or Margin collection) at any time on your Shelf.
       </li>
       <li>
         You can export your data, since your synced records live in your own PDS and are portable.

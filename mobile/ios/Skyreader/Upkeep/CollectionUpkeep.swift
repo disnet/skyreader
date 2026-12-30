@@ -7,6 +7,12 @@ struct CollectionPrompt {
   /// What it's to be called, as typed so far.
   var name = ""
   var deleting: ShelfCollection?
+  var isNaming = false
+
+  mutating func startNew() {
+    name = ""
+    isNaming = true
+  }
 }
 
 /// "Rename" and "Delete collection", for a menu.
@@ -26,17 +32,26 @@ struct CollectionActions: View {
 }
 
 extension View {
-  func asks(_ prompt: Binding<CollectionPrompt>) -> some View {
-    modifier(CollectionPrompts(prompt: prompt))
+  /// `made` hears of a new one, by its id.
+  func asks(
+    _ prompt: Binding<CollectionPrompt>, made: @escaping (String) -> Void = { _ in }
+  ) -> some View {
+    modifier(CollectionPrompts(prompt: prompt, made: made))
   }
 }
 
 private struct CollectionPrompts: ViewModifier {
   @Binding var prompt: CollectionPrompt
+  let made: (String) -> Void
   @Environment(LibraryModel.self) private var model
 
   func body(content: Content) -> some View {
     content
+      .alert("New collection", isPresented: $prompt.isNaming) {
+        TextField("Name", text: $prompt.name).accessibilityIdentifier("new-collection-name")
+        Button("Cancel", role: .cancel) {}
+        Button("Create", action: create)
+      }
       .alert(
         "Rename collection",
         isPresented: .init(
@@ -59,6 +74,21 @@ private struct CollectionPrompts: ViewModifier {
       } message: { _ in
         Text("What’s in it stays on your Shelf.")
       }
+  }
+
+  private func create() {
+    let name = prompt.name.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !name.isEmpty else { return }
+    guard model.library.hasRoomForCollections else {
+      model.refusal = "You have as many collections as Skyreader can hold."
+      return
+    }
+    guard name.utf16.count <= 100 else {
+      model.refusal = "A collection’s name can have up to 100 characters."
+      return
+    }
+    let id = model.newCollection(name)
+    if model.library.collections[id] != nil { made(id) }
   }
 
   private func rename(_ collection: ShelfCollection) {

@@ -10,8 +10,6 @@
     title: string;
     /** Straight after the name: a menu of what's rarely wanted. */
     menu?: Snippet;
-    /** A quiet line under the name. */
-    note?: Snippet;
     /** The name opens what else this page can show (a phone's Feeds). */
     onopen?: () => void;
     /** The name is itself a menu of these (a phone's Queue). */
@@ -19,7 +17,7 @@
     children?: Snippet;
   }
 
-  let { title, menu, note, onopen, choices, children }: Props = $props();
+  let { title, menu, onopen, choices, children }: Props = $props();
 </script>
 
 {#snippet name()}
@@ -45,9 +43,6 @@
       <div class="tools">{@render children()}</div>
     {/if}
   </div>
-  {#if note}
-    <div class="note">{@render note()}</div>
-  {/if}
 </header>
 
 <style>
@@ -135,10 +130,6 @@
     display: flex;
     align-items: center;
     gap: 0.5rem;
-  }
-
-  .note > :global(*) {
-    margin-bottom: 0;
   }
 
   /* A phone: the name is large and has the first row with the buttons at its end

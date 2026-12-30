@@ -297,8 +297,8 @@
   {:else if step === 'preview'}
     {#if backedBy}
       <p class="public-warning" role="note">
-        Your saves are backed by {backedBy}, so every imported article is also added to your
-        {backedBy} collection, which is <strong>public</strong>: anyone can see what's in it.
+        Everything on your Shelf is <strong>public</strong>, so every article you import will be
+        too. They're kept on {backedBy} as well.
         {#if bookCount > 0}
           Books have no web address, so they stay private to Skyreader.
         {/if}
@@ -511,14 +511,14 @@
       {#if backedBy && totals.rkeys.length > 0 && copyPaused}
         <p class="muted">
           Copying into your {backedBy} collection is paused, so these wait with the rest. Resume it from
-          the line under your Queue when you're ready.
+          the line under Everything on your Shelf when you're ready.
         </p>
       {:else if backedBy && totals.rkeys.length > 0}
         <p class="muted">
           They're being added to your {backedBy} collection in the background. Your account accepts only
           so many new records an hour, so a large import can take a day or more, and Skyreader leaves
-          room for your own posts. You can close this; the line under your Queue opens where it shows
-          how far it has got.
+          room for your own posts. You can close this; the line under Everything on your Shelf shows how
+          far it has got.
         </p>
       {/if}
     {/if}

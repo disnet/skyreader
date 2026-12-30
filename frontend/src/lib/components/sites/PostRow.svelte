@@ -45,7 +45,7 @@
 <div class="post" class:lead data-post={post.id} data-lies={post.id} use:swipe.row>
   {#if swipe.offset !== 0}
     <span class="swipe" class:hides={swipe.offset < 0} class:ready={swipe.ready}>
-      <Icon name={swipe.offset < 0 ? 'eye-off' : 'inbox'} size={18} />
+      <Icon name={swipe.offset < 0 ? 'eye-off' : saved ? 'x' : 'inbox-down'} size={18} />
       {swipe.offset < 0 ? 'Hide' : saved ? 'Take out of Queue' : 'Save'}
     </span>
   {/if}
@@ -75,7 +75,7 @@
           title={saved ? 'Take out of Queue' : 'Save to Queue'}
           aria-label="{saved ? 'Take out of Queue' : 'Save to Queue'}: {title}"
         >
-          <Icon name={saved ? 'x' : 'inbox'} size={16} />
+          <Icon name={saved ? 'x' : 'inbox-down'} size={16} />
         </button>
         <button type="button" onclick={onhide} title="Hide" aria-label="Hide: {title}">
           <Icon name="eye-off" size={16} />

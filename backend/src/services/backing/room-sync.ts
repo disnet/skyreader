@@ -258,6 +258,13 @@ interface MemberDbRow {
   added_at: string | null;
 }
 
+/** A Semble or Margin collection's at-uri: something that can be read along with. */
+export function isSharedCollectionUri(value: unknown): value is string {
+  if (typeof value !== 'string' || value.length > 512) return false;
+  const ref = parseAtUri(value);
+  return Boolean(ref?.rkey && providerForCollection(ref.collection));
+}
+
 /** The room's articles, oldest addition first (see `sortByAddedAt`). Rows that
  *  resolved to something other than an article are not returned. */
 export async function listRoomMembers(env: Env, uri: string): Promise<StoredRoomMember[]> {

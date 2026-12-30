@@ -4,6 +4,7 @@
 import { goto } from '$app/navigation';
 import { ScopeUpgradeError, SubscriptionLimitError, UrlSaveLimitError } from '$lib/services/api';
 import { fetchAllDocuments } from '$lib/services/feedFetcher';
+import { saidSaved } from '$lib/services/publicSave';
 import { savesStore } from '$lib/stores/saves.svelte';
 import { subscriptionsStore } from '$lib/stores/subscriptions.svelte';
 import { toastStore } from '$lib/stores/toast.svelte';
@@ -76,12 +77,13 @@ async function save(item: WorkspaceItem): Promise<void> {
   if (pending.has(key)) return;
   const existing = (doc && savesStore.find(doc)) || (item.url && savesStore.find(item.url));
   if (existing) {
-    toastStore.update(toastStore.add('Already saved'), 'success');
+    toastStore.update(toastStore.add('Already saved', 'queue'), 'success');
     return;
   }
 
   pending.add(key);
-  const toast = toastStore.add('Saving…');
+  const toast = toastStore.add('Saving…', 'queue');
+  let url = item.url;
   try {
     if (doc) {
       const meta = await documentSave(doc, { url: item.url ?? '', title: item.title || undefined });
@@ -91,16 +93,17 @@ async function save(item: WorkspaceItem): Promise<void> {
         return;
       }
       await savesStore.saveDocument(meta);
+      url = meta.url;
     } else {
       const saved = await savesStore.saveFromUrl(item.url!, { title: item.title || undefined });
       // Only the link was kept: say so, and offer what a blocked save always does.
       if (saved.fetchFailed) {
         const action = extensionCanHelp(saved.fetchFailed) ? blockedSaveAction() : undefined;
-        toastStore.update(toast, 'success', failedSaveLine(saved.fetchFailed), action);
+        await saidSaved(toast, saved.url, failedSaveLine(saved.fetchFailed), action);
         return;
       }
     }
-    toastStore.update(toast, 'success', 'Saved to Skyreader');
+    await saidSaved(toast, url, 'Saved to Skyreader');
   } catch (err) {
     if (err instanceof UrlSaveLimitError) {
       toastStore.update(toast, 'error', saveLimitLine(err.limit, err.resetsAt), {
@@ -120,13 +123,13 @@ async function follow(item: WorkspaceItem): Promise<void> {
   if (!isRecordUri(uri) || collectionOf(uri) !== PUBLICATION || pending.has(uri)) return;
   const did = repoOf(uri);
   if (subscriptionsStore.subscriptions.some((s) => s.feedUrl === uri)) {
-    toastStore.update(toastStore.add('Already following'), 'success');
+    toastStore.update(toastStore.add('Already following', 'feeds'), 'success');
     return;
   }
 
   pending.add(uri);
   const title = item.title.trim() || 'Publication';
-  const toast = toastStore.add('Following…');
+  const toast = toastStore.add('Following…', 'feeds');
   try {
     await subscriptionsStore.add(uri, title, {
       sourceType: 'atproto.documents',

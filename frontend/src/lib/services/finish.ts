@@ -7,9 +7,13 @@ import {
 } from '$lib/stores/feedView.svelte';
 import { deskStore } from '$lib/stores/desk.svelte';
 import { savesStore } from '$lib/stores/saves.svelte';
+import { shelfStore } from '$lib/stores/shelf.svelte';
 import { toastStore } from '$lib/stores/toast.svelte';
+import type { RoomItem, SavedItem } from '$lib/types';
+import { savedItemDisplayKey } from '$lib/utils/dailyMagazine';
 import type { DeskEntry } from '$lib/utils/desk';
 import { flyToShelf } from '$lib/utils/flyToShelf';
+import { haveReadIt } from '$lib/utils/sharedCollection';
 import { DONE_PATH, SHELF_PATH } from '$lib/utils/viewNav';
 
 /**
@@ -42,7 +46,7 @@ export function setDone(
   void setSavedRowArchived(item, done);
 
   if (toast !== null) toastStore.remove(toast);
-  const id = (toast = toastStore.add(''));
+  const id = (toast = toastStore.add('', shelved ? 'shelf' : done ? undefined : 'queue'));
   const undo = () => {
     // Deleted since: there's nothing to put back.
     if (saved && !savesStore.articles.some((s) => s.rkey === saved.rkey)) return;
@@ -70,4 +74,25 @@ export function setDone(
 
 export function toggleDone(item: FeedDisplayItem): void {
   setDone(item, !isSavedRowArchived(item));
+}
+
+/**
+ * Done with a piece read in a shared collection: their own `save` of it is done, if
+ * they have one, and it's one more in the collection's anonymous count (`count`,
+ * absent where they aren't counted). Pressed again, a save goes back in the Queue;
+ * the count stands.
+ */
+export function finishShared(
+  item: RoomItem,
+  name: string,
+  save: SavedItem | undefined,
+  count?: (item: RoomItem) => void
+) {
+  const wasDone = save ? shelfStore.isDone(save) : item.readByMe;
+  if (save) toggleDone({ type: 'saved', item: save, key: savedItemDisplayKey(save) });
+  if (wasDone || !count) return;
+  if (!item.readByMe) count(item);
+  if (save) return;
+  const readers = item.readCount + (item.readByMe ? 0 : 1);
+  toastStore.update(toastStore.add(''), 'success', `Done. ${haveReadIt(readers, name)}`);
 }

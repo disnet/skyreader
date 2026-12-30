@@ -1422,7 +1422,7 @@
                                   toggleSave(connection.other.url);
                                 }}
                               >
-                                <Icon name="bookmark" size={14} />
+                                <Icon name={saved ? 'inbox' : 'inbox-down'} size={14} />
                               </button>
                             {/if}
                           </div>
@@ -1539,7 +1539,7 @@
                       toggleSave(work.url);
                     }}
                   >
-                    <Icon name="bookmark" size={14} />
+                    <Icon name={saved ? 'inbox' : 'inbox-down'} size={14} />
                   </button>
                 {/if}
               </div>
@@ -1627,7 +1627,7 @@
                             toggleSave(item.url);
                           }}
                         >
-                          <Icon name="bookmark" size={14} />
+                          <Icon name={saved ? 'inbox' : 'inbox-down'} size={14} />
                         </button>
                       {/if}
                     </div>
@@ -2222,8 +2222,8 @@
     border-radius: 4px;
   }
 
-  /* Quiet at rest and quiet in a column of twenty: the bookmark carries no fill
-     and no chrome until it is either hovered or holding something. */
+  /* Quiet at rest and quiet in a column of twenty: the tray is grey and
+     has no chrome until it is either hovered or holding something. */
   .connection-save {
     flex-shrink: 0;
     display: flex;
@@ -2253,19 +2253,15 @@
     opacity: 1;
   }
 
-  /* Kept. The bookmark fills so the state survives a glance down the column,
-     and it is never the only signal — aria-pressed and the label say it too. */
+  /* Kept. Blue, and the tray loses its arrow, so the state survives a glance
+     down the column; aria-pressed and the label say it too. */
   .connection-save.saved {
     color: var(--color-primary);
     opacity: 1;
   }
 
-  .connection-save.saved :global(.icon) {
-    fill: currentColor;
-  }
-
   /* A save fetches and extracts the article, so this is a real wait. The
-     bookmark pulses rather than swapping in a spinner the row has no room for. */
+     tray pulses rather than swapping in a spinner the row has no room for. */
   .connection-save.busy {
     color: var(--color-primary);
     opacity: 1;

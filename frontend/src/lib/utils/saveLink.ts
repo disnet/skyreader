@@ -3,8 +3,10 @@
 //
 // Saving fetches and extracts the article first, so it is genuinely slow enough
 // to need a pending state — callers hold one while this runs. Success is visible
-// in the control itself (the bookmark fills), so only the failure has to say
-// anything; a toast for the happy path would be noise on a reading surface.
+// in the control itself (the tray loses its arrow), so only the failure has to say
+// anything, or that it's public; a toast for the happy path would be noise on a
+// reading surface.
+import { saidSaved, tellIfPublic } from '$lib/services/publicSave';
 import { savesStore } from '$lib/stores/saves.svelte';
 import { toastStore } from '$lib/stores/toast.svelte';
 import { UrlSaveLimitError } from '$lib/services/api';
@@ -38,17 +40,17 @@ export async function saveLink(
   try {
     const saved = await savesStore.saveFromUrl(url, hint);
     // The article couldn't be fetched, so only the link was kept. That is
-    // worth a word — the bookmark filling alone would promise the full text —
+    // worth a word — the saved tray alone would promise the full text —
     // and the way to get the text is the same one a blocked save always offered.
     if (saved.fetchFailed) {
-      const id = toastStore.add(failedSaveLine(saved.fetchFailed));
-      toastStore.update(
-        id,
-        'success',
-        undefined,
+      const line = failedSaveLine(saved.fetchFailed);
+      void saidSaved(
+        toastStore.add(line, 'queue'),
+        saved.url,
+        line,
         extensionCanHelp(saved.fetchFailed) ? blockedSaveAction() : undefined
       );
-    }
+    } else void tellIfPublic(saved.url);
     return true;
   } catch (err) {
     // The monthly save cap is a different kind of failure from "that didn't

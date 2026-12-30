@@ -102,6 +102,8 @@
   import { toastStore } from '$lib/stores/toast.svelte';
   import { savedCoverUrl } from '$lib/services/api';
   import { roomsStore } from '$lib/stores/rooms.svelte';
+  import { sharedByOthers } from '$lib/components/shelf/pile';
+  import { toggleSavedLink } from '$lib/utils/saveLink';
   import { followLinksStore } from '$lib/stores/followLinks.svelte';
   import {
     followLinkReadKey,
@@ -138,8 +140,14 @@
   import { savedWatchesStore } from '$lib/stores/savedWatches.svelte';
   import { shelfStore } from '$lib/stores/shelf.svelte';
   import { isInProgress, progressFraction, sortShelf } from '$lib/utils/shelf';
-  import { toggleDone } from '$lib/services/finish';
-  import { collectionPath, FEEDS_PATH, SAVED_PATH, SHELF_PATH } from '$lib/utils/viewNav';
+  import { finishShared, toggleDone } from '$lib/services/finish';
+  import {
+    collectionPath,
+    FEEDS_PATH,
+    SAVED_PATH,
+    sharedPath,
+    SHELF_PATH,
+  } from '$lib/utils/viewNav';
   import { articlesStore } from '$lib/stores/articles.svelte';
   import { socialStore } from '$lib/stores/social.svelte';
   import { contentLabelVerdict } from '$lib/utils/contentLabels';
@@ -564,9 +572,9 @@
       .filter((lane) => lane.items.length > 0)
   );
 
-  // Reading rooms you've joined: one lane per room, its articles as tiles,
-  // served from roomsStore's session cache so a repeat Home mount refetches
-  // nothing.
+  // Collections others share that this reader reads along with: a lane each, served from
+  // roomsStore's session cache so a repeat Home mount refetches nothing. One of
+  // their own is its Shelf collection's lane instead.
   onMount(() => {
     void roomsStore.load();
     // Collection membership puts a save on the Shelf, so the "From your Shelf" lane
@@ -585,15 +593,23 @@
     return null;
   }
 
+  let sharedRooms = $derived(sharedByOthers(roomsStore.rooms, shelfStore.collections));
+  // Done with it here, or with their own save of it.
+  const roomItemDone = (item: RoomItem) => {
+    const save = savesStore.getByUrl(item.url);
+    return save ? shelfStore.isDone(save) : item.readByMe;
+  };
   let roomLanes = $derived.by(() =>
-    roomsStore.rooms
+    sharedRooms
       .map((room) => ({
         id: roomSectionId(room.subject),
         subject: room.subject,
-        title: room.name ?? 'Untitled room',
+        title: room.name ?? 'Untitled',
         byKey: new Map(room.items.map((i) => [i.urlNormalized, i])),
-        // The room page's own order: unread first, oldest addition first.
-        items: sortRoomItems(room.items)
+        // As its page has it: still to read first, oldest addition first.
+        items: sortRoomItems(
+          room.items.map((i) => ({ ...i, readByMe: i.readByMe || roomItemDone(i) }))
+        )
           .slice(0, CHANNEL_CAP)
           .map((item): LaneCardVM => ({
             key: item.urlNormalized,
@@ -610,8 +626,8 @@
   );
 
   // Open a room article in the reader without saving it: the reader's own save
-  // when it has one, else an extract (shared with RoomPage — see
-  // utils/roomArticle.ts).
+  // when it has one, else an extract (as its page on the Shelf does).
+
   let openingRoomUrl = $state<string | null>(null);
   async function openRoomArticle(subject: string, item: RoomItem) {
     if (openingRoomUrl) return;
@@ -626,7 +642,7 @@
   }
 
   // The room item behind the open reader, when it was opened from a room lane.
-  // Drives the reader's Mark as read. Remembered at open, not read off the
+  // Done there counts in it. Remembered at open, not read off the
   // reader's key: an article already in the Library opens as the save, under
   // the save's own key, and the same save opened from a Library lane is no room read.
   let openedRoomArticle = $state<{ key: string; subject: string; url: string } | null>(null);
@@ -638,7 +654,15 @@
     if (open.key !== opened?.key) return null;
     const room = roomsStore.rooms.find((r) => r.subject === opened.subject);
     const item = room?.items.find((i) => i.url === opened.url);
-    return item ? { subject: opened.subject, item } : null;
+    if (!room || !item) return null;
+    const save = savesStore.getByUrl(item.url);
+    return {
+      subject: room.subject,
+      name: room.name ?? 'Untitled',
+      item,
+      save,
+      done: roomItemDone(item),
+    };
   }
 
   // From your follows: the week's most-shared links from your Bluesky follows,
@@ -866,7 +890,7 @@
     ...(newDesign.on
       ? LOOK_BACK
       : [{ id: HOME_SECTION.continue, label: 'Continue reading', icon: 'clock' as const }]),
-    { id: HOME_SECTION.recent, label: 'Recently saved', icon: 'bookmark' },
+    { id: HOME_SECTION.recent, label: 'Recently saved', icon: 'inbox' },
     { id: HOME_SECTION.followed, label: 'New from what you follow', icon: 'rss' },
     ...(newDesign.on ? [] : [LOOK_BACK[0]]),
     ...(auth.isAuthenticated
@@ -900,11 +924,11 @@
       : []),
     { id: HOME_SECTION.random, label: 'From further down', icon: 'layers' },
     { id: HOME_SECTION.shelf, label: 'From your Shelf', icon: 'shelf' },
-    ...roomsStore.rooms.map((room): HomeSectionOption => ({
+    ...sharedRooms.map((room): HomeSectionOption => ({
       id: roomSectionId(room.subject),
-      label: room.name ?? 'Untitled room',
-      icon: 'book-open',
-      kind: 'Room',
+      label: room.name ?? 'Untitled',
+      icon: 'users',
+      kind: 'Reading along',
     })),
     ...shelfStore.collections.map((c): HomeSectionOption => ({
       id: collectionSectionId(c.id),
@@ -928,7 +952,15 @@
     ).map((id) => byId.get(id)!);
   });
   let pinnedCollections = $derived(
-    new Set(shelfStore.collections.filter((c) => c.pinned).map((c) => collectionSectionId(c.id)))
+    new Set([
+      // One they share and read along with counts as pinned: a room they'd started had a lane.
+      ...shelfStore.collections
+        .filter((c) => c.pinned || (c.link && roomsStore.find(c.link.uri)))
+        .map((c) => collectionSectionId(c.id)),
+      ...sharedRooms
+        .filter((r) => shelfStore.placeOf(r.subject).pinned)
+        .map((r) => roomSectionId(r.subject)),
+    ])
   );
   // Not on Home: hidden by the reader, or off by default and not added.
   let hiddenSections = $derived(
@@ -1338,7 +1370,7 @@
           kind: 'shuffle',
         });
       case HOME_SECTION.recent:
-        return snapshotLane(id, 'Recently saved', 'bookmark', recentItems, {
+        return snapshotLane(id, 'Recently saved', 'inbox', recentItems, {
           kind: 'link',
           label: 'See all',
           href: SAVED_PATH,
@@ -1358,10 +1390,10 @@
     }
     const room = roomLaneById.get(id);
     if (room) {
-      return snapshotLane(id, room.title, 'book-open', room.items, {
+      return snapshotLane(id, room.title, 'users', room.items, {
         kind: 'link',
-        label: 'Open room',
-        href: `/rooms?uri=${encodeURIComponent(room.subject)}`,
+        label: 'See all',
+        href: sharedPath(room.subject),
       });
     }
     const collection = collectionLaneById.get(id);
@@ -1576,7 +1608,7 @@
     {#if recentItems.length > 0}
       <HomeLane
         title="Recently saved"
-        icon="bookmark"
+        icon="inbox"
         items={recentItems}
         sort={sortFor(id)}
         action={{ kind: 'link', label: 'See all', href: SAVED_PATH }}
@@ -1609,13 +1641,9 @@
     {@const lane = roomLaneById.get(id)!}
     <HomeLane
       title={lane.title}
-      icon="book-open"
+      icon="users"
       items={lane.items}
-      action={{
-        kind: 'link',
-        label: 'Open room',
-        href: `/rooms?uri=${encodeURIComponent(lane.subject)}`,
-      }}
+      action={{ kind: 'link', label: 'See all', href: sharedPath(lane.subject) }}
       onOpen={(vm) => {
         const item = lane.byKey.get(vm.key);
         if (item) void openRoomArticle(lane.subject, item);
@@ -1739,7 +1767,7 @@
         {@render homeSection(HOME_SECTION.welcome)}
       {/if}
       {#if newDesign.on && !hiddenSections.has(HOME_SECTION.recent)}
-        <HomeLane title="Recently saved" icon="bookmark" items={[]} loading onOpen={() => {}} />
+        <HomeLane title="Recently saved" icon="inbox" items={[]} loading onOpen={() => {}} />
       {:else if !newDesign.on && !hiddenSections.has(HOME_SECTION.continue)}
         <HomeLane title="Continue reading" icon="clock" items={[]} loading onOpen={() => {}} />
       {/if}
@@ -1913,17 +1941,44 @@
 {#if readerItem}
   <ReaderPages {reader}>
     {#snippet children(item)}
-      <!-- A reader opened from a room lane is a room read (usually a synthetic,
-           unsaved item, where archive and remove would act on a save that doesn't
-           exist), so it gets Mark as read instead (same wiring as RoomPage). -->
-      {@const roomRef = roomRefOf(item)}
+      <!-- From a collection they read along with: mostly not a save of theirs, so
+           Remove would act on one that doesn't exist. -->
+      {@const shared = roomRefOf(item)}
+      {@const finish = shared
+        ? () => {
+            finishShared(
+              shared.item,
+              shared.name,
+              shared.save,
+              (piece) => void roomsStore.markRead(shared.subject, piece)
+            );
+            reader.closeItem(item);
+          }
+        : undefined}
       <SavedReader
         readerItem={item}
         onClose={() => reader.closeItem(item)}
-        onArchive={roomRef || isFollowedPick(item) ? undefined : () => handleArchive(item)}
-        onRemove={roomRef || item.type !== 'saved' ? undefined : () => handleRemove(item)}
-        onMarkRead={roomRef ? () => roomsStore.markRead(roomRef.subject, roomRef.item) : undefined}
-        markedRead={roomRef?.item.readByMe ?? false}
+        onArchive={shared
+          ? shared.save
+            ? finish
+            : undefined
+          : isFollowedPick(item)
+            ? undefined
+            : () => handleArchive(item)}
+        onRemove={shared || item.type !== 'saved' ? undefined : () => handleRemove(item)}
+        onMarkRead={shared && !shared.save ? finish : undefined}
+        markedRead={Boolean(shared && !shared.save && shared.done)}
+        onToggleSave={shared && item.type === 'saved' && !item.item.rkey
+          ? () => void toggleSavedLink(shared.item.url, shared.item.title)
+          : undefined}
+        shared={shared
+          ? {
+              name: shared.name,
+              readCount: shared.item.readCount,
+              counts: true,
+              done: shared.done || shared.item.readByMe,
+            }
+          : undefined}
       />
     {/snippet}
   </ReaderPages>

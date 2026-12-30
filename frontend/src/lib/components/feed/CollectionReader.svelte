@@ -139,7 +139,7 @@
                   savePiece(item);
                 }}
               >
-                <Icon name="bookmark" size={15} />
+                <Icon name={saved ? 'inbox' : 'inbox-down'} size={15} />
                 <span>{savingUri === item.document ? 'Saving…' : saved ? 'Saved' : 'Save'}</span>
               </button>
             {/if}
@@ -356,10 +356,6 @@
   .piece-btn.saved:hover {
     color: var(--color-success, #4caf50);
     border-color: var(--color-success, #4caf50);
-  }
-
-  .piece-btn.saved :global(.icon) {
-    fill: currentColor;
   }
 
   .piece-btn.is-pending {

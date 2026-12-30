@@ -4,11 +4,13 @@
   // popover on desktop, a bottom sheet on a phone) where a collection is pinned,
   // made, or imported. Recency is per device (localStorage); pins are the
   // account's (shelfStore.setPinned). With no collections yet the row offers
-  // New and Import directly, as there's nothing to list.
+  // New, Import and Read along directly, as there's nothing to list. The ones they
+  // read along with are listed by their at-uri.
   import { tick } from 'svelte';
   import Icon from '$lib/components/Icon.svelte';
   import BottomSheet from '$lib/components/common/BottomSheet.svelte';
-  import { KEPT } from './pile';
+  import { KEPT, READ_ALONG, shelfPiles, type ShelfPile } from './pile';
+  import { roomsStore } from '$lib/stores/rooms.svelte';
   import { shelfStore } from '$lib/stores/shelf.svelte';
   import { mobileStore } from '$lib/stores/mediaQuery.svelte';
   import { collectionRow, pushRecent } from '$lib/utils/shelf';
@@ -16,6 +18,7 @@
   import { integrationLabel, shelfLinkLabel } from '$lib/types';
 
   interface Props {
+    /** The open one's id, or a shared one's at-uri. */
     collectionId: string | null;
     onSelect: (id: string | null) => void;
     onImport: () => void;
@@ -39,7 +42,7 @@
   // Whatever opened it — a chip, the menu, the sidebar, a link — counts.
   $effect(() => {
     const id = collectionId;
-    if (!id) return;
+    if (!id || id === READ_ALONG) return;
     const next = pushRecent(readRecent(), id);
     recent = next;
     try {
@@ -49,14 +52,17 @@
     }
   });
 
-  let collections = $derived(shelfStore.collections);
+  let collections = $derived(
+    shelfPiles(shelfStore.collections, roomsStore.rooms, shelfStore.placeOf)
+  );
+  const countOf = (p: ShelfPile) => (p.own ?? p.room!).items.length;
   let row = $derived(collectionRow(collections, recent, collectionId));
   let pinned = $derived(collections.filter((c) => c.pinned));
   let unpinned = $derived(collections.filter((c) => !c.pinned));
 
   /** The line under a linked collection's name, when there's news. */
-  function linkStatus(c: ShelfCollection): string | null {
-    if (!c.link) return null;
+  function linkStatus(c: ShelfCollection | undefined): string | null {
+    if (!c?.link) return null;
     if (shelfStore.isSyncing(c.id)) return 'Syncing…';
     const pending = shelfStore.pendingIn(c.id);
     if (pending > 0) {
@@ -151,9 +157,11 @@
 
   // Pinning moves the row between the list's groups, which re-renders it: keep
   // focus on its pin so a keyboard reader isn't dropped back at the page top.
-  async function togglePin(c: ShelfCollection, button: HTMLButtonElement) {
+  async function togglePin(c: ShelfPile, button: HTMLButtonElement) {
     const hadFocus = document.activeElement === button;
-    const done = shelfStore.setPinned(c.id, !c.pinned);
+    const done = c.own
+      ? shelfStore.setPinned(c.id, !c.pinned)
+      : shelfStore.setSharedPinned(c.id, !c.pinned);
     await tick();
     if (hadFocus) {
       document
@@ -189,8 +197,9 @@
   });
 </script>
 
-{#snippet collectionRowItem(c: ShelfCollection)}
-  {@const status = linkStatus(c)}
+{#snippet collectionRowItem(c: ShelfPile)}
+  {@const status = linkStatus(c.own)}
+  {@const link = c.own?.link}
   {@const active = collectionId === c.id}
   <li class="item" class:active>
     <button
@@ -203,13 +212,21 @@
         <span class="item-name">{c.name}</span>
         {#if status}<span class="item-status">{status}</span>{/if}
       </span>
-      {#if c.link}
-        <span class="badge" title="Linked to {shelfLinkLabel(c.link)}">
-          <Icon name="link" size={10} strokeWidth={2.25} />
-          {c.link.provider === 'bookmarks' ? 'Bookmarks' : integrationLabel(c.link.provider)}
+      {#if link}
+        <span
+          class="badge"
+          title="Public {link.provider === 'bookmarks' ? 'in' : 'on'} {shelfLinkLabel(link)}"
+        >
+          <Icon name="globe" size={10} strokeWidth={2.25} />
+          {link.provider === 'bookmarks' ? 'Bookmarks' : integrationLabel(link.provider)}
+        </span>
+      {:else if c.room}
+        <span class="badge">
+          <Icon name="users" size={10} strokeWidth={2.25} />
+          Reading along
         </span>
       {/if}
-      <span class="item-count">{c.items.length}</span>
+      <span class="item-count">{countOf(c)}</span>
     </button>
     <button
       class="pin"
@@ -338,7 +355,11 @@
       disabled={!shelfStore.canWrite}
     >
       <Icon name="link" size={15} />
-      Import from the Atmosphere
+      Bring one in from another app
+    </button>
+    <button class="action" onclick={() => choose(READ_ALONG)}>
+      <Icon name="users" size={15} />
+      Read along
     </button>
   </div>
 {/snippet}
@@ -358,12 +379,21 @@
     {#each row as c (c.id)}
       <button class="chip" class:active={collectionId === c.id} onclick={() => onSelect(c.id)}>
         {c.name}
-        {#if c.link}
-          <span class="chip-link" title="Linked to {shelfLinkLabel(c.link)}">
-            <Icon name="link" size={12} strokeWidth={2} />
+        {#if c.own?.link}
+          <span
+            class="chip-link"
+            title="Public {c.own.link.provider === 'bookmarks' ? 'in' : 'on'} {shelfLinkLabel(
+              c.own.link
+            )}"
+          >
+            <Icon name="globe" size={12} strokeWidth={2} />
+          </span>
+        {:else if c.room}
+          <span class="chip-link" title="Reading along">
+            <Icon name="users" size={12} strokeWidth={2} />
           </span>
         {/if}
-        <span class="chip-count">{c.items.length}</span>
+        <span class="chip-count">{countOf(c)}</span>
       </button>
     {/each}
     {#if shelfStore.kept.length > 0}
@@ -386,7 +416,15 @@
         </button>
         <button class="chip chip-new" onclick={onImport} disabled={!shelfStore.canWrite}>
           <Icon name="link" size={12} strokeWidth={2} />
-          Import from the Atmosphere
+          Bring one in from another app
+        </button>
+        <button
+          class="chip chip-new"
+          class:active={collectionId === READ_ALONG}
+          onclick={() => onSelect(READ_ALONG)}
+        >
+          <Icon name="users" size={12} strokeWidth={2} />
+          Read along
         </button>
       {/if}
     {/if}

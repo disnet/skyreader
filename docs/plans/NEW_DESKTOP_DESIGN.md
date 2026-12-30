@@ -103,8 +103,8 @@ The same design in the phone layout, after the iPhone app. The switch in Setting
   name opens the sources and channels, and "Unread · Newest" the view options.
 - On Home every piece on the Desk lies open, one to a swipe, with no spines. The box to paste a link
   isn't there (+ does it), and Customize is at the foot.
-- The Queue's name is a menu, as on the iPhone: Inbox or Archive, the order, Select, and linking the
-  saves. Nothing else stands above its list but the line saying what they're linked to. Search is the
+- The Queue's name is a menu, as on the iPhone: Inbox or Archive, the order, and Select. Nothing else
+  stands above its list. Search is the
   one button at the top right; without full-text search it filters the Queue instead.
 - The Queue is rows, the Shelf two piles across, Highlights cards in one column.
 - The reading page is as it was: the page and the ground under it.

@@ -3,8 +3,8 @@
   // space, and offers the feed list and the saves either way, private or
   // public, opening on what the reader has now, with the private space
   // recommended for the feed list. The backup starts once it's closed (closing
-  // keeps things as they are). Linking the saves opens the Queue's link dialog
-  // after, to pick Semble or Margin. See stores/spacesPermission.svelte.ts.
+  // keeps things as they are). Making the saves public asks on the
+  // Shelf's Everything after. See stores/spacesPermission.svelte.ts.
   import Modal from '$lib/components/common/Modal.svelte';
   import { spacesPermission } from '$lib/stores/spacesPermission.svelte';
   import { integrationLabel } from '$lib/types';
@@ -135,10 +135,10 @@
               {#if current.saves}
                 <span class="option-name">Keep them in {backingName} {@render currentTag()}</span>
               {:else}
-                <span class="option-name">Link to Semble or Margin</span>
+                <span class="option-name">Make them public</span>
                 <span class="option-meta">
-                  Your saves become a public collection there, in place of your private space.
-                  You'll pick the app next.
+                  They're kept on Semble or Margin, where anyone can see them, in place of your
+                  private space. You'll be asked again before that happens.
                 </span>
               {/if}
             </span>

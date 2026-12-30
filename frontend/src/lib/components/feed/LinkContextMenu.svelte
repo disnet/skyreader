@@ -35,6 +35,7 @@
   import { sameArticle } from '$lib/stores/recentReads.svelte';
   import type { IntegrationKind } from '$lib/stores/collections.svelte';
   import { api, UrlSaveLimitError } from '$lib/services/api';
+  import { saidSaved } from '$lib/services/publicSave';
   import { saveLimitLine } from '$lib/utils/limitCopy';
   import { failedSaveLine, blockedSaveAction, extensionCanHelp } from '$lib/utils/saveAnywhere';
   import { deskEntryForSave, deskStore } from '$lib/stores/desk.svelte';
@@ -284,7 +285,7 @@
     const saveUrl = url;
     const title = titleHint(linkText);
     const from = savedFrom?.url ? { url: savedFrom.url, title: savedFrom.title } : undefined;
-    const id = toastStore.add('Saving to your Queue…');
+    const id = toastStore.add('Saving to your Queue…', 'queue');
     const pending = savesStore.saveFromUrl(saveUrl, { title, from });
     pendingSaves.set(saveUrl, pending);
     pending.finally(() => pendingSaves.delete(saveUrl)).catch(() => {});
@@ -292,14 +293,14 @@
       .then((saved) => {
         // Only the link was kept: say so, and offer the way to the full text.
         if (saved.fetchFailed) {
-          toastStore.update(
+          void saidSaved(
             id,
-            'success',
+            saved.url,
             failedSaveLine(saved.fetchFailed),
             extensionCanHelp(saved.fetchFailed) ? blockedSaveAction() : undefined
           );
         } else {
-          toastStore.update(id, 'success', 'Saved to your Queue');
+          void saidSaved(id, saved.url, 'Saved to your Queue');
         }
       })
       .catch((err) => {
@@ -334,7 +335,7 @@
     if (existing) {
       deskStore.add(deskEntryForSave(existing, source), after);
       closePanel();
-      toastStore.update(toastStore.add(''), 'success', 'Added to your Desk');
+      toastStore.update(toastStore.add('', 'home'), 'success', 'Added to your Desk');
       return;
     }
     const title = titleHint(linkText);
@@ -342,22 +343,22 @@
     // Saved from a link menu a moment ago and still on its way: that's this save.
     const waiting = pendingSaves.get(saveUrl);
     closePanel();
-    const id = toastStore.add('Saving to your Desk…');
+    const id = toastStore.add('Saving to your Desk…', 'home');
     (waiting ?? savesStore.saveFromUrl(saveUrl, { title, from }))
       .then((saved) => {
         const row = savesStore.find(saveUrl) ?? (saved.url ? saved : undefined);
         if (row) deskStore.add(deskEntryForSave(row, source), after);
         if (saved.fetchFailed) {
-          toastStore.update(
+          void saidSaved(
             id,
-            'success',
+            saved.url,
             failedSaveLine(saved.fetchFailed),
             extensionCanHelp(saved.fetchFailed) ? blockedSaveAction() : undefined
           );
         } else {
-          toastStore.update(
+          void saidSaved(
             id,
-            'success',
+            saved.url,
             row ? 'Saved and added to your Desk' : 'Saved to your Queue'
           );
         }
@@ -641,7 +642,7 @@
           </button>
         {/if}
         <button class="menu-item" role="menuitem" onclick={handleSave}>
-          <Icon name="bookmark" size={16} />
+          <Icon name={alreadySaved ? 'inbox' : 'inbox-down'} size={16} />
           <span>{alreadySaved ? 'Edit save…' : saving ? 'Saving…' : 'Save to Skyreader'}</span>
         </button>
         <button

@@ -318,8 +318,8 @@ struct Ground: View {
         ) {
           desk.keep(!isKept)
         } trailing: {
-          Toggle("", isOn: .constant(isKept)).labelsHidden().allowsHitTesting(false)
-            .accessibilityHidden(true)
+          Toggle("", isOn: .constant(isKept)).labelsHidden().tint(.accentColor)
+            .allowsHitTesting(false).accessibilityHidden(true)
         }
         .accessibilityAddTraits(.isToggle)
         .accessibilityValue(isKept ? "On" : "Off")
@@ -345,7 +345,8 @@ struct Ground: View {
         GroundRow("Open web page", icon: "globe") { reader.webPage = WebPage(url: url) }
       }
       if !desk.isOfPosts {
-        GroundRow("Delete", icon: "trash") { prompts.deleting = save }.foregroundStyle(.red)
+        GroundRow("Delete", icon: "trash") { prompts.askToDelete(save, in: library) }
+          .foregroundStyle(.red)
       }
     }
   }

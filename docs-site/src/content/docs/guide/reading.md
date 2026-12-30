@@ -125,7 +125,7 @@ leaving content out. Members-only sections stay on their publication.
 
 ### On a phone
 
-At the top of an article, **Back** is above its title. While you read, the page fills the screen. Tap the text, or scroll back up a little, and the page lifts to show **Back** at the top and a strip along the bottom: the collections the article is in, how long is left, your highlights once you have some, and **Done**. Scroll on, or tap again, and it settles back. It also lifts by itself when you scroll to the end of an article.
+At the top of an article, **Back** is above its title. While you read, the page fills the screen. Tap the text, or scroll back up a little, and the page lifts to show **Back** at the top and a strip along the bottom: the collections the article is in, how long is left, your highlights once you have some, and **Done**. In an article from **Feeds**, the strip shows the site it's from, how old it is, and **Save** instead. Scroll on, or tap again, and it settles back. It also lifts by itself when you scroll to the end of an article.
 
 Everything else is under the page. Tap the strip, or pull it up, and the page steps back to make room. You can also pinch the page, or keep pulling up when you're at the end of an article.
 
@@ -191,7 +191,7 @@ Articles carry a **Discussion** section at the end that gathers what people acro
 
 When you're reading a paper, the Discussion also has a **Cited by** tab: the papers and books that cite it, most cited first. Skyreader knows a page is a paper when it has a DOI, the permanent ID most journals and arXiv give a paper, in its link (doi.org, arXiv, bioRxiv, and publisher pages) or in the citation details the page declared when you saved it. The list comes from [OpenAlex](https://openalex.org), an open index of scholarly works, and is refreshed about once a week.
 
-Each entry shows the title, the first few authors, the year, and where it was published. Tap the title to open it (on the publisher's site, or on OpenAlex for a work without a DOI), or the bookmark to save it and read it in Skyreader. One you already saved, in any version, says **Saved** and opens in the reader. The ten most cited are listed, five at first and the rest under **more**; **See all on OpenAlex** shows every one. Cited by needs you to be signed in. A paper OpenAlex doesn't know yet, or one nobody has cited, has no tab.
+Each entry shows the title, the first few authors, the year, and where it was published. Tap the title to open it (on the publisher's site, or on OpenAlex for a work without a DOI), or the tray to save it and read it in Skyreader. One you already saved, in any version, says **Saved** and opens in the reader. The ten most cited are listed, five at first and the rest under **more**; **See all on OpenAlex** shows every one. Cited by needs you to be signed in. A paper OpenAlex doesn't know yet, or one nobody has cited, has no tab.
 
 To hear when a paper you saved gets new citations, turn on [Watch for updates](/guide/your-library/#watching-for-updates).
 

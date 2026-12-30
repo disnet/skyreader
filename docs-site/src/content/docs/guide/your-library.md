@@ -58,7 +58,9 @@ A collection you pin also has its own lane on [Home](/guide/reading/#home); **Ar
 
 To change their order, choose **Move left** or **Move right** from a pile's **⋯** menu, or, with a mouse, drag the pile to where you want it. The same menu has **Edit**, for its name and description, and **Pin to the front**. Pinned collections also come first when you add something to a collection.
 
-A collection holds up to 2,000 items. Collections are private to Skyreader unless you link one, and need an account and a connection.
+A collection holds up to 2,000 items. Collections are private unless you share or link one, and need an account and a connection.
+
+Collections you [read along with](/guide/shared-collections/) are piles on your Shelf too, with the faces of the people reading. You can move and pin them like your own.
 
 ### Working on many at once
 
@@ -70,44 +72,53 @@ Deleted the wrong thing? Choose **Undo** in the message that appears for a few s
 
 If the message has gone, open **Settings → Library & privacy → Saved articles**. Under **Recently deleted** is everything you've deleted in the last 30 days, on any device. Choose **Put back** beside the one you want.
 
-If you've linked all your saves to Semble or Margin, deleting one also takes it out of that collection, and it can't be undone.
+If you've [made all your saves public](/guide/saving-and-highlights/#who-can-see-your-saves), deleting one also takes it out of the public collection, and it can't be undone.
 
-### Linking a collection to the Atmosphere
+<span id="sharing-a-collection"></span>
 
-A collection can stay in step with one of two things in your Atmosphere account:
+### Who can see a collection
 
-- an **Atmospheric collection**, a collection in an app like [Semble](https://semble.so) or [Margin](https://margin.at);
-- your **Atmospheric bookmarks** with one tag, the bookmarks apps like [kipclip](https://kipclip.com) and Sill keep.
+Beside each collection's name is who can see it. Every collection starts as **Only you**. To change that, press it, or choose **Share**.
 
-Either way, **a linked collection is public**. Open the collection on the Shelf and choose **Link to the Atmosphere** from its **⋯** menu, then pick which. To start from one you already keep there, choose **Import from the Atmosphere**: it's beside **New collection**.
+**Anyone** makes the collection public. Anyone with its link can read it, and read along with you. [Shared collections](/guide/shared-collections/#sharing-a-collection-of-yours) has how to share one, what people see and what stays private.
 
-<span id="linking-a-collection-to-semble-or-margin"></span>
+**Everything** has the same choice, for [all your saves at once](/guide/saving-and-highlights/#who-can-see-your-saves). While Everything is public, so is each article in your private collections, and those collections say **Articles public**. Which collection you put an article in stays private.
 
-### Linking to an Atmospheric collection
+To check one article, open its collections, from **Save** in the reader or **Add to collection** in its **⋯** menu. The line at the foot says where it's public, or **Private on your Shelf**. It doesn't know about links you've saved to Semble or Margin yourself, or copies left there.
 
-A collection can stay in step with one of your [Semble](https://semble.so) or [Margin](https://margin.at) collections. **A linked collection is public**, because Semble and Margin collections are. Uploaded PDFs and EPUBs stay private and aren't copied over, and your highlights and notes stay in Skyreader. Before you link, Skyreader tells you how many articles go across and how many uploads stay behind, and a linked collection keeps saying how many uploads stay. A collection of only uploads can still be linked; it has nothing to add there until you add an article. The collection's order is kept in Skyreader. **Unlink** stops the syncing; both collections keep what they hold.
+<span id="linking-a-collection-to-the-atmosphere"></span><span id="linking-a-collection-to-semble-or-margin"></span><span id="linking-to-an-atmospheric-collection"></span>
 
-To link one, open it on the Shelf and choose **Link to the Atmosphere**, then **Atmospheric collection**. Your Semble and Margin collections are listed together, under each app's name: pick one, or let Skyreader make a new one with the same name, in the app you choose beside it. From then on, adding or removing an item in either place does the same in the other. Something added in Semble or Margin becomes a save in your Library and joins the collection. It's on your Shelf marked **✓ Done**, so linking a big collection doesn't fill your Queue; an article you'd already saved stays as it was. Changes made there come in when you open the collection. To link all your saves, not one collection, open **Everything** and choose **Link to Semble or Margin** there: see [Where your saves live](/guide/saving-and-highlights/#backing-your-saves-with-semble-or-margin).
+### If you already use Semble, Margin or kipclip
 
-To bring in a collection you already keep in Semble or Margin, choose **Import from the Atmosphere** on the Shelf, then **Atmospheric collection**, and pick it. It comes in as a new collection with the same name, already linked; its items show up over the next few moments (the collection says **Syncing…** meanwhile) and then stay in step. Deleting a linked collection here leaves the Semble or Margin one as it is.
+A public collection is always kept in another app as well, in your Atmosphere account. Skyreader makes a new one for you, so you can ignore this unless you keep collections elsewhere already. If you do, a collection here can stay in step with one of yours there.
 
-<span id="linking-a-collection-to-your-bookmarks"></span>
+**To start from one you have there**, choose **Bring one in from another app** on the Shelf, beside **New collection**, and pick it. It comes in as a new collection with the same name. Its items show up over the next few moments; the collection says **Syncing…** meanwhile.
 
-### Linking to your Atmospheric bookmarks
+**To use one for a collection you have here**, open it, choose **Share**, then **Keep it somewhere else**, and pick it.
 
-Atmospheric bookmarks are links kept in your Atmosphere account in a format several apps share, so one you make in [kipclip](https://kipclip.com) shows up in Sill and the rest. If you keep them, a collection can stay in step with the bookmarks that carry one tag. A collection linked to `toread` holds everything you've tagged `toread`, wherever you tagged it. These are the bookmarks in your Atmosphere account, not your Bluesky bookmarks, which are private and come in as a [source](/guide/adding-sources/#your-bluesky-likes-and-bookmarks) instead.
+Either way, from then on:
 
-**Atmospheric bookmarks are public**, as they already are in kipclip: anyone can see what's tagged. Your highlights and notes stay in Skyreader, and uploaded PDFs and EPUBs aren't bookmarked.
+- Adding or removing an article in one place does the same in the other. Changes made in the other app come in when you open the collection here.
+- An article added there becomes one of your saves. It's marked **✓ Done**, so a big collection doesn't fill your Queue. An article you'd already saved stays as it was.
+- Uploaded PDFs and EPUBs stay with you, and so do your highlights and notes. So does the order you've put things in.
 
-To link one, open the collection on the Shelf, choose **Link to the Atmosphere**, then **Atmospheric bookmarks**, and pick one of your tags (they're listed with how many bookmarks carry each) or type a new one. Tags match without regard to capitals, so `ToRead` and `toread` are the same tag. The first time, Skyreader asks for permission to change tags on your bookmarks. From then on:
+Making it private again, or deleting the collection here, stops this. The one in the other app stays there, and stays public. Each one there goes with one collection here.
 
-- A bookmark you tag elsewhere becomes a save and joins the collection, marked **✓ Done** like anything else that comes in from a linked collection. Take the tag off, or delete the bookmark, and it leaves the collection; the save stays in your Library.
+<span id="linking-a-collection-to-your-bookmarks"></span><span id="linking-to-your-atmospheric-bookmarks"></span>
+
+### Keeping a collection in your public bookmarks
+
+[Atmospheric bookmarks](/words/) are links kept in your Atmosphere account in a format several apps share, so one you make in [kipclip](https://kipclip.com) shows up in Sill and the rest. They're public. They have tags instead of collections, so a collection here stays in step with one tag. One kept under `toread` holds everything you've tagged `toread`, wherever you tagged it.
+
+These aren't your Bluesky bookmarks, which are private and come in as a [source](/guide/adding-sources/#your-bluesky-likes-and-bookmarks) instead.
+
+Your tags are listed with your collections in both places above: **Bring one in from another app**, and **Keep it somewhere else**, where you can also type a new tag. Capitals don't matter: `ToRead` and `toread` are the same tag. The first time, Skyreader asks for permission to change tags on your bookmarks. From then on:
+
+- A bookmark you tag elsewhere becomes a save and joins the collection, marked **✓ Done**. Take the tag off, or delete the bookmark, and it leaves the collection; the save stays in your Library.
 - An article you add here gets the tag. If you already have a bookmark for it, Skyreader adds the tag to that bookmark; if not, it makes a new bookmark with just that tag.
 - An article you take out here loses the tag. Its other tags stay, and so does the bookmark, unless Skyreader made the bookmark and it has no tags left.
 
-Changes made elsewhere come in when you open the collection. To start from a tag instead, choose **Import from the Atmosphere** on the Shelf, then **Atmospheric bookmarks**, and pick the tag: it comes in as a new collection named after it. Each tag can be linked to one collection. **Unlink** stops the syncing and leaves your bookmarks and their tags as they are.
-
-Any linked Semble or Margin collection can also be read as a [reading room](/guide/reading-rooms/): choose **Open as room** on it to see who's reading along, and share that page's link to invite people.
+A collection kept this way is public, but people can't read along with it here. Making it private again leaves your bookmarks and their tags as they are, and public.
 
 ## New connections from Semble
 

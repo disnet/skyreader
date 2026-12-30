@@ -39,14 +39,20 @@
     /** Among the pieces kept by hand (`shelfStore.kept`): offers the way out. */
     inKept?: boolean;
     /** Done with it, or back in the Queue. It stays on the Shelf either way. */
-    onSetDone: (done: boolean) => void;
-    onDelete: () => void;
+    onSetDone?: (done: boolean) => void;
+    onDelete?: () => void;
     /** Select mode: a tap toggles the item instead of opening it. */
     selecting?: boolean;
     selected?: boolean;
     onToggleSelect?: () => void;
     /** Its name while it moves to or from its pile (ShelfPiles). */
     transitionName?: string;
+    /** In a shared collection: who added it, how many have read it. */
+    note?: string | null;
+    /** In a shared collection, a piece that isn't this reader's: they can keep it. */
+    onSave?: () => Promise<unknown>;
+    /** And its text is being fetched, to open. */
+    opening?: boolean;
   }
 
   let {
@@ -65,6 +71,9 @@
     selected = false,
     onToggleSelect,
     transitionName,
+    note = null,
+    onSave,
+    opening = false,
   }: Props = $props();
 
   function activate() {
@@ -90,7 +99,16 @@
   let imageFailed = $state(false);
   let menuOpen = $state(false);
   // Every save is here, so each says whether it's still to read.
-  let done = $derived(isSavedItemArchived(save, itemLabelsStore.isArchived));
+  let mine = $derived(Boolean(save.rkey));
+  let done = $derived(
+    mine ? isSavedItemArchived(save, itemLabelsStore.isArchived) : Boolean(entry.shared?.readByMe)
+  );
+  let saving = $state(false);
+  async function keep() {
+    saving = true;
+    await onSave?.();
+    saving = false;
+  }
   // Connections other people drew off this save since the reader last looked.
   let newConnections = $derived(savedConnectionsStore.unseen(save.rkey));
   // Updates on it, if the reader watches it.
@@ -105,13 +123,24 @@
       variant?: 'default' | 'danger';
       active?: boolean;
       onclick: () => void;
-    }[] = [
-      {
-        label: done ? 'Put back in the Queue' : 'Done',
-        icon: done ? 'inbox' : 'check',
-        onclick: () => onSetDone(!done),
-      },
-    ];
+    }[] = [];
+    if (!mine) {
+      if (!done && onSetDone) {
+        items.push({ label: 'Done', icon: 'check', onclick: () => onSetDone(true) });
+      }
+      if (onSave) items.push({ label: 'Save', icon: 'inbox-down', onclick: () => void keep() });
+      items.push({
+        label: 'Open original',
+        icon: 'external-link',
+        onclick: () => window.open(save.url, '_blank', 'noopener'),
+      });
+      return items;
+    }
+    items.push({
+      label: done ? 'Put back in the Queue' : 'Done',
+      icon: done ? 'inbox-up' : 'check',
+      onclick: () => onSetDone?.(!done),
+    });
     if (auth.user) {
       items.push({
         label: 'Add to collection',
@@ -167,13 +196,24 @@
       icon: 'edit',
       onclick: () => savesStore.openEditor(save.rkey),
     });
-    items.push({ label: 'Delete', icon: 'trash', variant: 'danger', onclick: onDelete });
+    if (onDelete) {
+      items.push({ label: 'Delete', icon: 'trash', variant: 'danger', onclick: onDelete });
+    }
     return items;
   });
 </script>
 
 {#snippet doneChip()}
-  <LibraryChip label={done ? '✓ Done' : 'In your Queue'} />
+  {#if mine || done}<LibraryChip label={done ? '✓ Done' : 'In your Queue'} />{/if}
+{/snippet}
+
+{#snippet saveButton()}
+  {#if onSave && !mine && !selecting}
+    <button class="save" onclick={keep} disabled={saving} aria-label="Save {title}">
+      <Icon name="inbox-down" size={12} />
+      {saving ? 'Saving…' : 'Save'}
+    </button>
+  {/if}
 {/snippet}
 
 {#snippet comesBackChip()}
@@ -186,7 +226,7 @@
   <article
     class="shelf-card"
     style:view-transition-name={transitionName}
-    data-lies={save.uri || save.itemGuid || save.rkey}
+    data-lies={save.uri || save.itemGuid || save.rkey || save.url}
     class:menu-open={menuOpen}
     class:selected
   >
@@ -223,12 +263,14 @@
         <span class="kind">{SHELF_KIND_LABEL[kind]}</span>
         {#if byline}<span class="byline">{byline}</span>{/if}
       </div>
+      {#if opening || note}<div class="card-note">{opening ? 'Opening…' : note}</div>{/if}
       <div class="card-chip">
         {#if newConnections > 0}<ConnectionsBadge
             count={newConnections}
           />{/if}{#if watchUpdates > 0}<WatchBadge count={watchUpdates} />{/if}
         {@render doneChip()}
         {@render comesBackChip()}
+        {@render saveButton()}
       </div>
       {#if !selecting}
         <div class="card-menu">
@@ -240,7 +282,7 @@
 {:else}
   <article
     class="row"
-    data-lies={save.uri || save.itemGuid || save.rkey}
+    data-lies={save.uri || save.itemGuid || save.rkey || save.url}
     class:menu-open={menuOpen}
     class:selected
   >
@@ -257,6 +299,7 @@
         <span class="row-meta">
           <span class="kind">{SHELF_KIND_LABEL[kind]}</span>
           {#if byline}<span>{byline}</span>{/if}
+          {#if opening || note}<span>{opening ? 'Opening…' : note}</span>{/if}
           {#if percent !== null}<span>{percent}% read</span>{/if}
           {#if highlightCount > 0}
             <span class="hl"
@@ -275,6 +318,7 @@
         </span>
       </span>
     </button>
+    {@render saveButton()}
     {#if !selecting}
       <div class="row-menu">
         <PopoverMenu items={menuItems} bind:open={menuOpen} />
@@ -463,6 +507,48 @@
   .kind {
     flex-shrink: 0;
     font-weight: var(--weight-medium);
+  }
+
+  .card-note {
+    margin-top: 0.125rem;
+    font-size: var(--text-xs);
+    color: var(--color-text-secondary);
+    overflow-wrap: anywhere;
+  }
+
+  .save {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.125rem 0.5rem;
+    border: 1px solid var(--color-border);
+    border-radius: 999px;
+    background: none;
+    color: var(--color-primary);
+    font: inherit;
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+    cursor: pointer;
+  }
+
+  .save:hover:not(:disabled) {
+    background: var(--color-bg-secondary);
+  }
+
+  .save:disabled {
+    cursor: default;
+  }
+
+  .save:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+
+  @media (hover: none) and (pointer: coarse) {
+    .save {
+      padding: 0.375rem 0.75rem;
+    }
   }
 
   .card-chip {

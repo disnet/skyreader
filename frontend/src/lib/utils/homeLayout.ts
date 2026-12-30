@@ -1,7 +1,7 @@
 // The reader's arrangement of the Home view: which sections show and in what
 // order. Sections are addressed by stable ids — fixed ones for the built-in
-// lanes, `room:<subject>` / `collection:<id>` / `channel:<uuid>` for the
-// per-room, per-collection and per-channel lanes — so a layout survives those
+// lanes, `room:<at-uri>` / `collection:<id>` / `channel:<uuid>` for the
+// lanes of collections they read along with, their own, and channels — so a layout survives those
 // coming and going. Pure, so the merge rule is testable without the page.
 
 import type { IconName } from '$lib/components/Icon.svelte';
@@ -36,7 +36,7 @@ export interface HomeSectionOption {
   id: string;
   label: string;
   icon: IconName;
-  /** Quiet qualifier after the label, e.g. "Room" or "Channel". */
+  /** Quiet qualifier after the label, e.g. "Channel". */
   kind?: string;
 }
 
@@ -63,13 +63,14 @@ export const HOME_SECTION = {
 } as const;
 
 const COLLECTION = 'collection:';
+const SHARED = 'room:';
 const NONE: ReadonlySet<string> = new Set();
 
 /**
  * Skyreader's own suggestions wait under Home's "Show more" until the reader
  * adds them; everything else shows by default: the welcome tour, what they're
  * reading, the timely lanes (which appear only when something is due), and
- * whatever they made or joined (rooms, pinned collections, channels).
+ * whatever they made or joined (pinned collections, channels).
  */
 const OFF_BY_DEFAULT: ReadonlySet<string> = new Set([
   HOME_SECTION.magazine,
@@ -83,7 +84,8 @@ function isSectionOnByDefault(
   id: string,
   pinned: ReadonlySet<string>
 ): boolean {
-  if (id.startsWith(COLLECTION)) return layout.collections === 'all' || pinned.has(id);
+  if (id.startsWith(COLLECTION) || id.startsWith(SHARED))
+    return layout.collections === 'all' || pinned.has(id);
   return !OFF_BY_DEFAULT.has(id);
 }
 
@@ -127,7 +129,7 @@ export function setLaneSort(layout: HomeLayout, id: string, sort: LaneSort): Hom
 }
 
 export function roomSectionId(subject: string): string {
-  return `room:${subject}`;
+  return `${SHARED}${subject}`;
 }
 
 export function collectionSectionId(id: string): string {

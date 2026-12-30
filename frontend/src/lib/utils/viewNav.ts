@@ -17,6 +17,22 @@ export function collectionPath(id: string): string {
   return `${SHELF_PATH}?collection=${encodeURIComponent(id)}`;
 }
 
+/**
+ * One collection, or Everything ('everything'), asking who can see it: as it is, or
+ * with Anyone chosen (`as`: what WhoCanSee's `start` takes).
+ */
+export function whoCanSeePath(id: string, as = ''): string {
+  return `${collectionPath(id)}&share=${as}`;
+}
+
+/** A collection someone shares, by its at-uri, whether or not this reader reads along. */
+export function sharedPath(uri: string): string {
+  return `${SHELF_PATH}?shared=${encodeURIComponent(uri)}`;
+}
+
+/** Where to find collections to read along with. */
+export const READ_ALONG_PATH = `${SHELF_PATH}?collection=read-along`;
+
 /** A single subscription's feed view. */
 export function feedPath(id: string | number): string {
   return `${FEEDS_PATH}?feed=${id}`;

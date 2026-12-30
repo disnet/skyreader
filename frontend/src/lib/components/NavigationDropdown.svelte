@@ -283,7 +283,7 @@
       type: 'filteredView' as const,
       id: v.uuid,
       label: v.name,
-      icon: isSavesChannel(v) ? ('bookmark' as const) : ('filter' as const),
+      icon: isSavesChannel(v) ? ('inbox' as const) : ('filter' as const),
     }));
 
     const addViewAction: NavItem = {

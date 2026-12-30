@@ -5,24 +5,24 @@ description: What Skyreader stores, where it lives, and exactly what is public.
 
 The short version: **your reading is private to you by default.** A few things are public, or can be made public, so they're portable across the Atmosphere.
 
-Most of the public things live in your **PDS**: the part of your Atmosphere account that holds what you publish, readable by anyone and by any Atmospheric app. Your account can also hold a [private space](#your-private-space) for your saves, feed list and highlights, which only you, and apps you allow, can read. Backing them with Semble or Margin publishes them as a public collection in that app. Everything else stays on Skyreader's servers and your devices, private to you.
+Most of the public things live in your **PDS**: the part of your Atmosphere account that holds what you publish, readable by anyone and by any Atmospheric app. Your account can also hold a [private space](#your-private-space) for your saves, feed list and highlights, which only you, and apps you allow, can read. If you make your saves public, they're kept in a public collection on Semble or Margin instead. Everything else stays on Skyreader's servers and your devices, private to you.
 
 ## At a glance
 
-| What                      | Where it lives                                                               | Visibility                                      |
-| ------------------------- | ---------------------------------------------------------------------------- | ----------------------------------------------- |
-| Read state                | Skyreader's servers + your devices                                           | Private                                         |
-| Subscriptions             | Skyreader's servers (+ your PDS: public if you opt in, else a private space) | Private; public if you make it public           |
-| Saved articles            | Skyreader's servers + your devices (+ a private space on your PDS)           | Private; public if backed by Semble or Margin   |
-| PDFs and EPUBs            | Skyreader's servers (+ your private space, unless you turn it off)           | Private, even when your saves are backed        |
-| Newsletters               | Skyreader's servers                                                          | Private                                         |
-| Search and saved searches | Skyreader's servers                                                          | Private                                         |
-| Highlights and notes      | Skyreader's servers + your devices (+ a private space on your PDS)           | Private; a highlight you publish is public      |
-| Shared links (linkblog)   | Your PDS                                                                     | Always public                                   |
-| Recommends                | Your PDS                                                                     | Always public                                   |
-| Reading rooms             | Your PDS (joins); Skyreader's servers (reads)                                | Joining is public; reads are an anonymous count |
-| Links from your follows   | Skyreader's servers, for a week                                              | Private                                         |
-| Bluesky likes/bookmarks   | Skyreader's servers (the links in them)                                      | Private                                         |
+| What                      | Where it lives                                                               | Visibility                                 |
+| ------------------------- | ---------------------------------------------------------------------------- | ------------------------------------------ |
+| Read state                | Skyreader's servers + your devices                                           | Private                                    |
+| Subscriptions             | Skyreader's servers (+ your PDS: public if you opt in, else a private space) | Private; public if you make it public      |
+| Saved articles            | Skyreader's servers + your devices (+ a private space on your PDS)           | Private; public if you make them public    |
+| PDFs and EPUBs            | Skyreader's servers (+ your private space, unless you turn it off)           | Private, even when your saves are public   |
+| Newsletters               | Skyreader's servers                                                          | Private                                    |
+| Search and saved searches | Skyreader's servers                                                          | Private                                    |
+| Highlights and notes      | Skyreader's servers + your devices (+ a private space on your PDS)           | Private; a highlight you publish is public |
+| Shared links (linkblog)   | Your PDS                                                                     | Always public                              |
+| Recommends                | Your PDS                                                                     | Always public                              |
+| Shared collections        | Your PDS (sharing, reading along); Skyreader's servers (reads)               | Public; reads are an anonymous count       |
+| Links from your follows   | Skyreader's servers, for a week                                              | Private                                    |
+| Bluesky likes/bookmarks   | Skyreader's servers (the links in them)                                      | Private                                    |
 
 ## Your private space
 
@@ -72,13 +72,13 @@ If your account supports it, Skyreader also keeps your saves in your **private s
 
 The copy of each article captured when you saved it stays with the save, just as private, and is deleted for good when the save is.
 
-When you delete a save, or an app you allow removes one from your private space, Skyreader keeps it for 30 days in case it was a mistake, still private to you. Then the save, its text and any file are deleted for good. To have them gone sooner, open **Settings → Library & privacy → Saved articles** and choose **Delete them for good** under **Recently deleted**. [Getting back something you deleted](/guide/your-library/#getting-back-something-you-deleted) says how to put one back. Saves you've linked to Semble or Margin aren't kept: deleting one is final.
+When you delete a save, or an app you allow removes one from your private space, Skyreader keeps it for 30 days in case it was a mistake, still private to you. Then the save, its text and any file are deleted for good. To have them gone sooner, open **Settings → Library & privacy → Saved articles** and choose **Delete them for good** under **Recently deleted**. [Getting back something you deleted](/guide/your-library/#getting-back-something-you-deleted) says how to put one back. While all your saves are public, nothing is kept: deleting one is final.
 
 The text of those copies goes in your private space too, so the article itself comes with your library, not just its link: the copy from when you saved it, and the latest one if the text changed since. Articles you saved before Skyreader kept these copies get one from the text it already has, a few at a time, so a big library can take several days. It's the article's words and their formatting, without the page around them. An app you allow to read your saves can read this text too. Pictures stay on Skyreader. To keep the space in your account small, Skyreader puts in at most 100 MB of text, newest saves first. Once that's full, it stops adding: what's there stays (only those later copies of older saves make way for new ones), and the text of saves that don't fit, or of any article too long for your account to take, stays on Skyreader. Deleting saves makes room again. **Settings → Library & privacy → Saved articles** shows how much space it takes. If you signed in before Skyreader asked for this, it asks you to allow it there.
 
 Your PDFs and EPUBs go there too, the files themselves, whether you uploaded them or saved them from a link. Like the text, they're private, and an app you allow to read your saves can read them. Skyreader puts in at most 250 MB of files, newest saves first, and stops adding once that's full, the same way as the text; files that don't fit, or are too large for your account to take, stay on Skyreader. Files take more of your account's storage than text, so if you'd rather keep them out, choose **Remove them** under **Saved articles** in Settings; **Add them** puts them back. Either way, Skyreader keeps its own copy, so nothing changes in the app.
 
-The one way a save becomes public is choosing it: linking your saves to **Semble or Margin** ([from the Queue](/guide/saving-and-highlights/#backing-your-saves-with-semble-or-margin)) turns the list into a public collection in that app, in place of your private space. Linking one [collection](/guide/your-library/#linking-a-collection-to-semble-or-margin) to an Atmospheric collection, or to your Atmospheric bookmarks with one tag, does the same for what's in that collection. Saved newsletters and uploaded PDFs and EPUBs stay private either way.
+A save becomes public only when you choose it, on your Shelf. You can make [all your saves public](/guide/saving-and-highlights/#who-can-see-your-saves), with **Everything**, which includes each one you save from then on. They're then kept in a public collection on **Semble or Margin**, in place of your private space. Or you can make [one collection public](/guide/your-library/#who-can-see-a-collection), with the articles in it, on Semble or Margin or in your Atmospheric bookmarks. Saved newsletters and uploaded PDFs and EPUBs stay private either way. Making them private again doesn't delete what's already in the other app: that stays public until you delete it there.
 
 ## Highlights and notes
 
@@ -98,9 +98,13 @@ Shared links are always public. That's their point: a linkblog is a publication 
 
 Recommending an article writes a public record to your PDS, so anyone can see what you've recommended. Take a recommend back and the record is deleted. See [Recommending](/guide/sharing-and-your-linkblog/#recommending).
 
-## Reading rooms
+## Shared collections
 
-Joining a room writes a public record to your PDS, so anyone can see you're reading along. What you read in a room shows up only as an anonymous count, stored on Skyreader. See [Reading rooms](/guide/reading-rooms/).
+<span id="reading-rooms"></span>
+
+Sharing a collection puts its name, description and links in a public Semble or Margin collection in your PDS. Your uploads, highlights and notes aren't in it. Choosing **Only you** ends the connection, but the public collection stays until you delete it in that app.
+
+Reading along with a collection writes a public record to your PDS, so anyone can see you're reading along. **Stop reading along** deletes it. The pieces you add to one are public too. What you read there shows up only as an anonymous count, stored on Skyreader. Which collections you've pinned, and their order on your Shelf, are private. See [Shared collections](/guide/shared-collections/).
 
 ## Links from your follows
 
@@ -130,7 +134,7 @@ You have two accounts in play: your Skyreader account, and the Atmosphere accoun
 
 **What stays, in your Atmosphere account:**
 
-- Anything you made public: the links you shared, your recommends, the rooms you joined, and your feed list if you published it. Other apps can still show these. Your page at linkblogs.skyreader.app closes, but the posts behind it stay on your PDS. To remove them too, use **Settings → Linkblog → Delete linkblog** before you delete your account.
+- Anything you made public: the links you shared, your recommends, the collections you shared or read along with, and your feed list if you published it. Other apps can still show these. Your page at linkblogs.skyreader.app closes, but the posts behind it stay on your PDS. To remove them too, use **Settings → Linkblog → Delete linkblog** before you delete your account.
 - Your [private space](#your-private-space), if you have one: its copy of your saves, feed list and highlights. It's still private to you and the apps you allow.
 - Anything in Semble or Margin, which stays with that app.
 

@@ -74,7 +74,7 @@
     busy = true;
     const chosen = selected;
     const what = chosen.length === 1 ? '1 item' : `${chosen.length.toLocaleString()} items`;
-    const toast = toastStore.add(`Taking ${what} out of your Queue…`);
+    const toast = toastStore.add(`Taking ${what} out of your Queue…`, 'shelf');
     try {
       await finish(chosen);
       // Only those: the reader may have started another selection.

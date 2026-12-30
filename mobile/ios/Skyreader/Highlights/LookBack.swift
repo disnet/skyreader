@@ -30,9 +30,7 @@ struct LookBack: View {
             face(stop)
               .frame(maxHeight: .infinity)
               .containerRelativeFrame(.horizontal)
-              .background(
-                Color(.secondarySystemGroupedBackground),
-                in: .rect(cornerRadius: 26, style: .continuous))
+              .background(Color(.chip), in: .rect(cornerRadius: 26, style: .continuous))
           }
         }
         .scrollTargetLayout()
@@ -44,13 +42,7 @@ struct LookBack: View {
       dots(stops)
     }
     .padding(.vertical, 12)
-    .background {
-      LinearGradient(
-        colors: [Color(.ground), Color(.systemGroupedBackground)], startPoint: .top,
-        endPoint: .bottom
-      )
-      .ignoresSafeArea()
-    }
+    .background(Color(.ground))
     .navigationTitle("Look back")
     .navigationBarTitleDisplayMode(.inline)
     .toolbar(.hidden, for: .tabBar)

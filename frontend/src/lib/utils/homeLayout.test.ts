@@ -115,6 +115,14 @@ describe('collections on Home', () => {
   const pinned = new Set(['collection:pinned']);
   const shows = (layout: HomeLayout, id: string) => isSectionVisible(layout, id, pinned);
 
+  it('has the shared ones by the same rule', () => {
+    const along = new Set(['room:at://pinned']);
+    expect(isSectionVisible(EMPTY_HOME_LAYOUT, 'room:at://pinned', along)).toBe(true);
+    expect(isSectionVisible(EMPTY_HOME_LAYOUT, 'room:at://other', along)).toBe(false);
+    const all = { ...EMPTY_HOME_LAYOUT, collections: 'all' as const };
+    expect(isSectionVisible(all, 'room:at://other', along)).toBe(true);
+  });
+
   it('has the pinned ones, and any the reader adds', () => {
     expect(shows(EMPTY_HOME_LAYOUT, 'collection:pinned')).toBe(true);
     expect(shows(EMPTY_HOME_LAYOUT, 'collection:other')).toBe(false);

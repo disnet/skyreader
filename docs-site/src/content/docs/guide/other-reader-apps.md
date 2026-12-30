@@ -26,7 +26,7 @@ An app password only lets an app read your sources, change your subscriptions an
 - **Articles.** Each source's newest 100 articles, the same ones Skyreader shows. Older articles stay in Skyreader's archive.
 - **Publications.** Each one you follow appears as a feed, with its newest 100 posts. The app shows the text of each post; for anything richer, open it on the publication.
 - **Read and unread.** Marking an article read or unread in the app does the same in Skyreader, and the other way around. Unread counts match.
-- **Starred.** Starring an article in the app saves it to your Library in Skyreader, and unstarring removes the save. Articles you saved in Skyreader from a source show as starred in the app. If you back your saves with Semble or Margin, a star made in the app lands in that public collection like any other save.
+- **Starred.** Starring an article in the app saves it to your Library in Skyreader, and unstarring removes the save. Articles you saved in Skyreader from a source show as starred in the app. If you've made [all your saves public](/guide/saving-and-highlights/#who-can-see-your-saves), so is each article you star.
 
 Articles you saved by link don't appear in other apps.
 

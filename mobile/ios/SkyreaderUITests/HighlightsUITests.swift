@@ -55,7 +55,8 @@ final class HighlightsUITests: XCTestCase {
     XCTAssertTrue(app.buttons["home-highlight"].waitForExistence(timeout: 30))
     scroll(to: all)
     all.tap()
-    XCTAssertTrue(app.navigationBars["Highlights"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.buttons["sort-highlights"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.tabBars.buttons["Highlights"].isSelected)
   }
 
   func testAPassageOpensInItsTextAndGoesBack() {
@@ -143,7 +144,7 @@ final class HighlightsUITests: XCTestCase {
     snapshot("look-back-end")
     done.tap()
     // All seen, so there's nothing to look back on until tomorrow.
-    XCTAssertTrue(app.navigationBars["Highlights"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.buttons["sort-highlights"].waitForExistence(timeout: 5))
     XCTAssertFalse(app.buttons["look-back"].exists)
   }
 

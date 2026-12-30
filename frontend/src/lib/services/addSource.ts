@@ -131,7 +131,7 @@ export async function followFoundSource(
         ? await addWebFeed(found.feedUrl, { title: name, siteUrl })
         : null;
     if (id == null) return null;
-    const toastId = toastStore.add('');
+    const toastId = toastStore.add('', 'feeds');
     toastStore.update(
       toastId,
       'success',
@@ -140,7 +140,7 @@ export async function followFoundSource(
     );
     return id;
   } catch (e) {
-    const toastId = toastStore.add('');
+    const toastId = toastStore.add('', 'feeds');
     toastStore.update(
       toastId,
       'error',

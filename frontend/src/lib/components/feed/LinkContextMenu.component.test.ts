@@ -63,6 +63,16 @@ vi.mock('$lib/stores/saves.svelte', () => ({
   },
 }));
 
+vi.mock('$lib/stores/saveBacking.svelte', () => ({
+  saveBackingStore: {
+    backing: { provider: 'skyreader' },
+    loaded: true,
+    load: vi.fn(),
+    loadIfOld: vi.fn(),
+  },
+}));
+vi.mock('$lib/stores/sync.svelte', () => ({ syncStore: { isOnline: true } }));
+
 vi.mock('$lib/stores/desk.svelte', () => ({
   deskStore: {
     get entries() {
@@ -86,6 +96,9 @@ vi.mock('$lib/stores/desk.svelte', () => ({
   }),
 }));
 
+vi.mock('$lib/stores/rooms.svelte', () => ({
+  roomsStore: { rooms: [], load: vi.fn(async () => {}), noteAdded: vi.fn() },
+}));
 vi.mock('$lib/stores/shelf.svelte', () => ({
   shelfStore: {
     collections: [],
@@ -246,11 +259,16 @@ describe('LinkContextMenu', () => {
     // No Save panel: the menu is gone, and the toast speaks for the save.
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(document.querySelector('.save-panel')).toBeNull();
-    expect(toastStore.add).toHaveBeenCalledWith('Saving to your Queue…');
+    expect(toastStore.add).toHaveBeenCalledWith('Saving to your Queue…', 'queue');
 
     land();
     await vi.waitFor(() =>
-      expect(toastStore.update).toHaveBeenLastCalledWith('toast', 'success', 'Saved to your Queue')
+      expect(toastStore.update).toHaveBeenLastCalledWith(
+        'toast',
+        'success',
+        'Saved to your Queue',
+        undefined
+      )
     );
   });
 
@@ -509,7 +527,7 @@ describe('LinkContextMenu', () => {
       item('Add to Desk')!.click();
       // The menu goes at once; the toast follows the save.
       expect(onClose).toHaveBeenCalledTimes(1);
-      expect(toastStore.add).toHaveBeenLastCalledWith('Saving to your Desk…');
+      expect(toastStore.add).toHaveBeenLastCalledWith('Saving to your Desk…', 'home');
       expect(savesStore.saveFromUrl).toHaveBeenLastCalledWith(url, {
         title: 'A long enough link title',
       });
@@ -517,7 +535,8 @@ describe('LinkContextMenu', () => {
         expect(toastStore.update).toHaveBeenLastCalledWith(
           'toast',
           'success',
-          'Saved and added to your Desk'
+          'Saved and added to your Desk',
+          undefined
         )
       );
       expect(deskAdd).toHaveBeenCalledWith(
@@ -622,7 +641,8 @@ describe('LinkContextMenu', () => {
         expect(toastStore.update).toHaveBeenCalledWith(
           'toast',
           'success',
-          'Saved and added to your Desk'
+          'Saved and added to your Desk',
+          undefined
         )
       );
       expect(deskAdd).toHaveBeenCalledWith(

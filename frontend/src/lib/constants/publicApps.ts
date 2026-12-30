@@ -11,9 +11,6 @@ export const PUBLIC_APP_HINTS = {
   connect: 'Public. Links this article to another',
 } as const;
 
-/** What linking all your saves does, beside "Link to Semble or Margin". */
-export const LINK_SAVES_HINT = 'Keeps your saves in a public collection there';
-
 /** What each way to add yours to a discussion is. */
 export const LANE_MEANINGS: Record<LaneId, string> = {
   linkblog: 'Your page of links you’ve shared.',

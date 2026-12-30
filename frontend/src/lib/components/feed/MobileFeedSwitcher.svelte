@@ -305,13 +305,6 @@
             } as NavItem,
           ]
         : []),
-      // Rooms and Discover, in the sidebar's order.
-      {
-        type: 'utility',
-        id: 'rooms',
-        label: 'Rooms',
-        icon: 'book-open' as IconName,
-      },
       {
         type: 'utility',
         id: 'discover',
@@ -363,7 +356,7 @@
           ? (unreadCounts.channelCounts.get(v.id) ?? 0)
           : 0,
       icon: isSavesChannel(v)
-        ? ('bookmark' as const)
+        ? ('inbox' as const)
         : channelQuery(v)
           ? ('search' as const)
           : ('newspaper' as const),
