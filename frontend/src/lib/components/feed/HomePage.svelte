@@ -2033,8 +2033,23 @@
   }
 
   @media (--shell-mobile) {
+    .home-page.lies-on-ground,
+    .lies-on-ground .home-body {
+      padding-top: 0;
+    }
+
     .lies-on-ground .masthead {
-      padding-right: calc(var(--places-end-width) - 0.25rem);
+      padding-top: 0.375rem;
+      padding-right: calc(var(--places-end-width) + 0.25rem);
+    }
+
+    /* The date and greeting, a line each, are level with the buttons beside them, as a page's
+       name is: both are centred 2.1875rem down (AppShell's .shell-end). */
+    .lies-on-ground .masthead-text {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      min-height: 3.625rem;
     }
 
     .lies-on-ground .masthead-greeting {
