@@ -46,6 +46,8 @@ struct FindSite: View {
       Text(refusal ?? "")
     }
     .task(id: query) { await look() }
+    // Opened from Search, Feeds may not have been yet, which knows what's followed already.
+    .task { await feeds.refreshIfOld() }
   }
 
   private func look() async {

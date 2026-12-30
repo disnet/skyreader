@@ -52,25 +52,6 @@ final class HighlightsTests: XCTestCase {
     XCTAssertEqual(ids(library.highlighted(sort: .title)), [["a"], ["b1", "b2"], ["c"]])
   }
 
-  func testTheyAreFoundByWordsNotesTagsAndTitles() {
-    let library = library(
-      (
-        "Bark",
-        [
-          highlight(
-            "x", 3, ["passage": .string("It grows\nover a WOUND"), "note": .string("Slowly")]),
-          highlight("y", 2, ["tags": .array([.string("Café")])]),
-        ]
-      ), ("Ants", [highlight("z")]))
-    func found(_ text: String) -> [[String]] { ids(library.highlighted(matching: text)) }
-    XCTAssertEqual(found("wound slow"), [["x"]])
-    XCTAssertEqual(found("cafe"), [["y"]])
-    XCTAssertEqual(found("bark"), [["x", "y"]])
-    XCTAssertEqual(found("bark wound"), [["x"]], "some in the title, and the rest in it")
-    XCTAssertEqual(found("ants wound"), [])
-    XCTAssertEqual(found(" ").count, 2)
-  }
-
   func testOnlySome() {
     let trees = JSONValue.array([.string("Trees")])
     let library = library(
@@ -88,7 +69,6 @@ final class HighlightsTests: XCTestCase {
     XCTAssertEqual(ids(library.highlighted(only: .published)), [["open"]])
     XCTAssertEqual(
       Set(ids(library.highlighted(only: .tag("TREES"))).joined()), ["tagged", "other"])
-    XCTAssertEqual(ids(library.highlighted(matching: "bark", only: .tag("trees"))), [["tagged"]])
     XCTAssertTrue(HighlightFilter.tag("Trees").isSame(as: .tag("trees")))
     XCTAssertFalse(HighlightFilter.tag("noted").isSame(as: .noted))
     XCTAssertEqual(library.highlighted().tags.map(\.count), [2, 1])

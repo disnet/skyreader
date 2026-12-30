@@ -118,13 +118,10 @@ struct HomePage: View {
           .accessibilityAddTraits(.isHeader)
       }
       Spacer()
-      Group {
-        SearchButton(opened: $opened).font(.title3)
-        AccountMenu(handle: handle).font(.title2)
-      }
-      .labelStyle(.iconOnly)
-      .frame(width: 44, height: 44).contentShape(.circle)
-      .floats(in: .circle)
+      AccountMenu(handle: handle).font(.title2)
+        .labelStyle(.iconOnly)
+        .frame(width: 44, height: 44).contentShape(.circle)
+        .floats(in: .circle)
     }
     .padding(.top, 6)
   }

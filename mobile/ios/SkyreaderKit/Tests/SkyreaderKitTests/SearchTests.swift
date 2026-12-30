@@ -100,6 +100,22 @@ final class SearchTests: XCTestCase {
     XCTAssertEqual(bark.first?.passage?.source, .highlight)
   }
 
+  func testAHighlightIsFoundByItsTags() async throws {
+    var save = Save.sample("a")
+    guard case .object(var tagged) = highlight("Bark heals") else { return XCTFail() }
+    tagged["tags"] = .array([.string("slow")])
+    save.highlights = [.object(tagged)]
+    server.set(save, .sample("b"))
+    let model = try await synced()
+    func words(_ text: String) async -> [String?] {
+      await model.search(text).hits.map { $0.passage?.runs.map(\.text).joined() }
+    }
+    let byTag = await words("slow bark")
+    XCTAssertEqual(byTag, ["Bark heals #slow"])
+    let byWords = await words("bark")
+    XCTAssertEqual(byWords, ["Bark heals"])
+  }
+
   func testAPassageIsCutBetweenWordsAroundTheMatch() async throws {
     let filler = String(repeating: "Wörter 🌊 über das Meer. ", count: 40)
     server.set(.sample("a"))

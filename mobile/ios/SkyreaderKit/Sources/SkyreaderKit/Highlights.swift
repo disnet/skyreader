@@ -70,26 +70,13 @@ public enum HighlightFilter: Hashable, Sendable {
 
 /// The page of highlights, by the web app's rules (`frontend/src/lib/utils/highlightLibrary.ts`).
 extension Library {
-  /// All of them, by the save they're in. Only those with each of the words in them, their note,
-  /// their tags or where they're from, if there are any.
+  /// All of them, by the save they're in.
   public func highlighted(
-    matching text: String = "", only filter: HighlightFilter? = nil,
-    sort: HighlightSort = .newest
+    only filter: HighlightFilter? = nil, sort: HighlightSort = .newest
   ) -> [HighlightedSave] {
-    let words = text.searchWords
     var found: [(item: HighlightedSave, first: Milliseconds, last: Milliseconds)] = []
     for save in saves.values where !save.highlights.isEmpty {
       var highlights = save.keptHighlights.filter { filter?.has($0) ?? true }
-      if !words.isEmpty, !highlights.isEmpty {
-        let source = [save.displayTitle, save.author, save.domain].compactMap { $0 }
-          .joined(separator: "\n").foldedForSearch
-        let left = words.filter { !source.contains($0) }
-        highlights = highlights.filter { highlight in
-          let own = ([highlight.words, highlight.note ?? ""] + highlight.tags)
-            .joined(separator: "\n").foldedForSearch
-          return left.allSatisfy(own.contains)
-        }
-      }
       highlights.sort { ($0.createdAt, $0.id.id) < ($1.createdAt, $1.id.id) }
       guard let first = highlights.first, let last = highlights.last else { continue }
       found.append(

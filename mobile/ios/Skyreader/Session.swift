@@ -6,6 +6,7 @@ import SkyreaderKit
 /// A signed-in reader and their library.
 struct Reader: Identifiable {
   var id: String
+  var did: String
   var handle: String
   var client: SkyreaderClient
   var library: LibraryModel
@@ -61,6 +62,8 @@ final class Session {
       if CommandLine.arguments.contains("--sample-library") {
         UserDefaults.standard.removeObject(forKey: "home")
         UserDefaults.standard.removeObject(forKey: "feeds.longList")
+        UserDefaults.standard.removeObject(forKey: ShelfSide.key)
+        RecentSearches.clear()
         let sample = SampleServer()
         let client = SkyreaderClient(baseURL: Server.local.url, transport: sample)
         if let store = try? LibraryStore(path: nil) {
@@ -103,6 +106,7 @@ final class Session {
       try? FileManager.default.removeItem(at: file)
     }
     Shared.outbox.clear(except: saved.did)
+    RecentSearches.clear(except: saved.did)
     try open(saved)
     SavedSignIn.write(saved)
     hasEnded = false
@@ -196,7 +200,7 @@ final class Session {
       state = .signedOut
     }
     state = .signedIn(
-      Reader(id: id, handle: handle, client: client, library: library))
+      Reader(id: id, did: did, handle: handle, client: client, library: library))
   }
 
   // MARK: Signing out
@@ -226,6 +230,7 @@ final class Session {
     SavedSignIn.write(nil)
     for file in Self.files() { try? FileManager.default.removeItem(at: file) }
     Shared.outbox.clear()
+    RecentSearches.clear()
     hasEnded = false
     mayBeDeleted = false
     state = .signedOut
