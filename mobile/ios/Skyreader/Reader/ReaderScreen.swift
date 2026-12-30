@@ -273,8 +273,12 @@ struct ReaderScreen: View {
         show(next)
       },
       choose: { next in
+        // A link can be to the open one, or to another on the Desk.
+        if next == open { return step.pick {} }
         goOn(to: next)
-        library.changeDesk { $0.put(next) }
+        library.changeDesk {
+          if $0.pieces.contains(next) { $0.keep(next) } else { $0.put(next) }
+        }
         step.pick { show(next) }
       },
       keep: { isKept in

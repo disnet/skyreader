@@ -10,6 +10,7 @@ struct FeedsPage: View {
   let home: HomeReading
   let isShown: Bool
   @Environment(FeedsModel.self) private var feeds
+  @Environment(LibraryPrompts.self) private var prompts
   @Environment(\.scenePhase) private var scenePhase
   @State private var folder: String?
   @AppStorage("feeds.longList") private var isLong = false
@@ -63,7 +64,7 @@ struct FeedsPage: View {
               Button("Done") { withAnimation(.snappy) { isFolded = false } }
             } else {
               SearchButton(opened: $place.path)
-              Button("Find a site", systemImage: "plus") { place.isFinding = true }
+              AddButton()
               AccountMenu(handle: handle)
             }
           }
@@ -71,7 +72,6 @@ struct FeedsPage: View {
         .opensSaves(of: feeds.library, $place.path)
     }
     .sheet(item: $place.hiding) { HidePosts(site: $0) }
-    .sheet(isPresented: $place.isFinding) { FindSite() }
     .environment(place)
     // The folder went, with the last site in it.
     .onChange(of: folders) { if let folder, !folders.contains(folder) { self.folder = nil } }
@@ -208,7 +208,7 @@ struct FeedsPage: View {
         if away != nil {
           Button("Show your sites") { withAnimation(.snappy) { isFolded = true } }
         } else {
-          Button("Find a site") { place.isFinding = true }
+          Button("Find a site") { prompts.adding = Adding() }
         }
       }
     } else if !feeds.isLoaded || feeds.isFetching {
@@ -228,7 +228,6 @@ final class FeedsPlace {
   var path: [Opened] = []
   /// The one that some posts are to be hidden of.
   var hiding: Site?
-  var isFinding = false
 
   func open(_ site: Site) {
     if case .site(let last) = path.last, last.rkey == site.rkey { return }

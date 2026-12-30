@@ -1,127 +1,338 @@
-import CoreTransferable
 import SkyreaderKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// "Add", for a link or a file that isn't open anywhere to be shared from.
-struct AddMenu: View {
-  @Binding var adding: Adding?
+/// Add to Skyreader, and what its field starts with.
+struct Adding: Identifiable {
+  let id = UUID()
+  var text = ""
+  /// Even if it looks like a page, it's to be followed.
+  var isToFollow = false
+}
+
+struct AddButton: View {
+  @Environment(LibraryPrompts.self) private var prompts
 
   var body: some View {
-    Menu {
-      Button("Add a link", systemImage: "link") { adding = .link }
-      Button("Choose a PDF or EPUB", systemImage: "doc") { adding = .file }
-    } label: {
-      Label("Add", systemImage: "plus")
-    }
+    Button("Add", systemImage: "plus") { prompts.adding = Adding() }
   }
 }
 
-enum Adding { case link, file }
+/// One field for a link to read, or a site or a person to follow, by address or by name. A site's
+/// latest posts show before it's followed. Under the field, what isn't an address.
+struct AddSheet: View {
+  /// Once this has gone.
+  let read: (Save) -> Void
+  @Environment(FeedsModel.self) private var feeds
+  @Environment(LibraryModel.self) private var model
+  @Environment(LibraryPrompts.self) private var prompts
+  @Environment(\.dismiss) private var dismiss
+  @State private var text: String
+  /// The text that's to be followed, though it's a page's address.
+  @State private var toFollow: String?
+  @State private var submissions = 0
+  @State private var isChoosingFile = false
+  @State private var answer: FoundSites?
+  @State private var trouble: String?
+  @State private var isLooking = false
+  /// Being followed, by its source.
+  @State private var following: String?
+  /// Why one couldn't be followed.
+  @State private var refusal: String?
+
+  init(_ adding: Adding, read: @escaping (Save) -> Void) {
+    self.read = read
+    _text = State(initialValue: adding.text)
+    _toFollow = State(initialValue: adding.isToFollow ? adding.text : nil)
+  }
+
+  private var input: AddInput { AddInput(text) }
+
+  /// What to look up, to be followed.
+  private enum Lookup: Equatable {
+    case name(String)
+    case places([String])
+  }
+
+  private var lookup: Lookup? {
+    let query = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    switch input {
+    case .empty: return nil
+    case .words: return query.count > 1 ? .name(query) : nil
+    case .link: return toFollow == text ? .places(input.places) : nil
+    // "Node.js" may be a name too.
+    case .site: return query.contains("/") ? .places(input.places) : .name(query)
+    case .person: return .places(input.places)
+    }
+  }
+
+  var body: some View {
+    let input = input
+    NavigationStack {
+      List {
+        switch input {
+        case .empty: start
+        case .link(let address, let writer) where toFollow != text:
+          Section {
+            AddressCard(input: input, submissions: submissions, read: open) { dismiss() }
+              .id(address)
+          }
+          Section {
+            row(
+              writer.map { "Follow @\($0)" } ?? "Follow \(AddInput.host(of: address))",
+              "New posts come to you in Feeds", "plus.circle"
+            ) { toFollow = text }
+            .accessibilityIdentifier("follow-link")
+          }
+        case .link(let address, _), .site(let address):
+          sites
+          if model.save(of: address) == nil {
+            Section {
+              row("Save to Queue", "Only this page, to read", "tray.and.arrow.down") {
+                save(address)
+              }
+              .accessibilityIdentifier("save-to-queue")
+            }
+          }
+        case .person, .words: sites
+        }
+      }
+      .scrollDismissesKeyboard(.immediately)
+      .safeAreaInset(edge: .top) {
+        FindField(
+          "Paste a link, site or @name", text: $text, id: "add-field", isReady: text.isEmpty,
+          offersPaste: true
+        )
+        .textInputAutocapitalization(.never).autocorrectionDisabled()
+        .keyboardType(.webSearch)
+        .onSubmit { submissions += 1 }
+        .padding(.horizontal, 20).padding(.vertical, 6)
+      }
+      .navigationTitle("Add to Skyreader")
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+    }
+    .fileImporter(
+      isPresented: $isChoosingFile, allowedContentTypes: [.pdf, .epub],
+      allowsMultipleSelection: true, onCompletion: add
+    )
+    .alert(
+      "Couldn’t follow it",
+      isPresented: .init(get: { refusal != nil }, set: { _ in refusal = nil })
+    ) {
+    } message: {
+      Text(refusal ?? "")
+    }
+    // The screen under this can't say it.
+    .saysRefusals(of: model)
+    .task(id: lookup) { await look() }
+  }
+
+  // MARK: With nothing in the field
+
+  @ViewBuilder private var start: some View {
+    Section {
+      row("Choose a PDF or EPUB", "Read and highlight it like an article", "doc") {
+        isChoosingFile = true
+      }
+    }
+    Section {
+      VStack(alignment: .leading, spacing: 2) {
+        Text("Save from any app").font(.subheadline.weight(.semibold))
+        Text("Skyreader is in your phone’s share menu. In Safari, it keeps the page as you see it.")
+          .font(.footnote).foregroundStyle(Color(.groundDim))
+      }
+      .listRowBackground(Color.clear)
+      .accessibilityElement(children: .combine)
+    }
+  }
+
+  private func add(_ result: Result<[URL], any Error>) {
+    guard case .success(let files) = result, !files.isEmpty else { return }
+    Task {
+      let opened = files.filter { $0.startAccessingSecurityScopedResource() }
+      await model.add(files: files)
+      opened.forEach { $0.stopAccessingSecurityScopedResource() }
+      guard model.refusal == nil else { return }
+      prompts.done = Done("Adding to your Queue")
+      dismiss()
+    }
+  }
+
+  private func row(
+    _ title: String, _ about: LocalizedStringKey, _ icon: String, act: @escaping () -> Void
+  ) -> some View {
+    Button(action: act) {
+      HStack(spacing: 12) {
+        Image(systemName: icon).font(.title3).foregroundStyle(Color.accentColor).frame(width: 32)
+          .accessibilityHidden(true)
+        VStack(alignment: .leading, spacing: 1) {
+          Text(title).fontWeight(.semibold).lineLimit(2)
+          Text(about).font(.footnote).foregroundStyle(.secondary)
+        }
+        Spacer(minLength: 0)
+      }
+      .multilineTextAlignment(.leading)
+      .contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+  }
+
+  // MARK: A page
+
+  private func open(_ save: Save) {
+    read(save)
+    dismiss()
+  }
+
+  private func save(_ address: String) {
+    guard model.save(address) else {
+      model.refusal = "Your phone couldn’t store that. It may be out of space."
+      return
+    }
+    prompts.done = Done("Saving to your Queue")
+    dismiss()
+  }
+
+  // MARK: Sites and people
+
+  private func look() async {
+    trouble = nil
+    guard let lookup else {
+      answer = nil
+      isLooking = false
+      return
+    }
+    isLooking = true
+    // Once the typing has stopped.
+    try? await Task.sleep(for: .seconds(0.5))
+    guard !Task.isCancelled else { return }
+    var found: FoundSites?
+    var trouble: String?
+    do {
+      switch lookup {
+      case .name(let name): found = try await feeds.find(name)
+      case .places(let places):
+        found = FoundSites(found: try await feeds.find(atAnyOf: places))
+      }
+    } catch {
+      trouble = error.localizedDescription
+    }
+    guard !Task.isCancelled else { return }
+    (answer, self.trouble, isLooking) = (found, trouble, false)
+  }
+
+  /// What was found before stays while there's more typing.
+  @ViewBuilder private var sites: some View {
+    if let answer, !answer.found.isEmpty || !answer.named.isEmpty {
+      ForEach(answer.found) { found($0) }
+      if !answer.named.isEmpty {
+        Section { ForEach(answer.named) { named($0) } }
+      }
+    } else if let nothing {
+      Text(nothing).font(.subheadline).foregroundStyle(Color(.groundDim))
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity).padding(.vertical, 12)
+        .listRowBackground(Color.clear)
+    } else {
+      ProgressView().frame(maxWidth: .infinity).padding(.vertical, 12)
+        .listRowBackground(Color.clear)
+    }
+  }
+
+  /// Nil while it isn't known.
+  private var nothing: String? {
+    if isLooking { return nil }
+    if let trouble { return trouble }
+    guard answer != nil else { return "Keep typing a name, or paste an address." }
+    return input == .words
+      ? "Nothing by that name. An address works too, like example.com or @ada.example."
+      : "There’s nothing to follow there."
+  }
+
+  private func named(_ site: NamedSite) -> some View {
+    Button {
+      text = site.siteUrl
+      toFollow = site.siteUrl
+    } label: {
+      HStack(spacing: 11) {
+        heading(site.title, address: site.siteUrl, icon: site.icon)
+        Image(systemName: "chevron.forward").font(.footnote.weight(.semibold))
+          .foregroundStyle(.tertiary)
+      }
+      .contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .accessibilityIdentifier("named-site")
+  }
+
+  private func found(_ site: FoundSite) -> some View {
+    let followed = feeds.followed(site)
+    return Section {
+      HStack(spacing: 11) {
+        heading(site.title, address: site.siteUrl ?? site.source, icon: site.icon)
+        Button {
+          if let followed { _ = feeds.unfollow(followed) } else { follow(site) }
+        } label: {
+          Text(followed == nil ? "Follow" : "Following").font(.subheadline.weight(.semibold))
+            .opacity(following == site.source ? 0 : 1)
+            .overlay { if following == site.source { ProgressView() } }
+        }
+        .buttonStyle(.bordered).buttonBorderShape(.capsule)
+        .tint(followed == nil ? Color.accentColor : Color.secondary)
+        .disabled(following != nil)
+        .accessibilityHint(followed == nil ? "" : "Unfollows it")
+        .accessibilityIdentifier("follow")
+      }
+      ForEach(Array(site.posts.enumerated()), id: \.offset) { _, post in
+        HStack(alignment: .firstTextBaseline) {
+          Text(post.title).lineLimit(2)
+          Spacer(minLength: 0)
+          if let time = post.publishedAt {
+            Text(Date(timeIntervalSince1970: time / 1000).age).font(.footnote)
+              .foregroundStyle(.secondary)
+          }
+        }
+      }
+    }
+  }
+
+  private func heading(_ title: String, address: String, icon: String?) -> some View {
+    HStack(spacing: 11) {
+      FollowedIcon(site: .init(title: title, siteUrl: address, icon: icon))
+        .frame(width: 32, height: 32)
+      VStack(alignment: .leading, spacing: 1) {
+        Text(title).fontWeight(.semibold).lineLimit(2)
+        Text(address.replacing(/^https?:\/\/(www\.)?|\/$/, with: ""))
+          .font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+      }
+      Spacer(minLength: 0)
+    }
+    .accessibilityElement(children: .combine)
+  }
+
+  private func follow(_ site: FoundSite) {
+    following = site.source
+    Task {
+      do {
+        try await feeds.follow(site)
+      } catch {
+        refusal = error.localizedDescription
+      }
+      following = nil
+    }
+  }
+}
 
 extension View {
-  /// `open` is for a link that's in the library already.
-  func adds(_ adding: Binding<Adding?>, open: @escaping (Save) -> Void) -> some View {
-    modifier(Adds(adding: adding, open: open))
-  }
-}
-
-private struct Adds: ViewModifier {
-  @Binding var adding: Adding?
-  let open: (Save) -> Void
-  @Environment(LibraryModel.self) private var model
-
-  func body(content: Content) -> some View {
-    content
-      .sheet(isPresented: isShown(.link)) { LinkSheet(open: open) }
-      .fileImporter(
-        isPresented: isShown(.file), allowedContentTypes: [.pdf, .epub],
-        allowsMultipleSelection: true
-      ) { result in
-        guard case .success(let files) = result else { return }
-        let model = model
-        Task {
-          let opened = files.filter { $0.startAccessingSecurityScopedResource() }
-          await model.add(files: files)
-          opened.forEach { $0.stopAccessingSecurityScopedResource() }
-        }
-      }
-  }
-
-  private func isShown(_ kind: Adding) -> Binding<Bool> {
-    .init(get: { adding == kind }, set: { if !$0, adding == kind { adding = nil } })
-  }
-}
-
-private struct LinkSheet: View {
-  let open: (Save) -> Void
-  @Environment(LibraryModel.self) private var model
-  @Environment(\.dismiss) private var dismiss
-  @State private var text = ""
-  @State private var hasFailed = false
-  @FocusState private var isTyping: Bool
-
-  private var link: String? { SharedPage.address(in: text) }
-  private var there: Save? { link.flatMap(model.save(of:)) }
-
-  var body: some View {
-    NavigationStack {
-      Form {
-        Section {
-          HStack {
-            TextField("Link", text: $text)
-              .keyboardType(.URL).textContentType(.URL).submitLabel(.done)
-              .textInputAutocapitalization(.never).autocorrectionDisabled()
-              .focused($isTyping)
-              .onSubmit(finish)
-              .accessibilityIdentifier("link")
-            // One of the system's, so pasting asks for nothing.
-            PasteButton(payloadType: PastedLink.self) { pasted in
-              let link = pasted.first?.text
-              Task { @MainActor in if let link { text = link } }
-            }
-            .labelStyle(.iconOnly).buttonBorderShape(.capsule)
-          }
-        } footer: {
-          if hasFailed {
-            Text("Your phone couldn’t store that. It may be out of space.")
-          } else if let there {
-            Text("You’ve already saved “\(there.displayTitle)”.")
-          }
-        }
-      }
-      .navigationTitle("Add a link")
-      .navigationBarTitleDisplayMode(.inline)
-      .toolbar {
-        ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-        ToolbarItem(placement: .confirmationAction) {
-          Button(there == nil ? "Save" : "Open", action: finish).disabled(link == nil)
-        }
-      }
-      .onAppear { isTyping = true }
+  /// Why the server wouldn't have something.
+  func saysRefusals(of model: LibraryModel, isOn: Bool = true) -> some View {
+    alert(
+      "That didn’t work",
+      isPresented: .init(get: { isOn && model.refusal != nil }, set: { _ in model.refusal = nil })
+    ) {
+    } message: {
+      Text(model.refusal ?? "")
     }
-    .presentationDetents([.medium])
-  }
-
-  private func finish() {
-    guard let link else { return }
-    if let there {
-      dismiss()
-      open(there)
-    } else if model.save(link) {
-      dismiss()
-    } else {
-      hasFailed = true
-    }
-  }
-}
-
-/// A link copied as one, or as text.
-private struct PastedLink: Transferable {
-  let text: String
-
-  static var transferRepresentation: some TransferRepresentation {
-    ProxyRepresentation(importing: { (url: URL) in PastedLink(text: url.absoluteString) })
-    ProxyRepresentation(importing: { (text: String) in PastedLink(text: text) })
   }
 }

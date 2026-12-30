@@ -66,6 +66,13 @@
       case ("/api/sites/posts", nil): answer = Data(Self.longList.utf8)
       case ("/api/sites/3kfeeddddddd/posts", _): answer = Data(Self.harbor.utf8)
       case ("/api/sites/find", _): answer = Data(Self.found(request.url!.query!).utf8)
+      case ("/api/extract", _)
+      where String(decoding: request.httpBody!, as: UTF8.self).contains("ferns"):
+        answer = Data(
+          #"""
+          {"title": "A field guide to ferns", "author": "Ada Example", "wordCount": 1400,
+           "content": "<p>Ferns unroll.</p>"}
+          """#.utf8)
       case ("/api/subscriptions", _): answer = Data(#"{"rkey": "3kfeedeeeeee"}"#.utf8)
       case ("/api/settings", _):
         let lastSeen = Self.hoursAgo(12)

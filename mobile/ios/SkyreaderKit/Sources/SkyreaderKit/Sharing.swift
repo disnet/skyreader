@@ -293,7 +293,7 @@ extension SkyreaderClient {
   }
 
   /// The page as Skyreader reads it. Nil if it can't: the link is saved all the same.
-  private func read(_ url: String) async throws -> SharedPage.Article? {
+  func read(_ url: String) async throws -> SharedPage.Article? {
     do {
       return try await post("/api/extract", ["url": url])
     } catch SkyreaderError.http(let status, _) where ![429, 503].contains(status) {

@@ -153,15 +153,19 @@ struct FindField: View {
   let id: String
   /// Ready to be typed in as soon as it's there.
   let isReady: Bool
+  /// It takes links.
+  let offersPaste: Bool
   @FocusState private var isTyping: Bool
 
   init(
-    _ prompt: LocalizedStringKey, text: Binding<String>, id: String, isReady: Bool = false
+    _ prompt: LocalizedStringKey, text: Binding<String>, id: String, isReady: Bool = false,
+    offersPaste: Bool = false
   ) {
     self.prompt = prompt
     _text = text
     self.id = id
     self.isReady = isReady
+    self.offersPaste = offersPaste
   }
 
   var body: some View {
@@ -175,9 +179,13 @@ struct FindField: View {
       if !text.isEmpty {
         Button("Clear", systemImage: "xmark.circle.fill") { text = "" }
           .labelStyle(.iconOnly).foregroundStyle(.secondary)
+      } else if offersPaste {
+        PasteLink(text: $text)
       }
     }
-    .padding(.horizontal, 14).frame(minHeight: 44)
+    .padding(.leading, 14).padding(.trailing, offersPaste && text.isEmpty ? 4 : 14).frame(
+      minHeight: 44
+    )
     .background(Color(.chip), in: .capsule)
     .padding(.bottom, 4)
   }

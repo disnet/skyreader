@@ -163,15 +163,22 @@ final class UpkeepUITests: XCTestCase {
     XCTAssertTrue(row("How bark heals").waitForExistence(timeout: 5), "still in the Queue")
     app.buttons["Add"].tap()
     snapshot("add")
-    app.buttons["Add a link"].tap()
-    let link = app.textFields["link"]
+    let link = app.textFields["add-field"]
     XCTAssertTrue(link.waitForExistence(timeout: 5))
-    XCTAssertFalse(app.buttons["Save"].isEnabled)
+    XCTAssertTrue(row("Choose a PDF or EPUB").exists)
+    link.tap()
     link.typeText("example.net/ferns")
+    XCTAssertTrue(app.staticTexts["A field guide to ferns"].waitForExistence(timeout: 10))
+    XCTAssertTrue(app.buttons["follow-link"].exists)
     snapshot("add-link")
-    app.buttons["Save"].tap()
+    // The sample server takes nothing, as with no connection.
+    app.buttons["read-now"].tap()
+    XCTAssertTrue(app.staticTexts["address-note"].waitForExistence(timeout: 10))
+    XCTAssertFalse(app.buttons["save-to-queue"].exists, "it is already")
+    snapshot("add-offline")
+    app.navigationBars.buttons["Done"].tap()
     XCTAssertTrue(
-      app.staticTexts["Waiting to add “example.net/ferns”."].waitForExistence(timeout: 10))
+      app.staticTexts["Waiting to add “A field guide to ferns”."].waitForExistence(timeout: 10))
     snapshot("add-waiting")
   }
 }

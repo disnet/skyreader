@@ -90,6 +90,12 @@ final class HomeReading {
     open(Piece(rkey: post.post.id, spot: post.spot, post: post))
   }
 
+  /// Something that was just added, over whatever is open. It has no place to grow out of.
+  func openInstead(_ rkey: String) {
+    if piece != nil { end() }
+    open(rkey, at: .desk(rkey))
+  }
+
   private func open(_ piece: Piece) {
     guard self.piece == nil else { return }
     aimed = piece.spot
@@ -147,7 +153,8 @@ final class HomeReading {
   /// Puts what was found in the Desk's empty place, and opens it from there.
   func choose(_ rkey: String, on model: LibraryModel) {
     guard isPicking else { return }
-    model.changeDesk { $0.put(rkey) }
+    // A link can be to one that's on it already, which stays where it is.
+    model.changeDesk { if $0.pieces.contains(rkey) { $0.keep(rkey) } else { $0.put(rkey) } }
     isPicking = false
     centered = rkey
     Task {

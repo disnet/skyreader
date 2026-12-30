@@ -61,7 +61,7 @@ jobs:
     name: iPhone app
     env:
       # The main trips, on every push: signing in, turning pages, a highlight and its note,
-      # archiving, the Desk, Home, highlights, and Feeds.
+      # archiving, the Desk, Home, a link in Find, highlights, and Feeds.
       MAIN_TRIPS: >-
         LibraryUITests/testSignInWaitsForAHandle
         ReaderUITests/testSwipesTurnPagesAndTheEdgeGoesBack
@@ -70,6 +70,7 @@ jobs:
         ReaderUITests/testTheDesk
         ReaderUITests/testSharingInPublic
         HomeUITests/testAPageGrowsOutOfItsPlaceAndGoesBack
+        HomeUITests/testALinkInFind
         HighlightsUITests/testAPassageOpensInItsTextAndGoesBack
         FeedsUITests/testSitesAndTheirPosts
         FeedsUITests/testAPostOpensFromItsRowAndGoesBack
