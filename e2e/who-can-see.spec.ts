@@ -180,6 +180,52 @@ test.describe('Everything', () => {
     await expect(ask(page)).toContainText('Except “Shared one”, which you’ve made public.');
   });
 
+  test('searching for where to keep it publishes nothing', async ({ authedPage: page }) => {
+    const semble = Array.from({ length: 10 }, (_, i) => ({
+      uri: `at://did:plc:test/network.cosmik.collection/3c${i}`,
+      name: `Kept ${i}`,
+    }));
+    const state = await stubApps(page, { semble });
+    await page.goto(`${EVERYTHING}&share=pick`);
+    const dialog = ask(page);
+    const search = dialog.getByRole('searchbox', { name: 'Search yours' });
+    await search.fill('Kept 7', LOADED);
+    await expect(dialog.getByRole('radio', { name: 'Kept 7' })).toBeVisible();
+    await expect(dialog.getByRole('radio', { name: 'Kept 3' })).toHaveCount(0);
+    // What the button would act on is still there to see.
+    await expect(dialog.getByRole('radio', { name: /^New collection on Semble/ })).toBeChecked();
+    await search.press('Enter');
+    await page.waitForTimeout(300);
+    await expect(dialog).toBeVisible();
+    expect(state.actions).toEqual([]);
+  });
+
+  test('goes by what the server has, when its answer is an error', async ({ authedPage: page }) => {
+    const state = await stubApps(page);
+    await page.route('**/api/saved/backing', (route) => {
+      if (route.request().postDataJSON().action !== 'enable') return route.fallback();
+      state.public = true;
+      return route.fulfill({ status: 502, json: { error: 'Upstream' } });
+    });
+    await page.goto(`${EVERYTHING}&share=anyone`);
+    await ask(page).getByRole('button', { name: 'Make public' }).click(LOADED);
+    await expect(ask(page)).toBeHidden();
+    await expect(chip(page)).toHaveText('Anyone');
+  });
+
+  test('never says private when the collections did not come', async ({ authedPage: page }) => {
+    await stubApps(page);
+    await page.route('**/api/shelf/collections', (route) =>
+      route.fulfill({ status: 500, json: { error: 'no' } })
+    );
+    const answered = page.waitForResponse('**/api/shelf/collections');
+    await page.goto(EVERYTHING);
+    await expect(page.getByRole('heading', { name: 'Everything' })).toBeVisible(LOADED);
+    await answered;
+    await page.waitForTimeout(500);
+    await expect(chip(page)).toHaveCount(0);
+  });
+
   test('making it public says so when the server refuses', async ({ authedPage: page }) => {
     await stubApps(page);
     await page.route('**/api/saved/backing', (route) =>
@@ -227,6 +273,36 @@ test.describe('A collection', () => {
     await expect(page.getByRole('dialog', { name: 'Add to collection' })).toContainText(
       'Public in Everything'
     );
+  });
+
+  test('says its articles stay public when it goes private and Everything is not', async ({
+    authedPage: page,
+    testUser,
+  }) => {
+    const rkey = await seedSavedArticle(testUser, {
+      url: 'https://example.com/both',
+      title: 'In both',
+    });
+    await seedShelfCollection(testUser, {
+      id: '3whocansee09',
+      name: 'Papers',
+      position: 0,
+      items: [rkey],
+      link: { provider: 'semble', uri: `at://${testUser.did}/network.cosmik.collection/3papers` },
+    });
+    await stubApps(page, { everything: true });
+    await page.route('**/api/shelf/collections/3whocansee09/link', (route) =>
+      route.fulfill({ json: { success: true } })
+    );
+    await page.goto('/shelf?collection=3whocansee09');
+    await expect(chip(page)).toHaveText('Anyone', LOADED);
+    await chip(page).click();
+    const dialog = ask(page, '“Papers”');
+    await dialog.getByText('Only you', { exact: true }).click();
+    await expect(dialog).toContainText('its articles are still public, because Everything is.');
+    await dialog.getByRole('button', { name: 'Make private' }).click();
+    await expect(page.getByText('Its articles are still public in Everything')).toBeVisible();
+    await expect(chip(page)).toHaveText('Articles public');
   });
 
   test('can be kept in one they have, or under a tag', async ({ authedPage: page, testUser }) => {

@@ -43,9 +43,12 @@
   const NEW_TAG = 'tag';
 
   const uid = $props.id();
-  // The chosen row: `new:<app>`, NEW_TAG, `tag:<tag>`, or a collection's at-uri.
-  let row = $state(untrack(() => (kept ? (kept.uri ?? `new:${kept.provider}`) : '')));
-  let typed = $state('');
+  // The chosen row: `new:<app>`, NEW_TAG, `tag:<tag>`, or a collection's at-uri. A tag
+  // chosen before this was put away comes back as typed: the list may not be here yet.
+  let row = $state(
+    untrack(() => (kept?.tag ? NEW_TAG : kept ? (kept.uri ?? `new:${kept.provider}`) : ''))
+  );
+  let typed = $state(untrack(() => kept?.tag ?? ''));
   let search = $state('');
   let tags = $state<Array<{ tag: string; count: number }> | null>(null);
   let tagsFailed = $state(false);
@@ -95,7 +98,8 @@
         total: all.length,
         // By name, so one is where you'd look for it.
         items: all
-          .filter((c) => !q || has(c.name) || has(c.description))
+          // The chosen one stays in sight: it's what the button acts on.
+          .filter((c) => !q || c.uri === row || has(c.name) || has(c.description))
           .sort((a, b) =>
             (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' })
           ),
@@ -103,11 +107,16 @@
     })
   );
   let ownTags = $derived((tags ?? []).filter((t) => !usedTags.has(t.tag)));
-  let shownTags = $derived(ownTags.filter((t) => !q || has(t.tag)));
+  let shownTags = $derived(ownTags.filter((t) => !q || row === `tag:${t.tag}` || has(t.tag)));
   let total = $derived(groups.reduce((n, g) => n + g.total, 0) + ownTags.length);
 
   let newTag = $derived(normalizeBookmarkTag(typed) ?? '');
   let taken = $derived(row === NEW_TAG && usedTags.has(newTag));
+
+  // Return in a field isn't an answer: this may be in a form that makes things public.
+  function stay(e: KeyboardEvent) {
+    if (e.key === 'Enter') e.preventDefault();
+  }
 
   function choose(next: string) {
     row = next;
@@ -165,12 +174,13 @@
     placeholder="Search yours"
     aria-label="Search yours"
     bind:value={search}
+    onkeydown={stay}
   />
 {/if}
 
 <div class="kept" role="radiogroup" aria-label={fresh ? 'Where it’s kept' : 'Which one'}>
-  {#if fresh && !q}
-    {#each APPS as app (app)}
+  {#if fresh}
+    {#each APPS.filter((app) => !q || row === `new:${app}`) as app (app)}
       {@render option(
         `new:${app}`,
         `New collection on ${integrationLabel(app)}`,
@@ -209,7 +219,7 @@
       {:else if tags === null}
         <p>Loading…</p>
       {:else}
-        {#if fresh && !q}
+        {#if fresh && (!q || row === NEW_TAG)}
           <div class="option new-tag" class:chosen={row === NEW_TAG}>
             <label>
               <input
@@ -231,6 +241,7 @@
               autocapitalize="off"
               spellcheck="false"
               bind:value={typed}
+              onkeydown={stay}
               onfocus={() => choose(NEW_TAG)}
               oninput={() => choose(NEW_TAG)}
               {disabled}

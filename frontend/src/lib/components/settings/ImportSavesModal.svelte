@@ -511,14 +511,14 @@
       {#if backedBy && totals.rkeys.length > 0 && copyPaused}
         <p class="muted">
           Copying into your {backedBy} collection is paused, so these wait with the rest. Resume it from
-          the line under your Queue when you're ready.
+          the line under Everything on your Shelf when you're ready.
         </p>
       {:else if backedBy && totals.rkeys.length > 0}
         <p class="muted">
           They're being added to your {backedBy} collection in the background. Your account accepts only
           so many new records an hour, so a large import can take a day or more, and Skyreader leaves
-          room for your own posts. You can close this; the line under your Queue opens where it shows
-          how far it has got.
+          room for your own posts. You can close this; the line under Everything on your Shelf shows how
+          far it has got.
         </p>
       {/if}
     {/if}

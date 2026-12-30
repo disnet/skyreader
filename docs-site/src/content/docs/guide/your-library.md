@@ -84,7 +84,7 @@ Beside each collection's name is who can see it. Every collection starts as **On
 
 **Everything** has the same choice, for [all your saves at once](/guide/saving-and-highlights/#who-can-see-your-saves). While Everything is public, so is each article in your private collections, and those collections say **Articles public**. Which collection you put an article in stays private.
 
-To check one article, open its collections, from **Save** in the reader or **Add to collection** in its **⋯** menu. The line at the foot says who can see that save.
+To check one article, open its collections, from **Save** in the reader or **Add to collection** in its **⋯** menu. The line at the foot says where it's public, or **Private on your Shelf**. It doesn't know about links you've saved to Semble or Margin yourself, or copies left there.
 
 <span id="linking-a-collection-to-the-atmosphere"></span><span id="linking-a-collection-to-semble-or-margin"></span><span id="linking-to-an-atmospheric-collection"></span>
 

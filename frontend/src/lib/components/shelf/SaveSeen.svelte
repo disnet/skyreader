@@ -1,6 +1,7 @@
 <script lang="ts">
   // Who can see a save, under the collections it's in: any of them may be public.
   import Icon from '$lib/components/Icon.svelte';
+  import { roomsStore } from '$lib/stores/rooms.svelte';
   import { saveBackingStore } from '$lib/stores/saveBacking.svelte';
   import type { SavedItem } from '$lib/types';
   import { whoCanSeeSave } from './whoCanSee';
@@ -9,7 +10,8 @@
 
   let seen = $derived(whoCanSeeSave(save));
 
-  if (!saveBackingStore.loaded) void saveBackingStore.load();
+  void saveBackingStore.loadIfOld();
+  void roomsStore.load();
 </script>
 
 {#if seen}

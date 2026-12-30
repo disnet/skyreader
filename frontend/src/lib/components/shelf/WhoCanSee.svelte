@@ -20,6 +20,7 @@
   import { integrationLabel, type ShelfCollection } from '$lib/types';
   import { copySharedLink } from '$lib/utils/sharedCollection';
   import { whoCanSeePath } from '$lib/utils/viewNav';
+  import { tick } from 'svelte';
   import KeptPicker from './KeptPicker.svelte';
   import { ABOUT_APP, allowLabel, type AppScopes, type KeptIn } from './keptIn';
   import { EVERYTHING } from './pile';
@@ -61,6 +62,7 @@
   let ready = $state(false);
   let busy = $state(false);
   let error = $state<string | null>(null);
+  let form = $state<HTMLFormElement>();
 
   // Where it was kept as this was asked, if it was public: it stays that while the
   // answer is on its way.
@@ -89,7 +91,9 @@
       bookmarks = false,
     } = status?.scopeStatus ?? { semble: true, margin: true, bookmarks: true };
     scopes = { semble, margin, bookmarks };
-    if (everything && !saveBackingStore.backing) {
+    // They may allow only Margin: don't ask for another.
+    if (!asked?.startsWith('semble') && !semble && margin) kept = { provider: 'margin' };
+    if (!saveBackingStore.backing) {
       error = "Couldn't check who can see it. Try again later.";
       return;
     }
@@ -175,6 +179,13 @@
     }
   }
 
+  async function pick() {
+    picking = true;
+    await tick();
+    // The button pressed is gone.
+    form?.querySelector<HTMLInputElement>('.kept :checked')?.focus();
+  }
+
   function say(message: string, uri?: string) {
     toastStore.update(
       toastStore.add(''),
@@ -216,9 +227,22 @@
     say(on ? 'Anyone can see it now' : 'Public. You’re not shown as reading along yet', at);
   }
 
+  // The server may have changed it before it failed, or its answer been lost: go by what
+  // it is now, never by the error.
+  async function setBacking(to: Parameters<typeof api.setBacking>[0]) {
+    try {
+      return (await api.setBacking(to)).backing;
+    } catch (err) {
+      await saveBackingStore.load();
+      const { backing } = saveBackingStore;
+      if (!backing || everythingPublic() !== (to.action === 'enable')) throw err;
+      return backing;
+    }
+  }
+
   async function publishEverything({ provider, uri }: KeptIn) {
     if (provider === 'bookmarks') return;
-    const res = await api.setBacking({ action: 'enable', provider, collectionUri: uri });
+    const backing = await setBacking({ action: 'enable', provider, collectionUri: uri });
     // The server copies what's already saved in the background, at the pace the
     // reader's PDS allows; the line under Everything shows it.
     const copying = await api.backingCopy('copyLibrary').then(
@@ -226,14 +250,11 @@
       () => false
     );
     // After the copy is under way, so the line asks how it's going and not before.
-    saveBackingStore.set(res.backing);
+    saveBackingStore.set(backing);
     if (!uri) void collectionsStore.invalidate(provider);
     onPublic();
     if (copying)
-      say(
-        'Everything is public',
-        'collectionUri' in res.backing ? res.backing.collectionUri : undefined
-      );
+      say('Everything is public', 'collectionUri' in backing ? backing.collectionUri : undefined);
     else
       toastStore.update(
         toastStore.add(''),
@@ -254,17 +275,25 @@
 
   async function makePrivate() {
     if (everything) {
-      const res = await api.setBacking({ action: 'disable' });
-      saveBackingStore.set(res.backing);
+      saveBackingStore.set(await setBacking({ action: 'disable' }));
       onclose();
-      say('Only you can see it here now');
+      say(
+        exceptions.length > 0
+          ? `Everything is private here now, except ${names(exceptions)}`
+          : 'Only you can see it here now'
+      );
       return reloadSaves();
     }
     const link = collection!.link!;
+    const articlesPublic = publicAnyway > 0;
     // Not done: it has said why.
     if (!(await shelfStore.unlink(id))) return;
     onclose();
-    say('Only you can see it here now');
+    say(
+      articlesPublic
+        ? 'The collection is private. Its articles are still public in Everything'
+        : 'Only you can see it here now'
+    );
     if (link.provider !== 'bookmarks') await leaveQuietly(link.uri);
   }
 </script>
@@ -289,7 +318,7 @@
   {#if !ready && !error}
     <p>Loading…</p>
   {:else if ready}
-    <form id="who-can-see" onsubmit={submit}>
+    <form id="who-can-see" bind:this={form} onsubmit={submit}>
       <fieldset class="who" disabled={busy}>
         <legend class="sr-only">Who can see it</legend>
         <label>
@@ -306,7 +335,9 @@
 
       {#if who === 'me' && now}
         <p>
-          It goes back to being private here.
+          It goes back to being private here{#if publicAnyway > 0}, but
+            <strong>its articles are still public</strong>, because Everything is{:else if exceptions.length > 0},
+            except {names(exceptions)}, which you’ve made public{/if}.
           {#if now.provider === 'bookmarks'}
             <strong>The bookmarks stay public</strong> until you delete them.
           {:else}
@@ -363,7 +394,7 @@
           {:else if kept}
             <p>
               Kept in {@render place(kept)}.
-              <button type="button" class="inline" onclick={() => (picking = true)} disabled={busy}>
+              <button type="button" class="inline" onclick={pick} disabled={busy}>
                 Keep it somewhere else
               </button>
             </p>

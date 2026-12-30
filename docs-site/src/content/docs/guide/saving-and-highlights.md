@@ -49,7 +49,7 @@ When Skyreader couldn't get the text at all, the note in its place links to the 
 
 ### Editing a save's details
 
-When a save's title or author came through wrong, or a PDF arrived as "untitled", fix it: choose **Edit details** from its **⋯** menu, in your Queue, on the Shelf, or while you're reading it (under **More**). You can change the title, the author (separate several with a semicolon), the date it was published, and the summary. Your changes show everywhere the save does, including search and exports, and saving the page again later keeps them. They stay in Skyreader: if your saves are public, the card on Semble or Margin stays as it was.
+When a save's title or author came through wrong, or a PDF arrived as "untitled", fix it: choose **Edit details** from its **⋯** menu, in your Queue, on the Shelf, or while you're reading it (under **More**). You can change the title, the author (separate several with a semicolon), the date it was published, and the summary. Your changes show everywhere the save does, including search and exports, and saving the page again later keeps them. They stay in Skyreader: one that's already public on Semble or Margin stays as it was there. If you make it public later, the details you wrote go with it.
 
 <span id="saving-a-pdf"></span><span id="saving-an-epub"></span><span id="saving-a-youtube-video"></span>
 
@@ -101,7 +101,7 @@ You can make some or all of them public. To share a few, [share a collection](/g
 2. Press that, and choose **Anyone**. You're told what becomes public, and what stays with you, before anything changes.
 3. Choose **Make public**.
 
-**This includes your Queue.** Each article you save from then on is public as soon as you save it, and Skyreader says so when you save: **Public in Everything**. Your highlights and notes stay private, and so do saved newsletters and uploaded PDFs and EPUBs, which have no web address to share.
+**This includes your Queue.** Each article you save from then on is public as soon as you save it, and the web app says so: **Public in Everything**. (The browser extension doesn't say so yet.) Your highlights and notes stay private, and so do saved newsletters and uploaded PDFs and EPUBs, which have no web address to share.
 
 **Where they're kept.** Public saves go in a collection called **Skyreader Queue** on [Semble](https://semble.so), an app for collecting links. You don't need to have used it. If you'd rather use [Margin](https://margin.at), or a collection you already have in either app, choose **Keep it somewhere else** before you make them public. After that the two stay in step: change the collection there, and your saves change here.
 

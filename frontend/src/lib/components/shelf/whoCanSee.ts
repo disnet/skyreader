@@ -23,15 +23,16 @@ export function whoCanSee(
 ): { label: string; open: boolean } | null {
   if (collection?.link) return { label: 'Anyone', open: true };
   const all = everythingPublic();
-  if (all === null) return null;
   if (!collection) {
     if (all) return { label: 'Anyone', open: true };
+    if (all === null || !shelfStore.known) return null;
     const n = shelfStore.collections.filter((c) => c.link).length;
     return {
       label: n ? `Only you, except ${n} ${n === 1 ? 'collection' : 'collections'}` : 'Only you',
       open: false,
     };
   }
+  if (all === null) return null;
   return all && shelfStore.linkSplit(collection.id).linkable > 0
     ? { label: 'Articles public', open: true }
     : { label: 'Only you', open: false };
@@ -44,7 +45,11 @@ export function names(list: string[]): string {
   return `${quoted.slice(0, 2).join(', ')} and ${quoted.length - 2} more`;
 }
 
-/** Who can see one save; null while that isn't known. */
+/**
+ * Who can see one save by what's on the Shelf; null while that isn't known. A copy
+ * may be public elsewhere (one saved to Semble by hand, or left there when this went
+ * private), so it never says that nobody else can see it.
+ */
 export function whoCanSeeSave(save: SavedItem): { label: string; open: boolean } | null {
   // Only what has a web address goes anywhere else.
   const key = save.source === 'upload' || !save.url ? null : urlKey(save.url);
@@ -60,7 +65,7 @@ export function whoCanSeeSave(save: SavedItem): { label: string; open: boolean }
         .map((r) => r.name ?? 'Untitled'),
     ];
     if (open.length > 0) return { label: `Public in ${names([...new Set(open)])}`, open: true };
-    if (all === null) return null;
+    if (all === null || !shelfStore.known || !roomsStore.known) return null;
   }
-  return { label: 'Only you can see this save', open: false };
+  return { label: 'Private on your Shelf', open: false };
 }

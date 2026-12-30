@@ -736,6 +736,10 @@ function createShelfStore() {
     placeOf,
     setSharedPinned,
     forgetShared,
+    /** The collections are theirs as they are now, not a cached copy or none after a failure. */
+    get known() {
+      return loadedFor !== null;
+    },
     get ready() {
       return ready;
     },

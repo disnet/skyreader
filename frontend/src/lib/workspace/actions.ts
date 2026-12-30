@@ -83,6 +83,7 @@ async function save(item: WorkspaceItem): Promise<void> {
 
   pending.add(key);
   const toast = toastStore.add('Saving…');
+  let url = item.url;
   try {
     if (doc) {
       const meta = await documentSave(doc, { url: item.url ?? '', title: item.title || undefined });
@@ -92,6 +93,7 @@ async function save(item: WorkspaceItem): Promise<void> {
         return;
       }
       await savesStore.saveDocument(meta);
+      url = meta.url;
     } else {
       const saved = await savesStore.saveFromUrl(item.url!, { title: item.title || undefined });
       // Only the link was kept: say so, and offer what a blocked save always does.
@@ -101,7 +103,7 @@ async function save(item: WorkspaceItem): Promise<void> {
         return;
       }
     }
-    await saidSaved(toast, item.url, 'Saved to Skyreader');
+    await saidSaved(toast, url, 'Saved to Skyreader');
   } catch (err) {
     if (err instanceof UrlSaveLimitError) {
       toastStore.update(toast, 'error', saveLimitLine(err.limit, err.resetsAt), {

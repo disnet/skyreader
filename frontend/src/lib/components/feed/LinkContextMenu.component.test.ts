@@ -64,7 +64,12 @@ vi.mock('$lib/stores/saves.svelte', () => ({
 }));
 
 vi.mock('$lib/stores/saveBacking.svelte', () => ({
-  saveBackingStore: { backing: { provider: 'skyreader' }, loaded: true, load: vi.fn() },
+  saveBackingStore: {
+    backing: { provider: 'skyreader' },
+    loaded: true,
+    load: vi.fn(),
+    loadIfOld: vi.fn(),
+  },
 }));
 vi.mock('$lib/stores/sync.svelte', () => ({ syncStore: { isOnline: true } }));
 

@@ -10,8 +10,9 @@ import { collectionPath } from '$lib/utils/viewNav';
  */
 export async function isPublicSave(url: string | undefined): Promise<boolean> {
   // With no web address it stays with them.
-  if (!url || !syncStore.isOnline) return false;
-  if (!saveBackingStore.backing) await saveBackingStore.load();
+  if (!url) return false;
+  // Offline, by what was last known: it's public once it's sent.
+  if (syncStore.isOnline) await saveBackingStore.loadIfOld();
   const { backing } = saveBackingStore;
   return Boolean(backing && backing.provider !== 'skyreader');
 }

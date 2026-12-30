@@ -12,8 +12,8 @@ vi.mock('$lib/stores/saveBacking.svelte', () => ({
     get backing() {
       return saves.backing;
     },
-    load: async () => {
-      saves.backing = saves.answer;
+    loadIfOld: async () => {
+      if (saves.answer) saves.backing = saves.answer;
     },
   },
 }));
@@ -65,10 +65,14 @@ describe('what a save says of who can see it', () => {
   it('says nothing of one with no web address, which stays private, or when it cannot know', async () => {
     saves.backing = PUBLIC;
     await tellIfPublic('');
-    saves.online = false;
-    await tellIfPublic(URL);
-    Object.assign(saves, { backing: null, online: true });
+    Object.assign(saves, { backing: null });
     await tellIfPublic(URL);
     expect(messages()).toEqual([]);
+  });
+
+  it('goes by what was last known offline, as it is sent later', async () => {
+    Object.assign(saves, { backing: PUBLIC, online: false });
+    await tellIfPublic(URL);
+    expect(messages()).toEqual(['Saved. Public in Everything']);
   });
 });
