@@ -79,19 +79,7 @@
 <section aria-label="Your Desk">
   <!-- Pages lying there say it by themselves. -->
   {#if !swiped}
-    <div class="top" class:bare={pieces.length > 0 && scroll === null}>
-      <h2 class:sr-only={pieces.length > 0}>The Desk</h2>
-      {#if scroll !== null}
-        <button
-          type="button"
-          class="quiet"
-          title="Take the closed ones off your Desk"
-          onclick={clear}
-        >
-          Clear the closed ones
-        </button>
-      {/if}
-    </div>
+    <h2 class:sr-only={pieces.length > 0}>The Desk</h2>
   {/if}
   <ul class="strip" class:swiped bind:clientWidth={width} bind:this={strip}>
     {#each pieces.slice(0, layout.open) as piece (piece.key)}
@@ -160,6 +148,17 @@
             </li>
           {/each}
         </ul>
+        {#if scroll !== null}
+          <!-- Beside the captions, so nothing moves as it comes and goes. -->
+          <button
+            type="button"
+            class="quiet clear"
+            title="Take the closed ones off your Desk"
+            onclick={clear}
+          >
+            Clear the closed ones
+          </button>
+        {/if}
       </li>
     {/if}
     {#if onPick}
@@ -229,7 +228,12 @@
     height: var(--page-height);
   }
 
-  /* The search needs more room than a page. */
+  /* The search needs more room than a page. By itself, the place is as tall before it opens:
+     what's below would move under the tap that closes it. */
+  .strip.swiped > .end.only {
+    height: 24rem;
+  }
+
   .strip.swiped > .end.finding {
     width: min(100vw - 1.5rem, 320px);
     height: 24rem;
@@ -252,38 +256,21 @@
     width: 320px;
   }
 
-  .top {
-    position: relative;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    min-height: 2rem;
+  h2 {
     margin: 0.5rem 0.25rem 0.25rem;
-  }
-
-  .top.bare {
-    min-height: 0;
-    margin-block: 0;
+    font-size: var(--text-xl);
+    font-weight: var(--weight-semibold);
+    line-height: 2rem;
   }
 
   .sr-only {
     position: absolute;
     width: 1px;
     height: 1px;
+    margin: 0;
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
-  }
-
-  .top .quiet {
-    margin-left: auto;
-  }
-
-  h2 {
-    margin: 0;
-    font-size: var(--text-xl);
-    font-weight: var(--weight-semibold);
-    line-height: var(--leading-snug);
   }
 
   .closed {
@@ -368,6 +355,14 @@
     font-size: var(--text-sm);
     font-weight: var(--weight-medium);
     cursor: pointer;
+  }
+
+  /* Below the spines' scrollbar, and on under the empty place when there are few. */
+  .clear {
+    position: absolute;
+    top: 25.5rem;
+    left: -0.375rem;
+    white-space: nowrap;
   }
 
   .title {

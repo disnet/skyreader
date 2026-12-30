@@ -258,8 +258,12 @@ test.describe('Home as the Desk', () => {
     await expect(sheets(page)).toHaveCount(2);
     await expect(spines.last()).toBeInViewport({ ratio: 1 });
     await expect(clear).toHaveCount(0);
+    const top = async () => (await sheets(page).first().boundingBox())!.y;
+    const before = await top();
     await page.setViewportSize({ width: 1000, height: 900 });
     await expect(clear).toBeVisible();
+    // Or a second press on a spine's × would open the piece.
+    expect(await top()).toBe(before);
     await expect(emptyPlace(page)).toBeInViewport({ ratio: 1 });
 
     // One out of sight there is in sight once it has been read.
@@ -291,9 +295,14 @@ test.describe('Home as the Desk', () => {
       await page.goto(path);
       const places = page.getByRole('navigation', { name: 'Places' });
       await expect(places).toBeVisible();
-      const heading = page.locator('#app-scroll h1').first();
+      // Home's own name isn't seen, and nothing lies on its Desk.
+      const heading =
+        path === '/home'
+          ? desk(page).getByRole('heading', { name: 'The Desk' })
+          : page.locator('#app-scroll h1').first();
       const pane = page.locator('#app-scroll');
       expect((await pane.boundingBox())!.y).toBe(0);
+      if (path === '/home') await expect(heading).toBeInViewport();
       await expect
         .poll(() => pane.evaluate((el) => (el.scrollTop = 200) && el.scrollTop))
         .toBeGreaterThan(80);

@@ -155,6 +155,20 @@ test('what was read lies on Home, one piece to a swipe, and + has its own place'
   await expect(page.getByRole('button', { name: 'Account and more' })).toBeVisible();
 });
 
+test('a tap that closes the search on an empty Desk lands where it was aimed', async ({
+  authedPage: page,
+  testUser,
+}) => {
+  await save(testUser, 'A Small Screen');
+  await page.goto('/home');
+  const all = page.getByRole('link', { name: 'See all' }).first();
+  await expect(all).toBeVisible({ timeout: 15_000 });
+  await page.getByRole('button', { name: 'Find something to read' }).tap();
+  await expect(page.getByRole('searchbox', { name: /^Search your saves/ })).toBeVisible();
+  await all.tap();
+  await expect(page).toHaveURL(/\/saved/);
+});
+
 test.describe("the Queue's name", () => {
   test('is a menu of what the Queue shows, and nothing else stands above the list', async ({
     authedPage: page,
