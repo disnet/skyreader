@@ -59,6 +59,36 @@ for (const width of [320, 390, 820]) {
   });
 }
 
+test('what each place opens with is level with the buttons at the top right', async ({
+  authedPage: page,
+  testUser,
+}) => {
+  // With nothing saved, Home's first line is the longer "Welcome to Skyreader".
+  await save(testUser, 'A Small Screen');
+  const middle = async (selector: string) => {
+    const box = (await page.locator(selector).boundingBox())!;
+    return box.y + box.height / 2;
+  };
+  for (const [path, name] of [
+    ['/home', '.masthead-text'],
+    ['/feeds', 'h1'],
+    ['/saved', 'h1'],
+    ['/shelf', 'h1'],
+    ['/highlights', 'h1'],
+  ]) {
+    await page.goto(path);
+    await expect(page.locator(name)).toBeVisible();
+    for (const width of [320, 390, 820]) {
+      await page.setViewportSize({ width, height: 800 });
+      await expect
+        .poll(async () => Math.abs((await middle(name)) - (await middle('.bar-end'))), {
+          message: `${path} at ${width}px`,
+        })
+        .toBeLessThanOrEqual(1);
+    }
+  }
+});
+
 test('the place you are at goes back to its top', async ({ authedPage: page, testUser }) => {
   for (let i = 0; i < 12; i++) await save(testUser, `Piece ${i}`);
   await page.goto('/saved');
