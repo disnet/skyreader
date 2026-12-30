@@ -122,7 +122,11 @@
       });
     }
     if (onToggleSave) {
-      items.push({ label: isSaved ? 'Unsave' : 'Save', icon: 'bookmark', onclick: onToggleSave });
+      items.push({
+        label: isSaved ? 'Unsave' : 'Save',
+        icon: isSaved ? 'inbox' : 'inbox-down',
+        onclick: onToggleSave,
+      });
     }
     if (onSaveToSemble) {
       items.push({
@@ -275,7 +279,7 @@
           onclick={onArchive}
           title={isArchived ? 'Put back in the Queue' : 'Done (e)'}
         >
-          <Icon name={isArchived ? 'inbox' : 'check'} size={16} />
+          <Icon name={isArchived ? 'inbox-up' : 'check'} size={16} />
           <span class="action-label">{isArchived ? 'Put back' : 'Done'}</span>
         </button>
       {/if}
@@ -286,7 +290,7 @@
           onclick={onToggleSave}
           title={isSaved ? 'Unsave' : 'Save (s)'}
         >
-          <Icon name="bookmark" size={16} />
+          <Icon name={isSaved ? 'inbox' : 'inbox-down'} size={16} />
           <span class="action-label">{isSaved ? 'Unsave' : 'Save'}</span>
         </button>
       {/if}
@@ -393,7 +397,9 @@
                 styleSheetOpen = false;
               }}
             >
-              <Icon name="bookmark" size={18} /><span>{isSaved ? 'Unsave' : 'Save'}</span>
+              <Icon name={isSaved ? 'inbox' : 'inbox-down'} size={18} /><span
+                >{isSaved ? 'Unsave' : 'Save'}</span
+              >
             </button>
           {/if}
           {#if onSaveToSemble}

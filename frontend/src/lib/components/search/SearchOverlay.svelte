@@ -304,7 +304,7 @@
                       {#if hit.highlighted}
                         <span class="tag"><Icon name="highlighter" size={12} />Highlighted</span>
                       {:else if hit.saved}
-                        <span class="tag"><Icon name="bookmark" size={12} />Saved</span>
+                        <span class="tag"><Icon name="inbox" size={12} />Saved</span>
                       {/if}
                     </span>
                   </button>

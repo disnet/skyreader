@@ -641,7 +641,7 @@
           </button>
         {/if}
         <button class="menu-item" role="menuitem" onclick={handleSave}>
-          <Icon name="bookmark" size={16} />
+          <Icon name={alreadySaved ? 'inbox' : 'inbox-down'} size={16} />
           <span>{alreadySaved ? 'Edit save…' : saving ? 'Saving…' : 'Save to Skyreader'}</span>
         </button>
         <button

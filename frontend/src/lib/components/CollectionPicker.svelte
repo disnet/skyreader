@@ -535,7 +535,7 @@
           </span>
           {#if locked}
             <span class="backing-pill">
-              <Icon name="bookmark" size={11} />
+              <Icon name="inbox" size={11} />
               Your saves
             </span>
           {/if}

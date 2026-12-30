@@ -2,6 +2,7 @@
   export type IconName =
     | 'inbox'
     | 'inbox-down'
+    | 'inbox-up'
     | 'mail'
     | 'bookmark'
     | 'share'
@@ -112,6 +113,11 @@
   {:else if name === 'inbox-down'}
     <path d="M12 2v8" />
     <path d="m8.5 7 3.5 3.5L15.5 7" />
+    <path d="M22 14h-6l-2 3h-4l-2-3H2" />
+    <path d="M6 6 2 14v4a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-4l-4-8" />
+  {:else if name === 'inbox-up'}
+    <path d="M12 10.5v-8" />
+    <path d="M8.5 5.5 12 2l3.5 3.5" />
     <path d="M22 14h-6l-2 3h-4l-2-3H2" />
     <path d="M6 6 2 14v4a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-4l-4-8" />
   {:else if name === 'mail'}
