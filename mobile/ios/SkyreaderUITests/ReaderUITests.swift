@@ -481,10 +481,12 @@ final class ReaderUITests: XCTestCase {
     XCTAssertTrue(delete.waitForExistence(timeout: 5))
     delete.tap()
     XCTAssertTrue(self.row("How bark heals").waitForExistence(timeout: 5))
-    XCTAssertTrue(self.row("Walking").waitForNonExistence(timeout: 5))
+    // Its title has a "!" now, at whichever end the tap put the cursor.
+    let walking = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Walking'")).firstMatch
+    XCTAssertTrue(walking.waitForNonExistence(timeout: 5))
     snapshot("deleted")
     app.buttons["Undo"].tap()
-    XCTAssertTrue(self.row("Walking").waitForExistence(timeout: 5))
+    XCTAssertTrue(walking.waitForExistence(timeout: 5))
   }
 
   /// What to do with it, under the text's last line.
