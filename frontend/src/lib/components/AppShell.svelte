@@ -1061,6 +1061,13 @@
       --color-text-secondary: var(--ground-dim);
     }
 
+    /* A tablet's linkblog keeps to its column. */
+    .places .shell-scroll:has(:global(.own-linkblog)) > :global(.shell-toolbar) {
+      width: 100%;
+      max-width: 800px;
+      margin-inline: auto;
+    }
+
     .places .shell-page {
       flex: 1;
       display: block;

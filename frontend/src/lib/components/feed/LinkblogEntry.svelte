@@ -713,8 +713,15 @@
       padding: 1.25rem 1rem;
     }
 
+    /* The actions go under what's said of the post rather than cut it short. */
     .entry-foot {
+      flex-wrap: wrap;
+      row-gap: 0;
       min-height: 44px;
+    }
+
+    .entry-actions {
+      margin-left: auto;
     }
 
     .entry-source,

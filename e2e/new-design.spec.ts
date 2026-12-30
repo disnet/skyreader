@@ -1,6 +1,12 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
-import { cleanupFeedItems, seedFeedItems, seedFeedsVisit, seedSubscription } from './seed';
+import {
+  cleanupFeedItems,
+  seedFeedItems,
+  seedFeedsVisit,
+  seedShareDraft,
+  seedSubscription,
+} from './seed';
 
 /**
  * The new desktop design: a bar of places across the top, and no rail.
@@ -174,6 +180,26 @@ test.describe("a page's name stands over its column", () => {
     });
   }
 
+  test("the linkblog's posts too, on a phone and a tablet held upright", async ({
+    authedPage: page,
+    testUser,
+  }) => {
+    await seedShareDraft(testUser, {
+      articleUrl: 'https://example.com/a',
+      articleTitle: 'A piece worth linking',
+      text: 'A thought.',
+    });
+    for (const width of [390, 820]) {
+      await page.setViewportSize({ width, height: 1000 });
+      await page.goto('/linkblog');
+      const post = await page.locator('article.entry').boundingBox();
+      for (const place of [page.getByRole('heading', { level: 1 }), page.locator('.masthead')]) {
+        const box = await place.boundingBox();
+        expect(Math.abs(box!.x - post!.x), `${width}px`).toBeLessThanOrEqual(1);
+      }
+    }
+  });
+
   test('a section of Settings open on its own has the way back in its place', async ({
     authedPage: page,
   }) => {
@@ -181,6 +207,10 @@ test.describe("a page's name stands over its column", () => {
     await page.goto('/settings/reading');
     await expect(page.getByRole('heading', { level: 2, name: 'Reading' })).toBeVisible();
     await expect(page.getByRole('heading', { level: 1 })).toBeHidden();
+    await page.context().setOffline(true);
+    await expect(page.locator('.offline-here')).toContainText('Offline');
+    await expect(page.locator('.offline-here')).toBeVisible();
+    await page.context().setOffline(false);
     await page.getByRole('main').getByRole('link', { name: 'Settings', exact: true }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
   });

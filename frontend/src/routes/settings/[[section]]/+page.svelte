@@ -43,6 +43,7 @@
     type ContentLabelPreference,
   } from '$lib/utils/contentLabels';
   import SettingToggle from '$lib/components/settings/SettingToggle.svelte';
+  import PageMenu from '$lib/components/feed/PageMenu.svelte';
   import StaticPageChrome from '$lib/components/feed/StaticPageChrome.svelte';
   import { myLinkblogStore } from '$lib/stores/myLinkblog.svelte';
   import { linkblogStore } from '$lib/stores/linkblog.svelte';
@@ -1264,6 +1265,10 @@
         <Icon name="chevron-left" size={16} />
         Settings
       </a>
+      {#if newDesign.on}
+        <!-- The page's name says it otherwise, and it isn't shown here. -->
+        <span class="offline-here"><PageMenu /></span>
+      {/if}
     {/if}
     <!-- ── Account ─────────────────────────────────────────────── -->
     {#if auth.user}
@@ -4028,6 +4033,10 @@
     top: 0.5rem;
   }
 
+  .offline-here {
+    display: none;
+  }
+
   :global(html.new-design) .section-nav a.active {
     background: var(--color-bg);
   }
@@ -4050,6 +4059,11 @@
       margin-bottom: 0.25rem;
       font-size: var(--text-md);
       color: var(--ground-dim);
+    }
+
+    .offline-here {
+      display: inline-block;
+      margin-left: 0.5rem;
     }
 
     :global(html.new-design) .back-link:hover {
