@@ -256,10 +256,19 @@ final class HomeUITests: XCTestCase {
     XCTAssertTrue(app.staticTexts["Low water"].waitForExistence(timeout: 10))
     XCTAssertTrue(app.buttons["follow"].exists)
     snapshot("find-site-follow")
+    // The card is as large in a list as in Find.
+    let clear = app.buttons["Clear"].firstMatch
+    clear.tap()
+    app.textFields["add-field"].tap()
+    app.textFields["add-field"].typeText("example.net/fernsandmoss")
+    XCTAssertTrue(app.staticTexts["A field guide to ferns"].waitForExistence(timeout: 10))
+    sleep(1)
+    snapshot("add-page")
+    XCTAssertEqual(read.frame.midY, save.frame.midY, accuracy: 1, "side by side")
     app.navigationBars.buttons["Done"].tap()
 
     // Back in Find, as it was left.
-    let clear = app.buttons["Clear"]
+    XCTAssertTrue(find.waitForExistence(timeout: 5))
     XCTAssertTrue(clear.waitForExistence(timeout: 5))
     clear.tap()
     type("https://example.com/bark")

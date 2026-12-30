@@ -46,7 +46,8 @@ struct AddressCard: View {
         Text(words(note)).font(.subheadline).foregroundStyle(.secondary)
           .padding(.top, 4).accessibilityIdentifier("address-note")
       }
-      ViewThatFits {
+      // A list first offers its row less height than it needs.
+      ViewThatFits(in: .horizontal) {
         HStack(spacing: 8) { buttons(there) }
         VStack(alignment: .leading, spacing: 8) { buttons(there) }
       }
@@ -55,6 +56,7 @@ struct AddressCard: View {
       .padding(.top, 8)
     }
     .multilineTextAlignment(.leading)
+    .fixedSize(horizontal: false, vertical: true)
     .frame(maxWidth: .infinity, alignment: .leading)
     .accessibilityElement(children: .contain)
     .task { await look() }
