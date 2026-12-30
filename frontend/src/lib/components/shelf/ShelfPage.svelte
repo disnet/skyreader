@@ -1698,7 +1698,9 @@
   .find input {
     flex: 1;
     min-width: 0;
-    padding: 0.5rem 0;
+    /* No taller than the highlights' bar allows, so the switch stays put between the two. */
+    height: 2.25rem;
+    padding: 0;
     border: none;
     outline: none;
     background: none;

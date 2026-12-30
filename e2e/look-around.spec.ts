@@ -242,6 +242,8 @@ test.describe('on a computer', () => {
     await seedMarked(testUser);
     await page.goto('/shelf');
     await expect(places(page).getByRole('link')).toHaveText([/Home/, /Feeds/, /Queue/, /Shelf/]);
+    // With its tools there, which the bar is as tall as.
+    await expect(page.getByPlaceholder('Title or author')).toBeVisible();
     const before = (await sides(page).boundingBox())!;
     await sides(page).getByRole('link', { name: 'Highlights' }).click();
     await expect(page).toHaveURL(/\/highlights$/);
