@@ -259,7 +259,9 @@ final class HomeUITests: XCTestCase {
     // The card is as large in a list as in Find.
     let clear = app.buttons["Clear"]
     // Find has one too, further up behind this.
-    clear.allElementsBoundByIndex.max { $0.frame.minY < $1.frame.minY }?.tap()
+    app.buttons.matching(NSPredicate(format: "label == 'Clear'")).allElementsBoundByIndex.max {
+      $0.frame.minY < $1.frame.minY
+    }?.tap()
     app.textFields["add-field"].tap()
     app.textFields["add-field"].typeText("example.net/fernsandmoss")
     XCTAssertTrue(app.staticTexts["A field guide to ferns"].waitForExistence(timeout: 10))
@@ -323,7 +325,8 @@ final class HomeUITests: XCTestCase {
   func testALaneForEachPinnedCollection() {
     launch()
     let lane = app.buttons.matching(identifier: "home-lane-collection:3kshelfbbbbbb")
-    let card = lane
+    let card =
+      lane
       .matching(NSPredicate(format: "label BEGINSWITH 'Walking'")).firstMatch
     let first = lane.firstMatch
     scroll(to: first)
