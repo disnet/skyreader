@@ -1,9 +1,9 @@
 # The Shelf: reference material alongside the Saved queue
 
-> **Since December 2026 the Shelf holds every save**, on the web. Readers couldn't tell the Queue, its
+> **Since December 2026 the Shelf holds every save**. Readers couldn't tell the Queue, its
 > Archive and the Shelf apart, so the Archive went: Done takes a save out of the Queue and leaves it on
-> the Shelf. What puts a save on the Shelf, below, is how it was, and how the iPhone app and the
-> server's `shelved` still work. See `frontend/.claude/rules/library.md`.
+> the Shelf. What puts a save on the Shelf, below, is how it was, and how the
+> server's `shelved` still works. See `frontend/.claude/rules/library.md`.
 
 ## Why
 

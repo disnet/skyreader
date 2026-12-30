@@ -1,8 +1,8 @@
 import SkyreaderKit
 import SwiftUI
 
-/// Home to pick up from, Feeds for what's new, the Queue to read next, the Shelf to keep, and a
-/// search through all that's saved.
+/// Home to pick up from, Feeds for what's new, the Queue to read next, the Shelf for
+/// everything saved, and a search through it.
 struct LibraryScreen: View {
   private enum Place: String {
     case home = "Home"
@@ -47,6 +47,15 @@ struct LibraryScreen: View {
       VStack(alignment: .leading, spacing: 0) {
         HStack(spacing: 4) {
           Text(done.text)
+          if done.offersShelf {
+            Button("Show") {
+              prompts.done = nil
+              prompts.showDone()
+            }
+            .fontWeight(.semibold).foregroundStyle(Color.accentColor)
+            .padding(.leading, 14).frame(minHeight: 48).contentShape(.rect)
+            .layoutPriority(1)
+          }
           Button("Undo") {
             done.undo()
             prompts.done = nil
@@ -88,7 +97,7 @@ struct LibraryScreen: View {
         Text(model.refusal ?? "")
       }
       .confirmationDialog(
-        "Delete from your Library?",
+        "Delete this?",
         isPresented: .init(
           get: { prompts.deleting != nil }, set: { _ in prompts.deleting = nil }),
         titleVisibility: .visible, presenting: prompts.deleting
@@ -108,7 +117,7 @@ struct LibraryScreen: View {
           Task { isLosingChanges = await !session.signOut() }
         }
       } message: {
-        Text("Your Library will be removed from this phone. It stays in your account.")
+        Text("What you’ve saved will be removed from this phone. It stays in your account.")
       }
       .alert("Sign out and lose changes?", isPresented: $isLosingChanges) {
         Button("Sign out", role: .destructive) {
@@ -140,6 +149,7 @@ struct LibraryScreen: View {
       .overlay { HomePicker(home: home) }
       .overlay { OpenedPage(home: home) }
       .overlay(alignment: .bottom) { undo }
+      .sheet(item: $prompts.filing) { FilingSheet(filing: $0) }
       .animation(.easeOut(duration: 0.25), value: prompts.done?.id)
       .environment(model)
       .environment(feeds)
@@ -147,6 +157,11 @@ struct LibraryScreen: View {
       .environment(home)
       .environment(acts)
       .publicActs(acts)
+      .onChange(of: prompts.timesDoneShown) {
+        home.isPicking = false
+        home.leave()
+        place = .shelf
+      }
       .task {
         do {
           try await model.load()
@@ -206,6 +221,11 @@ final class LibraryPrompts {
   var wasDeletedLoose = false
   /// Just now, and what undoes it.
   var done: Done?
+  /// Goes up each time the reader asks to see what they're done with, on the Shelf.
+  private(set) var timesDoneShown = 0
+  /// Saves whose collections are being chosen from a list. Up here, as the list may give way to
+  /// something else while they are.
+  var filing: Filing?
   var isSigningOut = false
   var isDeletingAccount = false
   var loadFailed = false
@@ -217,6 +237,8 @@ struct Done: Identifiable {
   let undo: () -> Void
   /// Something else it may have been about.
   var more: More?
+  /// It's among what's done with, on the Shelf.
+  var offersShelf = false
 
   struct More {
     let title: String
@@ -229,11 +251,59 @@ struct Done: Identifiable {
   }
 }
 
+extension Done {
+  /// The one thing said wherever a save is finished.
+  static func finished(
+    _ count: Int = 1, offersShelf: Bool = true, undo: @escaping () -> Void
+  ) -> Done {
+    var done = Done(
+      count == 1 ? "Done. It’s on your Shelf" : "Done. They’re on your Shelf", undo: undo)
+    done.offersShelf = offersShelf
+    return done
+  }
+}
+
+extension LibraryPrompts {
+  func showDone() { timesDoneShown += 1 }
+
+  /// Done with it, or back in the Queue, and what undoes that: also where it lay on the Desk, and
+  /// when it was due back.
+  func setDone(
+    _ save: Save, _ isDone: Bool, in model: LibraryModel, offersShelf: Bool = true,
+    hasComeBack: Bool = false
+  ) {
+    let rkey = save.rkey
+    let place = model.desk.pieces.firstIndex(of: rkey)
+    let isLoose = model.desk.loose == rkey
+    guard isDone else {
+      model.perform(.archive(save: rkey, false))
+      done = Done("Back in your Queue") {
+        guard model.library.saves[rkey] != nil else { return }
+        model.perform(.archive(save: rkey, true))
+        if let place { model.changeDesk { $0.putBack(rkey, at: place, loose: isLoose) } }
+      }
+      return
+    }
+    let time = save.resurfaceAt
+    model.perform(.archive(save: rkey, true))
+    if hasComeBack { model.cameBack(rkey) }
+    done = .finished(offersShelf: offersShelf) {
+      // Deleted since: there's nothing to put back.
+      guard let now = model.library.saves[rkey] else { return }
+      model.perform(.archive(save: rkey, false))
+      if hasComeBack, now.resurfaceAt != time { model.perform(.resurface(save: rkey, at: time)) }
+      if let place { model.changeDesk { $0.putBack(rkey, at: place, loose: isLoose) } }
+    }
+  }
+}
+
 /// What a tab has gone on to from its first screen.
 enum Opened: Hashable {
   case save(String)
   /// One of the Shelf's, or all that's on it.
   case collection(String?)
+  /// Of all that's on it, what the reader is done with, and what they once put there by hand.
+  case done, kept
   /// All the reader's, and a few of them to see again.
   case highlights, lookBack
 }
@@ -241,44 +311,32 @@ enum Opened: Hashable {
 private struct QueuePage: View {
   let handle: String
   @Environment(LibraryModel.self) private var model
+  @Environment(LibraryPrompts.self) private var prompts
   @State private var opened: [Opened] = []
-  @State private var showsArchive = false
   @State private var picking = Picking()
   @State private var adding: Adding?
 
   var body: some View {
-    let all = showsArchive ? model.library.archive : model.library.inbox
+    let all = model.library.inbox
     let saves = all.tagged(picking.tags)
     NavigationStack(path: $opened) {
       SaveList(
-        saves: saves, showsAges: !showsArchive, picking: $picking,
-        note: showsArchive ? nil : coming,
+        saves: saves, showsAges: true, picking: $picking, note: coming, showDone: prompts.showDone,
         open: { opened = [.save($0.rkey)] }
       ) {
-        SaveCard(save: $0, saysShelved: true)
+        SaveCard(save: $0)
       } nothing: {
-        if showsArchive {
-          ContentUnavailableView(
-            "Nothing archived", systemImage: "archivebox",
-            description: Text("What you’ve finished with goes here."))
-        } else {
-          ContentUnavailableView(
-            "Nothing to read", systemImage: "tray",
-            description: Text("What you save in Skyreader lands here."))
-        }
-      }
-      .leadingTitle(picking.title(among: saves) ?? (showsArchive ? "Archive" : "Queue")) { title in
-        if picking.isOn {
-          title
-        } else {
-          TitleMenu(title: title) {
-            Picker("Show", selection: $showsArchive) {
-              Label("Inbox", systemImage: "tray").tag(false)
-              Label("Archive", systemImage: "archivebox").tag(true)
-            }
+        ContentUnavailableView {
+          Label("Nothing left to read", systemImage: "tray")
+        } description: {
+          Text("What you save in Skyreader lands here.")
+        } actions: {
+          if model.library.saves.values.contains(where: \.isArchived) {
+            Button("See what you’re done with", action: prompts.showDone)
           }
         }
       }
+      .leadingTitle(picking.title(among: saves) ?? "Queue") { $0 }
       .toolbar {
         ToolbarItemGroup(placement: .topBarTrailing) {
           if !picking.isOn { AddMenu(adding: $adding) }
@@ -286,7 +344,7 @@ private struct QueuePage: View {
           if !picking.isOn { AccountMenu(handle: handle) }
         }
       }
-      .picks($picking, from: saves)
+      .picks($picking, from: saves, offersShelf: true)
       .adds($adding) { opened = [.save($0.rkey)] }
       .opensSaves(of: model, $opened)
     }
@@ -353,7 +411,10 @@ extension View {
       switch $0 {
       case .save(let rkey):
         ReaderScreen(rkey: rkey, library: model)
-      case .collection(let id): CollectionScreen(id: id, opened: opened)
+      case .collection(let id):
+        CollectionScreen(list: id.map { .collection($0) } ?? .everything, opened: opened)
+      case .done: CollectionScreen(list: .everything, part: .done, opened: opened)
+      case .kept: CollectionScreen(list: .kept, opened: opened)
       case .highlights: HighlightsPage(opened: opened)
       case .lookBack: LookBack()
       }

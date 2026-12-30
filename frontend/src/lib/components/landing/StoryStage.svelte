@@ -204,10 +204,10 @@
       </section>
     {/if}
 
-    <!-- 6 · Review deck -->
+    <!-- 6 · Look back -->
     {#if !fit || step === 6}
       <section class="scene" class:on={step === 6}>
-        <p class="list-head">Review <span>3 of 5</span></p>
+        <p class="list-head">Look back <span>3 of 5</span></p>
         <div class="card">
           <p class="card-quote"><mark class="hl">{A.passage}</mark></p>
           <p class="note note--inline">{A.note}</p>

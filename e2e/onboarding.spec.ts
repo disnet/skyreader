@@ -40,8 +40,8 @@ test('the welcome tour stays on top of Home until dismissed, and Show more bring
 
   // Skyreader's suggestions wait under Show more rather than filling Home.
   const more = authedPage.getByRole('region', { name: 'More for Home' });
-  await expect(more.getByRole('button', { name: /^Show more/ })).toContainText('Random picks');
-  await expect(authedPage.getByRole('region', { name: 'Random picks' })).toHaveCount(0);
+  await expect(more.getByRole('button', { name: /^Show more/ })).toContainText('From further down');
+  await expect(authedPage.getByRole('region', { name: 'From further down' })).toHaveCount(0);
   if (SHOTS)
     await authedPage.screenshot({ path: `${SHOTS}/home-welcome-lanes.png`, fullPage: true });
 

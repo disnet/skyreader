@@ -215,8 +215,8 @@ struct Ground: View {
     }
     if save.isArchived { return nil }
     return desk.count > 1
-      ? "Swipe across your Desk, flick up to archive"
-      : "Flick the page up to archive it, tap it to read on"
+      ? "Swipe across your Desk, flick up when you’re done"
+      : "Flick the page up when you’re done, tap it to read on"
   }
 
   private var highlights: some View {
@@ -288,9 +288,10 @@ struct Ground: View {
       if let archive {
         Button(action: archive) {
           GroundAction(
-            save.isArchived ? "Move to Inbox" : "Archive",
-            icon: save.isArchived ? "tray.and.arrow.up" : "archivebox")
+            save.isArchived ? "Put back" : "Done",
+            icon: save.isArchived ? "tray.and.arrow.up" : "checkmark")
         }
+        .finishes(save)
       }
       Button {
         step.rest(at: isUp ? .back : .corner)
@@ -309,23 +310,10 @@ struct Ground: View {
         "Tags", icon: "tag",
         detail: save.tags.isEmpty ? nil : save.tags.joined(separator: ", ")
       ) { open(.tags) }
-      GroundRow(
-        "Keep on your Shelf", icon: "books.vertical",
-        detail: save.shelved && !save.collections.isEmpty
-          ? "Off takes it out of its collections too" : nil
-      ) {
-        perform(.shelve(save: save.rkey, !save.shelved))
-      } trailing: {
-        // Its look only: the whole row is the switch.
-        Toggle("", isOn: .constant(save.shelved)).labelsHidden().allowsHitTesting(false)
-          .accessibilityHidden(true)
-      }
-      .accessibilityAddTraits(.isToggle)
-      .accessibilityValue(save.shelved ? "On" : "Off")
       if !desk.isOfPosts {
         let isKept = desk.isOpenKept
         GroundRow(
-          "Keep on your Desk", icon: isKept ? "pin.fill" : "pin",
+          "Pin to your Desk", icon: isKept ? "pin.fill" : "pin",
           detail: "Or the next one takes its place"
         ) {
           desk.keep(!isKept)
@@ -691,5 +679,14 @@ private struct AppearanceChoices: View {
 extension View {
   fileprivate func capsule() -> some View {
     padding(3).background(Color(.chip), in: .capsule)
+  }
+}
+
+extension View {
+  /// What a button that finishes a save, or puts it back, is called when it's read out. Not just
+  /// "Done", which closes things elsewhere.
+  func finishes(_ save: Save) -> some View {
+    accessibilityLabel(save.isArchived ? "Put back in the Queue" : "Done with this")
+      .accessibilityIdentifier("finish")
   }
 }

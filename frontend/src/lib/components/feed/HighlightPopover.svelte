@@ -38,10 +38,9 @@
     onDownloadImage?: () => void;
     existingNote?: string;
     marginSaved?: boolean;
-    // Which sub-view to open into: 'toolbar' (action buttons, the default) or
-    // 'note' (jump straight into the note editor — used by callers that have a
-    // dedicated "add a note" control).
-    initialView?: 'toolbar' | 'note';
+    // Which sub-view to open into: 'toolbar' (action buttons, the default), or
+    // 'note' or 'share' for callers with a button of their own for either.
+    initialView?: 'toolbar' | 'note' | 'share';
     /**
      * Where the "Note" action goes. Hosts that draw notes themselves (the
      * reader's margin, or its inline gloss) take it; without it, the popover
@@ -215,6 +214,8 @@
   });
 
   async function showShare(open: boolean) {
+    // Opened by the caller's own button, there's no toolbar to go back to.
+    if (!open && initialView === 'share') return onClose();
     view = open ? 'share' : 'toolbar';
     await tick();
     positionMenu();
@@ -248,6 +249,7 @@
   }
 
   onMount(() => {
+    if (view === 'share') menuEl?.focus({ preventScroll: true });
     document.addEventListener('keydown', handleKeydown, true);
     document.addEventListener('mousedown', handleClickOutside, true);
     document.addEventListener('touchstart', handleClickOutside, true);

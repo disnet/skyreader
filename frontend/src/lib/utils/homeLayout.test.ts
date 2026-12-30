@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   coerceHomeLayout,
+  EMPTY_HOME_LAYOUT,
+  type HomeLayout,
   mergeHomeOrder,
   moreSectionsPreview,
   moveHomeSection,
@@ -57,11 +59,12 @@ describe('moveHomeSection', () => {
 
 describe('coerceHomeLayout', () => {
   it('rejects junk', () => {
-    expect(coerceHomeLayout(null)).toEqual({ order: [], hidden: [], shown: [] });
+    expect(coerceHomeLayout(null)).toEqual(EMPTY_HOME_LAYOUT);
     expect(coerceHomeLayout({ order: 'a', hidden: [1, 'x'], shown: [2, 'y'] })).toEqual({
       order: [],
       hidden: ['x'],
       shown: ['y'],
+      collections: 'all',
     });
   });
 
@@ -71,44 +74,74 @@ describe('coerceHomeLayout', () => {
       hidden: [],
       shown: [],
       legacy: true,
+      collections: 'all',
     });
     // Never arranged: the new defaults.
-    expect(coerceHomeLayout({ order: [], hidden: [] })).toEqual({
-      order: [],
-      hidden: [],
-      shown: [],
-    });
+    expect(coerceHomeLayout({ order: [], hidden: [] })).toEqual(EMPTY_HOME_LAYOUT);
   });
 });
 
 describe('section visibility', () => {
-  const empty = { order: [], hidden: [], shown: [] };
+  const empty = EMPTY_HOME_LAYOUT;
 
   it('shows what the reader reads and made, and waits on suggestions', () => {
     expect(isSectionVisible(empty, 'continue')).toBe(true);
     expect(isSectionVisible(empty, 'welcome')).toBe(true);
-    expect(isSectionVisible(empty, 'collection:a')).toBe(true);
     expect(isSectionVisible(empty, 'random')).toBe(false);
     expect(isSectionVisible(empty, 'magazine')).toBe(false);
   });
 
   it('adds and hides either kind', () => {
     const added = setSectionVisible(empty, 'random', true);
-    expect(added).toEqual({ order: [], hidden: [], shown: ['random'] });
+    expect(added).toEqual({ ...empty, shown: ['random'] });
     expect(isSectionVisible(added, 'random')).toBe(true);
     const hidden = setSectionVisible(added, 'random', false);
-    expect(hidden).toEqual({ order: [], hidden: ['random'], shown: [] });
+    expect(hidden).toEqual({ ...empty, hidden: ['random'] });
     const dismissed = setSectionVisible(empty, 'welcome', false);
     expect(isSectionVisible(dismissed, 'welcome')).toBe(false);
     expect(setSectionVisible(dismissed, 'welcome', true)).toEqual(empty);
   });
 
   it('shows everything not hidden in a legacy layout', () => {
-    const legacy = { order: ['recent'], hidden: ['shelf'], shown: [], legacy: true };
+    const legacy = { ...empty, order: ['recent'], hidden: ['shelf'], legacy: true };
     expect(isSectionVisible(legacy, 'random')).toBe(true);
     expect(isSectionVisible(legacy, 'shelf')).toBe(false);
     // Everyone gets the tour until they dismiss it.
     expect(isSectionVisible(legacy, 'welcome')).toBe(true);
+  });
+});
+
+describe('collections on Home', () => {
+  const pinned = new Set(['collection:pinned']);
+  const shows = (layout: HomeLayout, id: string) => isSectionVisible(layout, id, pinned);
+
+  it('has the pinned ones, and any the reader adds', () => {
+    expect(shows(EMPTY_HOME_LAYOUT, 'collection:pinned')).toBe(true);
+    expect(shows(EMPTY_HOME_LAYOUT, 'collection:other')).toBe(false);
+    const added = setSectionVisible(EMPTY_HOME_LAYOUT, 'collection:other', true, pinned);
+    expect(shows(added, 'collection:other')).toBe(true);
+    const hidden = setSectionVisible(added, 'collection:pinned', false, pinned);
+    expect(shows(hidden, 'collection:pinned')).toBe(false);
+  });
+
+  it('keeps them all on a Home arranged when they all had lanes', () => {
+    for (const stored of [
+      { order: ['recent'], hidden: [], shown: [] },
+      { order: [], hidden: ['recent'], shown: [] },
+      { order: [], hidden: [], shown: ['random'] },
+      { order: [], hidden: [], shown: [], sorts: { recent: 'oldest' } },
+    ]) {
+      expect(shows(coerceHomeLayout(stored), 'collection:other')).toBe(true);
+    }
+    // Dismissing the tour isn't arranging Home.
+    const dismissed = coerceHomeLayout({ order: [], hidden: ['welcome'], shown: [] });
+    expect(shows(dismissed, 'collection:other')).toBe(false);
+  });
+
+  it('stays as it was once stored, whatever is arranged after', () => {
+    const arranged = { ...setSectionVisible(EMPTY_HOME_LAYOUT, 'random', true), order: ['recent'] };
+    const again = coerceHomeLayout(JSON.parse(JSON.stringify(arranged)));
+    expect(shows(again, 'collection:other')).toBe(false);
   });
 });
 
@@ -125,7 +158,8 @@ describe('mergeHomeOrder', () => {
 });
 
 describe('pruneHomeLayout', () => {
-  const layout = {
+  const layout: HomeLayout = {
+    collections: 'pinned',
     order: ['recent', 'channel:keep', 'room:x', 'channel:gone'],
     hidden: ['channel:gone', 'magazine'],
     shown: ['channel:gone', 'random'],
@@ -133,6 +167,7 @@ describe('pruneHomeLayout', () => {
 
   it('drops channels that no longer exist and keeps everything else', () => {
     expect(pruneHomeLayout(layout, new Set(['keep']))).toEqual({
+      collections: 'pinned',
       order: ['recent', 'channel:keep', 'room:x'],
       hidden: ['magazine'],
       shown: ['random'],
@@ -144,12 +179,14 @@ describe('pruneHomeLayout', () => {
   });
 
   it('drops deleted collections once collections have loaded', () => {
-    const withCollections = {
+    const withCollections: HomeLayout = {
+      collections: 'pinned',
       order: ['collection:keep', 'channel:keep', 'collection:gone'],
       hidden: ['collection:gone'],
       shown: [],
     };
     expect(pruneHomeLayout(withCollections, new Set(), new Set(['keep']))).toEqual({
+      collections: 'pinned',
       order: ['collection:keep', 'channel:keep'],
       hidden: [],
       shown: [],

@@ -27,8 +27,8 @@ struct SignInView: View {
             session.hasDeletedAccount
               ? "Your Skyreader account is being deleted. It takes a few minutes."
               : session.hasEnded
-                ? "You’ve been signed out. Your Library is still on this phone."
-                : "Your Library, with you wherever you read."
+                ? "You’ve been signed out. What you saved is still on this phone."
+                : "All you’ve saved, with you wherever you read."
           )
           .foregroundStyle(.secondary)
         }

@@ -102,7 +102,7 @@ public final class LibraryModel {
   }
 
   /// The saves whose texts, and pictures, are kept ready.
-  var toRead: [Save] { (library.inbox + library.shelf).filter(\.wantsText) }
+  var toRead: [Save] { library.inbox + library.shelf.only(.done).filter(\.wantsText) }
 
   /// Does it on the phone now, and at the server when there's a connection.
   public func perform(_ change: Change) { perform([change]) }
@@ -178,7 +178,7 @@ public final class LibraryModel {
         } catch is URLError {
           problem = nil
         } catch {
-          problem = "Couldn’t update your library."
+          problem = "Couldn’t update what you’ve saved."
           sendFiles()
         }
       } while isWantedAgain

@@ -57,12 +57,12 @@ final class LibraryModelTests: XCTestCase {
     model.perform(.archive(save: "a", true))
     model.perform(.tag(save: "a", "trees", on: true))
     await model.sync()
-    XCTAssertEqual(model.library.archive.map(\.rkey), ["a"])
+    XCTAssertEqual(model.library.shelf.only(.done).map(\.rkey), ["a"])
     XCTAssertEqual(model.unsentCount, 2)
     XCTAssertNil(model.problem, "having no connection isn't one")
 
     let again = try await open()
-    XCTAssertEqual(again.library.archive.map(\.rkey), ["a"])
+    XCTAssertEqual(again.library.shelf.only(.done).map(\.rkey), ["a"])
     server.isOffline = false
     await again.sync()
     XCTAssertEqual(server.save("a")?.tags, ["trees"])
@@ -121,7 +121,7 @@ final class LibraryModelTests: XCTestCase {
     await model.sync()
     XCTAssertEqual(model.refusal, "No such save")
     XCTAssertNil(model.library.saves["a"])
-    XCTAssertEqual(model.library.archive.map(\.rkey), ["b"])
+    XCTAssertEqual(model.library.shelf.only(.done).map(\.rkey), ["b"])
     XCTAssertEqual(try LibraryStore(path: path).load().queue.count, 0)
   }
 
@@ -177,7 +177,7 @@ final class LibraryModelTests: XCTestCase {
     XCTAssertNotNil(model.problem)
     XCTAssertNotNil(model.library.saves["b"])
     XCTAssertEqual(model.unsentCount, 1)
-    XCTAssertEqual(model.library.archive.map(\.rkey), ["a"])
+    XCTAssertEqual(model.library.shelf.only(.done).map(\.rkey), ["a"])
     await model.sync()
     XCTAssertNil(model.problem)
     XCTAssertEqual(server.save("a")?.isArchived, true)
@@ -229,7 +229,7 @@ final class LibraryModelTests: XCTestCase {
     XCTAssertFalse(again.hasSynced)
     XCTAssertEqual(again.unsentCount, 1, "what the reader did is still there")
     await again.sync()
-    XCTAssertEqual(again.library.archive.map(\.rkey), ["a"])
+    XCTAssertEqual(again.library.shelf.only(.done).map(\.rkey), ["a"])
   }
 
   func testASessionThatIsOverSaysSoAndLosesNothing() async throws {

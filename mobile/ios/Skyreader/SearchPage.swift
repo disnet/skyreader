@@ -38,13 +38,13 @@ struct SearchPage: View {
         open: { opened = [.save($0.rkey)] }
       ) { save in
         VStack(alignment: .leading, spacing: 12) {
-          SaveCard(save: save, saysArchived: true, saysShelved: true)
+          SaveCard(save: save, saysDone: true)
           if let passage = passages[save.rkey] ?? nil { FoundPassage(passage: passage) }
         }
       } nothing: {
         if isBlank {
           ContentUnavailableView(
-            "Search your Library", systemImage: "magnifyingglass",
+            "Search your saves", systemImage: "magnifyingglass",
             description: Text("By any words in an article, your highlights or your notes."))
         } else if isDone {
           ContentUnavailableView {

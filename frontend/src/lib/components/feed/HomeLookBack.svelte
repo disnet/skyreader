@@ -27,6 +27,8 @@
     passages: Passage[];
     /** Saves whose day has come, the longest-waiting first. */
     due: LaneCardVM[];
+    /** What's back again stands before the passages. */
+    dueFirst?: boolean;
     /** When the reader asked for a save back: "October". */
     askedWhen: (key: string) => string | null;
     onOpenSource?: (source: HighlightSource) => void;
@@ -36,8 +38,17 @@
     onNotYet?: (vm: LaneCardVM) => void;
   }
 
-  let { passages, due, askedWhen, onOpenSource, onSaveNote, onOpen, onHover, onNotYet }: Props =
-    $props();
+  let {
+    passages,
+    due,
+    dueFirst = false,
+    askedWhen,
+    onOpenSource,
+    onSaveNote,
+    onOpen,
+    onHover,
+    onNotYet,
+  }: Props = $props();
 
   // The passage the note is for, whatever stands there by the time it's saved.
   let writing = $state<{ on: NonNullable<Passage['live']>; anchor: DOMRect } | null>(null);
@@ -64,19 +75,15 @@
   let columns = $derived(Math.min(fits, showing.length + (back ? 1 : 0)));
 </script>
 
-<div class="look-back" style:--columns={columns} bind:clientWidth={width}>
+{#snippet highlighted()}
   {#if showing.length > 0}
     <section aria-label="From your highlights" style:--span={Math.min(columns, showing.length)}>
       <header>
         <h2>From your highlights</h2>
         {#if highlightReviewStore.dueCount > 0}
-          <a href="/highlights/review"
-            >Review {highlightReviewStore.dueCount} highlight{highlightReviewStore.dueCount === 1
-              ? ''
-              : 's'}</a
-          >
+          <a href="/highlights/review">Look back</a>
         {:else}
-          <a href="/highlights">All highlights</a>
+          <a href="/highlights" aria-label="See all highlights">See all</a>
         {/if}
       </header>
       <div class="passages">
@@ -114,7 +121,9 @@
       </div>
     </section>
   {/if}
+{/snippet}
 
+{#snippet backAgain()}
   {#if back}
     {@const asked = askedWhen(back.key)}
     <section aria-label="Back again">
@@ -152,6 +161,12 @@
       </div>
     </section>
   {/if}
+{/snippet}
+
+<div class="look-back" style:--columns={columns} bind:clientWidth={width}>
+  {#if dueFirst}{@render backAgain()}{/if}
+  {@render highlighted()}
+  {#if !dueFirst}{@render backAgain()}{/if}
 </div>
 
 {#if writing}

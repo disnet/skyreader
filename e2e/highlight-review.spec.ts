@@ -104,7 +104,7 @@ test.describe('highlight review', () => {
     await seedHighlights(testUser, DECK_SIZE + 2);
 
     await authedPage.goto('/home');
-    const start = authedPage.getByRole('link', { name: `Review ${DECK_SIZE} highlights` });
+    const start = authedPage.getByRole('link', { name: 'Look back', exact: true });
     await expect(start).toBeVisible({ timeout: 15_000 });
     await start.click();
 
@@ -122,7 +122,7 @@ test.describe('highlight review', () => {
       await written;
     }
 
-    await expect(authedPage.getByRole('heading', { name: "That's your review" })).toBeVisible();
+    await expect(authedPage.getByRole('heading', { name: "That's all for now" })).toBeVisible();
     await expect(
       authedPage.getByText(`${DECK_SIZE} highlights revisited`, { exact: false })
     ).toBeVisible();
@@ -130,9 +130,10 @@ test.describe('highlight review', () => {
     // Only 2 highlights are left unreviewed today, so the next deck is smaller —
     // proof the stamp survived the round trip rather than the deck resetting.
     await authedPage.goto('/home');
-    await expect(authedPage.getByRole('link', { name: 'Review 2 highlights' })).toBeVisible({
+    await authedPage.getByRole('link', { name: 'Look back', exact: true }).click({
       timeout: 15_000,
     });
+    await expect(authedPage.getByText('1 of 2')).toBeVisible();
   });
 
   test('the Home card disappears once every highlight was reviewed today', async ({
@@ -142,7 +143,7 @@ test.describe('highlight review', () => {
     await seedHighlights(testUser, 2);
 
     await authedPage.goto('/home');
-    const start = authedPage.getByRole('link', { name: 'Review 2 highlights' });
+    const start = authedPage.getByRole('link', { name: 'Look back', exact: true });
     await expect(start).toBeVisible({ timeout: 15_000 });
     await start.click();
 
@@ -154,7 +155,7 @@ test.describe('highlight review', () => {
       await written;
     }
 
-    await expect(authedPage.getByRole('heading', { name: "That's your review" })).toBeVisible();
+    await expect(authedPage.getByRole('heading', { name: "That's all for now" })).toBeVisible();
 
     await authedPage.goto('/home');
     // Give the lanes time to render, then assert the review panel is absent.
@@ -162,7 +163,7 @@ test.describe('highlight review', () => {
 
     // The deck itself reports it, calmly, rather than dealing the same cards again.
     await authedPage.goto('/highlights/review');
-    await expect(authedPage.getByRole('heading', { name: "That's today's review" })).toBeVisible({
+    await expect(authedPage.getByRole('heading', { name: "That's all for today" })).toBeVisible({
       timeout: 15_000,
     });
   });
@@ -197,7 +198,7 @@ test.describe('highlight review', () => {
     const firstHand = await finishHand(DECK_SIZE);
     await expect(authedPage.getByText(`${DECK_SIZE} highlights revisited.`)).toBeVisible();
 
-    const more = authedPage.getByRole('button', { name: `Review ${DECK_SIZE} more` });
+    const more = authedPage.getByRole('button', { name: `See ${DECK_SIZE} more` });
     await expect(more).toBeVisible();
     await more.click();
 
@@ -214,11 +215,11 @@ test.describe('highlight review', () => {
     await expect(authedPage.getByText(`${DECK_SIZE * 2} highlights revisited.`)).toBeVisible();
 
     // One highlight left: the offer says so, and disappears once it's spent.
-    await authedPage.getByRole('button', { name: 'Review 1 more' }).click();
+    await authedPage.getByRole('button', { name: 'See 1 more' }).click();
     await expect(authedPage.getByText('1 of 1')).toBeVisible();
     await finishHand(1);
     await expect(authedPage.getByText(`${DECK_SIZE * 2 + 1} highlights revisited.`)).toBeVisible();
-    await expect(authedPage.getByRole('button', { name: /^Review \d+ more$/ })).toHaveCount(0);
+    await expect(authedPage.getByRole('button', { name: /^See \d+ more$/ })).toHaveCount(0);
   });
 
   test('an exhausted deck still offers to keep going', async ({ authedPage, testUser }) => {
@@ -244,16 +245,16 @@ test.describe('highlight review', () => {
     });
 
     await authedPage.goto('/highlights/review');
-    await expect(authedPage.getByRole('heading', { name: "That's today's review" })).toBeVisible({
+    await expect(authedPage.getByRole('heading', { name: "That's all for today" })).toBeVisible({
       timeout: 15_000,
     });
     // Not the empty state: there are highlights, they're just spent for today.
     await expect(
-      authedPage.getByRole('heading', { name: 'Nothing to review right now' })
+      authedPage.getByRole('heading', { name: 'Nothing to look back on yet' })
     ).toHaveCount(0);
 
     // No count on the offer — going around again isn't new material, and it says so.
-    const more = authedPage.getByRole('button', { name: 'Review more', exact: true });
+    const more = authedPage.getByRole('button', { name: 'See more', exact: true });
     await expect(more).toBeVisible();
     await expect(
       authedPage.getByText('This brings back the ones you saw earliest today.')
@@ -312,7 +313,7 @@ test.describe('highlight review', () => {
 
       await authedPage.goto('/home');
       // Label + count: today's deck, not the whole corpus (7 highlights seeded).
-      const nav = authedPage.getByRole('link', { name: `Review ${DECK_SIZE}`, exact: true });
+      const nav = authedPage.getByRole('link', { name: `Look back ${DECK_SIZE}`, exact: true });
       await expect(nav).toBeVisible({ timeout: 15_000 });
       await nav.click();
 
@@ -327,7 +328,9 @@ test.describe('highlight review', () => {
       }
 
       // 2 highlights still unreviewed today, so the count shrinks rather than clearing.
-      await expect(authedPage.getByRole('link', { name: 'Review 2', exact: true })).toBeVisible();
+      await expect(
+        authedPage.getByRole('link', { name: 'Look back 2', exact: true })
+      ).toBeVisible();
     });
   });
 
@@ -369,11 +372,11 @@ test.describe('highlight review', () => {
     await authedPage.goto('/highlights/review');
     await expect(authedPage.getByText(`1 of ${DECK_SIZE}`)).toBeVisible({ timeout: 15_000 });
 
-    const gear = authedPage.getByRole('button', { name: 'Review settings' });
+    const gear = authedPage.getByRole('button', { name: 'Look back settings' });
     await expect(gear).toHaveAttribute('aria-expanded', 'false');
     await gear.click();
 
-    const deckSize = authedPage.getByLabel('Review deck');
+    const deckSize = authedPage.getByLabel('Look back', { exact: true });
     await expect(deckSize).toBeVisible();
     await expect(authedPage.getByText('Margin highlights', { exact: true })).toBeVisible();
 
@@ -393,7 +396,7 @@ test.describe('highlight review', () => {
     await expect(authedPage.getByText('2 of 3')).toBeVisible();
 
     await gear.click();
-    await authedPage.getByLabel('Review deck').selectOption('10');
+    await authedPage.getByLabel('Look back', { exact: true }).selectOption('10');
     await expect(authedPage.getByText('2 of 3')).toBeVisible();
   });
 
@@ -441,7 +444,7 @@ test.describe('highlight review', () => {
 
     // The control names where the highlight currently sits: untuned reads Later.
     const control = authedPage.getByRole('button', { name: /When should this come back/ });
-    await expect(control).toContainText('Later');
+    await expect(control).toHaveAccessibleName(/Currently Later/);
 
     const written = authedPage.waitForResponse(
       (res) => res.url().includes('/api/highlights') && res.request().method() === 'POST'
@@ -452,7 +455,7 @@ test.describe('highlight review', () => {
 
     // The card is gone and the deck is one shorter — no card was "reviewed".
     await expect(authedPage.getByText('1 of 2')).toBeVisible();
-    await expect(authedPage.getByText("won't come up in review again")).toBeVisible();
+    await expect(authedPage.getByText("won't come up in Look back again")).toBeVisible();
 
     // Nothing was deleted: all three are still in the list, one marked.
     await authedPage.goto('/highlights');
@@ -461,7 +464,7 @@ test.describe('highlight review', () => {
     });
     await authedPage.getByRole('button', { name: 'Expand all' }).click();
     await expect(
-      authedPage.locator('.highlight-row').filter({ hasText: 'Not in review' })
+      authedPage.locator('.highlight-row').filter({ hasText: 'Not in Look back' })
     ).toHaveCount(1);
 
     // And it survived the round trip through D1: reopening deals two, not three.
@@ -536,7 +539,7 @@ test.describe('highlight review', () => {
     await authedPage.goto('/highlights');
     await authedPage.getByRole('button', { name: 'Expand all' }).click({ timeout: 15_000 });
     await expect(authedPage.getByText('Soon', { exact: true })).toBeVisible({ timeout: 15_000 });
-    await expect(authedPage.getByText('Not in review')).toHaveCount(0);
+    await expect(authedPage.getByText('Not in Look back')).toHaveCount(0);
   });
 
   test('Someday persists and sinks the highlight down the deck', async ({
@@ -603,8 +606,8 @@ test.describe('highlight review', () => {
     await hidden;
 
     await authedPage.goto('/highlights');
-    // The list's own "Not in review" view finds it; the row's menu restores it.
-    await authedPage.getByRole('button', { name: /^Not in review/ }).click();
+    // The list's own "Not in Look back" view finds it; the row's menu restores it.
+    await authedPage.getByRole('button', { name: /^Not in Look back/ }).click();
     const row = authedPage.locator('.highlight-list .highlight-row');
     await expect(row).toHaveCount(1, { timeout: 15_000 });
     await row.locator('.quote-btn').click();
@@ -612,13 +615,46 @@ test.describe('highlight review', () => {
     const restored = authedPage.waitForResponse(
       (res) => res.url().includes('/api/highlights') && res.request().method() === 'POST'
     );
-    await authedPage.getByRole('menuitem', { name: 'Put back in review' }).click();
+    await authedPage.getByRole('menuitem', { name: 'Put back in Look back' }).click();
     await restored;
-    // The "Not in review" view it was found in is empty now.
+    // The "Not in Look back" view it was found in is empty now.
     await expect(row).toHaveCount(0);
 
     await authedPage.goto('/highlights/review');
     await expect(authedPage.getByText('1 of 2')).toBeVisible({ timeout: 15_000 });
+  });
+
+  test('Share has the focus while it’s open, and goes with its card', async ({
+    authedPage,
+    testUser,
+  }) => {
+    await seedHighlights(testUser, 2);
+    await authedPage.goto('/highlights/review');
+    await expect(authedPage.getByText('1 of 2')).toBeVisible({ timeout: 15_000 });
+    const share = authedPage.getByRole('button', { name: 'Share', exact: true });
+    const list = authedPage.getByRole('group', { name: 'Share this passage' });
+
+    await share.focus();
+    await authedPage.keyboard.press('Enter');
+    await expect(list).toBeFocused();
+    await authedPage.keyboard.press('Escape');
+    await expect(list).toHaveCount(0);
+    await expect(share).toBeFocused();
+
+    // Pressed again, it closes.
+    await share.click();
+    await expect(list).toBeVisible();
+    await share.click();
+    await expect(list).toHaveCount(0);
+
+    // It's about this card, so it isn't left open over the next.
+    await share.click();
+    await expect(list).toBeVisible();
+    const next = authedPage.getByRole('button', { name: 'Next', exact: true });
+    await next.focus();
+    await authedPage.keyboard.press('Enter');
+    await expect(authedPage.getByText('2 of 2')).toBeVisible();
+    await expect(list).toHaveCount(0);
   });
 
   test('the deck steps backward as well as forward', async ({ authedPage, testUser }) => {
@@ -668,7 +704,7 @@ test.describe('highlight review', () => {
 
     // Retired, not reviewed: the deck is one shorter and the card is undoable.
     await expect(authedPage.getByText('1 of 2')).toBeVisible();
-    await expect(authedPage.getByText("won't come up in review again")).toBeVisible();
+    await expect(authedPage.getByText("won't come up in Look back again")).toBeVisible();
     expect(await authedPage.locator('.deck-card .passage').first().textContent()).not.toBe(first);
 
     await authedPage.getByRole('button', { name: 'Undo' }).click();
@@ -695,7 +731,7 @@ test.describe('highlight review', () => {
     await finishSwipe(authedPage, 'cancel');
 
     await expect(authedPage.getByText('1 of 3')).toBeVisible();
-    await expect(authedPage.getByText("won't come up in review again")).toHaveCount(0);
+    await expect(authedPage.getByText("won't come up in Look back again")).toHaveCount(0);
     expect(await authedPage.locator('.deck-card .passage').first().textContent()).toBe(first);
     expect(await cardTransform(authedPage)).toBe('none');
   });

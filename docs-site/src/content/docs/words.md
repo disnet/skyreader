@@ -30,7 +30,7 @@ Skyreader borrows a few words from the open network it runs on, and has a few of
 - **Desk**: The pieces you're reading right now, to flip between from inside the reader. The next piece you open takes the place of the last one, unless you **pin** it. Private, and on one device. See [Reading](/guide/reading/#reading-a-few-at-once-the-desk).
 - **Daily**: A magazine issue Skyreader builds from your saves, sized to the time you have. See [Reading](/guide/reading/#the-daily-magazine).
 - **Discussion**: The section at the end of an article that gathers what people across the Atmosphere have said about it. See [Reading](/guide/reading/#discussion).
-- **Review deck**: A small handful of your old highlights at a time, so they come back to you. See [The review deck](/guide/saving-and-highlights/#the-review-deck).
+- **Look back**: A small handful of your old highlights at a time, so they come back to you. See [Look back](/guide/saving-and-highlights/#look-back).
 - **Linkblog**: Your public page of links you've shared, each with what you had to say. See [Sharing and your linkblog](/guide/sharing-and-your-linkblog/).
 - **Recommend**: A one-tap, public "this is worth reading", with no note.
 - **Reading room**: A public list of articles that people read together, showing who's reading along. See [Reading rooms](/guide/reading-rooms/).

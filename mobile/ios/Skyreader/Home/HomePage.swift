@@ -256,7 +256,7 @@ struct HomePage: View {
           home.open(save.rkey, at: .save(section, save.rkey))
         } label: {
           SaveCard(
-            save: save, saysArchived: section == .backAgain, saysShelved: true, saysHighlights: true
+            save: save, saysDone: section == .backAgain, saysHighlights: true
           )
           .padding(16).frame(maxWidth: .infinity, alignment: .leading)
           .background { CardGround(fraction: save.fractionUnderWay) }
@@ -449,7 +449,7 @@ private struct LaneCard: View {
             .accessibilityLabel(save.spokenTime ?? time)
         }
         if save.isArchived {
-          Image(systemName: "archivebox").padding(.leading, 5).accessibilityLabel("Archived")
+          Image(systemName: "checkmark").padding(.leading, 5).accessibilityLabel("Done")
         }
       }
       // `.secondary` would be too faint over some pictures.

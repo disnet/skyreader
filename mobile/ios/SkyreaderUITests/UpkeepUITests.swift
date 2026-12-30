@@ -35,7 +35,7 @@ final class UpkeepUITests: XCTestCase {
     app.buttons["list-options"].tap()
     app.buttons["Select"].tap()
     XCTAssertTrue(app.buttons["Select all"].waitForExistence(timeout: 5))
-    XCTAssertFalse(app.buttons["Archive"].isEnabled)
+    XCTAssertFalse(app.buttons["Done"].isEnabled)
     row("Walking").tap()
     row("How bark heals").tap()
     XCTAssertTrue(app.staticTexts["2 selected"].waitForExistence(timeout: 5))
@@ -53,11 +53,11 @@ final class UpkeepUITests: XCTestCase {
     sheet.buttons["Done"].tap()
     XCTAssertTrue(sheet.waitForNonExistence(timeout: 5))
 
-    app.buttons["Archive"].tap()
+    app.buttons["Done"].tap()
     XCTAssertTrue(row("Walking").waitForNonExistence(timeout: 5))
-    XCTAssertTrue(app.staticTexts["Archived: 2 saves"].exists)
+    XCTAssertTrue(app.staticTexts["Done. They’re on your Shelf"].exists)
     XCTAssertTrue(app.tabBars.buttons["Queue"].waitForExistence(timeout: 5))
-    snapshot("picked-archived")
+    snapshot("picked-done")
     app.buttons["Undo"].tap()
     XCTAssertTrue(row("Walking").waitForExistence(timeout: 5))
 
@@ -110,7 +110,7 @@ final class UpkeepUITests: XCTestCase {
     XCTAssertFalse(row("Trees").exists)
 
     showQueue()
-    XCTAssertTrue(row("How bark heals").waitForExistence(timeout: 5), "still in the Library")
+    XCTAssertTrue(row("How bark heals").waitForExistence(timeout: 5), "still in the Queue")
     app.buttons["Add"].tap()
     snapshot("add")
     app.buttons["Add a link"].tap()

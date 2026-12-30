@@ -16,7 +16,8 @@ The **Shelf** (`/shelf`) is every save. The **Queue** (`/saved`) is the part sti
 **Put back in the Queue**, never archive or inbox, though the code keeps those names. Anything that finishes a
 piece from a page goes through `services/finish.ts` (`setDone`, `toggleDone`): one toast, with Undo and the way to
 the Shelf, and the piece seen flying there (`utils/flyToShelf.ts`). Only the Save panel's box, which says so
-itself, is `shelfStore.setDone`.
+itself, is `shelfStore.setDone`. On a touch screen a save's card is swiped, as on the iPhone: left for
+Done, right for a collection (`hooks/useSwipe.svelte.ts`, which posts in Feeds share).
 
 The Queue has no view of what's done, only its search looks there too (`feedViewStore.savedView`, back to `inbox`
 when the search ends), and its foot links to `DONE_PATH`. A saved channel still has both views, **To read** and
@@ -45,7 +46,7 @@ Collections are private, ordered groups held server-side (`/api/shelf/collection
 online and account-only, and roll back with a toast instead of queueing. See `docs/plans/SHELF_PLAN.md`.
 
 **The `kept` label** is from when the Shelf held only what was put on it: books and PDFs by default, others by
-hand. The iPhone app and the server's `shelved` still go by it, so it still arrives. Here it's read across every
+hand. The server's `shelved` still goes by it, and the iPhone app picks by that whose texts to keep. Here it's read across every
 alias (`itemLabelsStore.getKeptState`) for two things: `shelfStore.isReference`, the old rule, which Home's
 From your Shelf lane and a channel's `'shelf'` source (**Books, PDFs and collections**) go by; and
 `shelfStore.kept`, what was put there by hand and is in no collection, shown as **Kept** while there is any.

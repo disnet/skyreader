@@ -7,6 +7,7 @@
   import { subscriptionsStore } from '$lib/stores/subscriptions.svelte';
   import { itemLabelsStore } from '$lib/stores/itemLabels.svelte';
   import { savedCoverUrl } from '$lib/services/api';
+  import { useSwipe } from '$lib/hooks/useSwipe.svelte';
   import { feedViewStore, searchHaystack } from '$lib/stores/feedView.svelte';
   import { savesStore } from '$lib/stores/saves.svelte';
   import { savedSearchStore } from '$lib/stores/savedSearch.svelte';
@@ -403,89 +404,15 @@
 
   let popoverOpen = $state(false);
 
-  // Swipe-to-open menu on touch devices
-  let touchStartX = 0;
-  let touchStartY = 0;
-  let swipeOffset = $state(0);
-  let swipeActive = false;
-  let directionLocked = false;
-  let isHorizontal = false;
-  let snappingBack = $state(false);
-  let thresholdTriggered = false;
-  const SWIPE_THRESHOLD = 60;
-
-  function handleTouchStart(e: TouchEvent) {
-    // Select mode is all taps: no swipe-for-actions under it.
-    if (selecting) return;
-    touchStartX = e.touches[0].clientX;
-    touchStartY = e.touches[0].clientY;
-    swipeActive = true;
-    directionLocked = false;
-    isHorizontal = false;
-    snappingBack = false;
-    thresholdTriggered = false;
-    swipeOffset = 0;
-  }
-
-  function handleTouchMove(e: TouchEvent) {
-    if (!swipeActive) return;
-    const dx = e.touches[0].clientX - touchStartX;
-    const dy = e.touches[0].clientY - touchStartY;
-
-    // Lock direction after 10px of movement
-    if (!directionLocked && (Math.abs(dx) > 10 || Math.abs(dy) > 10)) {
-      directionLocked = true;
-      isHorizontal = Math.abs(dx) > Math.abs(dy);
-    }
-
-    // Hold the page still while the card moves sideways. Cancel from the very
-    // first horizontal-leaning move, before the 10px lock, since iOS won't
-    // stop a scroll that has already started.
-    if (directionLocked ? isHorizontal : Math.abs(dx) > Math.abs(dy)) {
-      if (e.cancelable) e.preventDefault();
-    }
-
-    if (!directionLocked || !isHorizontal) return;
-
-    // Only allow left swipe (negative offset)
-    swipeOffset = Math.min(0, dx);
-
-    // Haptic feedback when crossing threshold
-    if (!thresholdTriggered && swipeOffset < -SWIPE_THRESHOLD) {
-      thresholdTriggered = true;
-      navigator.vibrate?.(10);
-    }
-  }
-
-  // Svelte registers ontouchmove as passive, which can't preventDefault.
-  function nonPassiveTouchMove(node: HTMLElement) {
-    node.addEventListener('touchmove', handleTouchMove, { passive: false });
-    return {
-      destroy: () => node.removeEventListener('touchmove', handleTouchMove),
-    };
-  }
-
-  function handleTouchEnd() {
-    if (!swipeActive) return;
-    swipeActive = false;
-
-    if (swipeOffset < -SWIPE_THRESHOLD) {
-      // Snap back and open menu
-      snappingBack = true;
-      swipeOffset = 0;
-      setTimeout(() => {
-        snappingBack = false;
-        popoverOpen = true;
-      }, 200);
-    } else {
-      // Snap back without opening
-      snappingBack = true;
-      swipeOffset = 0;
-      setTimeout(() => {
-        snappingBack = false;
-      }, 200);
-    }
-  }
+  // By touch, as in the iPhone app: left is Done, right files it.
+  const swipe = useSwipe(() =>
+    selecting || popoverOpen || tagMenuOpen
+      ? {}
+      : {
+          left: onArchive,
+          right: auth.user && shelfSave ? () => shelfStore.openPicker(shelfSave) : undefined,
+        }
+  );
 
   let tagMenuOpenLocal = $state(false);
   let tagMenuAnchorRef = $state<HTMLElement | null>(null);
@@ -721,15 +648,24 @@
   onkeydown={(e) => {
     if (e.key === 'Enter') activate();
   }}
-  ontouchstart={handleTouchStart}
-  use:nonPassiveTouchMove
-  ontouchend={handleTouchEnd}
+  use:swipe.row
 >
+  {#if swipe.offset !== 0}
+    <span
+      class="swipe"
+      class:left={swipe.offset < 0}
+      class:ready={swipe.ready}
+      style:width="{Math.abs(swipe.offset)}px"
+    >
+      <Icon name={swipe.offset > 0 ? 'folder-plus' : isArchived ? 'inbox' : 'check'} size={18} />
+      {swipe.offset > 0 ? 'Collection' : isArchived ? 'Back in Queue' : 'Done'}
+    </span>
+  {/if}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
     class="swipe-track"
-    class:snapping={snappingBack}
-    style="transform: translateX({swipeOffset}px)"
+    class:snapping={swipe.settling}
+    style:transform={swipe.offset ? `translateX(${swipe.offset}px)` : undefined}
   >
     <div class="bookmark-inner">
       <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -785,26 +721,29 @@
             <p class="bookmark-summary">{summaryText}</p>
           {/if}
           <div class="bookmark-meta">
-            {#if kindLabel}<span class="meta-kind">{kindLabel}</span>{/if}
-            {#if source}<span class="meta-source">{source}</span>{/if}
-            {#if author && author !== source && !(tile && source)}<span class="meta-author"
-                >{author}</span
-              >{/if}
-            {#if progress !== null}
-              <span class="meta-progress">
-                <span class="spine" aria-hidden="true">
-                  <span class="spine-fill" style="width: {Math.round(progress * 100)}%"></span>
+            <span class="meta-main">
+              {#if faviconUrl && tile}<img src={faviconUrl} alt="" class="favicon meta-icon" />{/if}
+              {#if kindLabel}<span class="meta-kind">{kindLabel}</span>{/if}
+              {#if source}<span class="meta-source">{source}</span>{/if}
+              {#if author && author !== source && !(tile && source)}<span class="meta-author"
+                  >{author}</span
+                >{/if}
+              {#if progress !== null}
+                <span class="meta-progress">
+                  <span class="spine" aria-hidden="true">
+                    <span class="spine-fill" style="width: {Math.round(progress * 100)}%"></span>
+                  </span>
+                  {readTimeMinutes
+                    ? formatTimeLeft(readTimeMinutes, progress)
+                    : `${Math.round(progress * 100)}% read`}
                 </span>
-                {readTimeMinutes
-                  ? formatTimeLeft(readTimeMinutes, progress)
-                  : `${Math.round(progress * 100)}% read`}
-              </span>
-            {:else if readTimeMinutes}
-              <span class="meta-read-time">
-                <Icon name="clock" size={12} />
-                {formatReadTime(readTimeMinutes)}
-              </span>
-            {/if}
+              {:else if readTimeMinutes}
+                <span class="meta-read-time">
+                  <Icon name="clock" size={12} />
+                  {formatReadTime(readTimeMinutes)}
+                </span>
+              {/if}
+            </span>
             <span class="meta-date">{formatRelativeDate(publishedAt)}</span>
             {#if savedFrom && !selecting}
               <a
@@ -839,11 +778,11 @@
         {/if}
       </div>
     </div>
-    <div class="swipe-reveal">
-      <Icon name="more-horizontal" size={16} />
-      <span>Actions</span>
-    </div>
   </div>
+
+  {#if progress !== null && tile}
+    <span class="foot-line" aria-hidden="true" style:--read={progress}></span>
+  {/if}
 
   {#if tagMenuOpen}
     <TagMenu
@@ -867,10 +806,8 @@
     transition: background-color 0.15s;
   }
 
-  /* The track is the card's width; the reveal hangs off its right edge and the
-     card's overflow clips it. Sizing the track to its content instead let one
-     long unbreakable title (a bare URL) widen the row past the screen, taking
-     the ⋯ trigger, and the menu anchored to it, off with it. */
+  /* The card's width whatever's in it: sized to its content, one long unbreakable
+     title (a bare URL) would take the ⋯ trigger, and its menu, off the screen. */
   .swipe-track {
     display: flex;
   }
@@ -886,32 +823,34 @@
     min-width: 0;
   }
 
-  .swipe-reveal {
-    flex-shrink: 0;
-    display: none;
+  /* What letting go would do, in the room the swipe opens. */
+  .swipe {
+    position: absolute;
+    inset: 0 auto 0 0;
+    display: flex;
     align-items: center;
     gap: 0.375rem;
+    box-sizing: border-box;
     padding: 0 1rem;
+    overflow: hidden;
     font-size: var(--text-sm);
-    font-weight: var(--weight-medium);
     color: var(--color-text-secondary);
     white-space: nowrap;
   }
 
-  @media (max-width: 640px) {
-    .swipe-reveal {
-      display: flex;
-    }
+  .swipe.left {
+    inset: 0 0 0 auto;
+    flex-direction: row-reverse;
+  }
+
+  .swipe.ready {
+    color: var(--color-primary);
+    font-weight: var(--weight-medium);
   }
 
   .bookmark-card.menu-open {
     z-index: 10;
     overflow: visible;
-  }
-
-  /* Unclipped, the reveal would stick out past the screen edge. */
-  .bookmark-card.menu-open .swipe-reveal {
-    display: none;
   }
 
   .bookmark-card.selected {
@@ -1009,6 +948,10 @@
     margin-top: 0.25rem;
     font-size: var(--text-xs);
     color: var(--color-text-secondary);
+  }
+
+  .meta-main {
+    display: contents;
   }
 
   .meta-kind,
@@ -1174,6 +1117,12 @@
     display: inline-flex;
   }
 
+  /* A phone's cards only. */
+  .meta-icon,
+  .foot-line {
+    display: none;
+  }
+
   .tile .meta-from {
     flex: 0 0 100%;
     max-width: 100%;
@@ -1192,28 +1141,27 @@
     display: inline-flex;
   }
 
-  /* A phone's are a row each: the title, and the picture running in from the right. */
+  /* A phone's are a row each, as in the iPhone app: the title over where it's from and
+     how long it takes, the picture beside them, and how far through along the foot. */
   @media (--shell-mobile) {
     .tile {
       height: auto;
     }
 
     .tile .bookmark-content {
-      min-height: 6.25rem;
       flex-direction: row-reverse;
+      gap: 0.875rem;
+      padding: 0.875rem 1rem;
+      box-sizing: border-box;
     }
 
     .top {
-      flex: 0 0 36%;
-      position: relative;
-      border-radius: 0 14px 14px 0;
-      mask-image: linear-gradient(to left, #000 60%, transparent);
-    }
-
-    /* Out of the flow, so the words set the height. */
-    .top img {
-      position: absolute;
-      inset: 0;
+      flex: none;
+      align-self: flex-start;
+      width: 76px;
+      height: 76px;
+      border-radius: 14px;
+      mask-image: none;
     }
 
     .top:has(p) {
@@ -1225,22 +1173,97 @@
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      gap: 0.5rem;
-      padding: 0.875rem 1rem;
-    }
-
-    .top:has(p) ~ .row-text .bookmark-title {
-      padding-right: 2rem;
+      gap: 0.625rem;
+      padding: 0;
     }
 
     .tile .bookmark-title {
       font-size: var(--text-lg);
     }
 
-    /* The card grows with it, so all of it shows. */
+    .tile .bookmark-summary {
+      margin-top: -0.375rem;
+    }
+
+    /* The card grows with it, so all of it shows. The ⋯ stands at its end. */
     .tile .bookmark-meta,
     .tile .bookmark-meta:has(.meta-from, .comes-back) {
       max-height: none;
+      margin-top: 0;
+      padding-right: 2rem;
+      min-height: 1.5rem;
+      font-size: var(--text-sm);
+    }
+
+    .meta-icon {
+      display: block;
+      width: 18px;
+      height: 18px;
+      border-radius: 4px;
+    }
+
+    .tile .meta-source {
+      flex: 0 1 auto;
+      min-width: 0;
+      font-weight: inherit;
+    }
+
+    /* One line: a long source is cut short before the time is. */
+    .tile .meta-main {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      min-width: 0;
+      max-width: 100%;
+      white-space: nowrap;
+    }
+
+    .tile .meta-main > :not(.meta-source) {
+      flex: none;
+    }
+
+    .tile
+      :is(.meta-kind, .meta-source)
+      ~ :is(.meta-source, .meta-read-time, .meta-progress)::before {
+      content: '·';
+      margin-right: 0.5rem;
+    }
+
+    .tile .meta-kind {
+      font-weight: inherit;
+    }
+
+    /* The heading above says the day, and the foot how far. */
+    .tile :is(.meta-date, .spine, .meta-read-time :global(svg)) {
+      display: none;
+    }
+
+    .tile .meta-read-time,
+    .tile .meta-progress {
+      gap: 0;
+    }
+
+    .foot-line {
+      --corner: 14px;
+      display: block;
+      position: absolute;
+      inset: auto 0 0;
+      height: 4px;
+      border-radius: 0 0 14px 14px;
+      background: linear-gradient(var(--color-primary) 0 0) no-repeat 0 0 /
+        calc(var(--corner) + (100% - 2 * var(--corner)) * var(--read)) 100% var(--color-border);
+      clip-path: inset(-20px 0 0 0 round 14px);
+    }
+
+    .tile .card-actions {
+      top: auto;
+      right: 0.5rem;
+      bottom: 0.625rem;
+    }
+
+    /* Beside the picture. */
+    .tile .bookmark-content:has(.top img) + .card-actions {
+      right: calc(76px + 1.375rem);
     }
   }
 

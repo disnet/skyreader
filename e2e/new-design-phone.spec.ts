@@ -269,3 +269,41 @@ test('Settings goes back to the old design, on a phone too', async ({ authedPage
   await page.goto('/home');
   await expect(page.getByRole('button', { name: 'Switch feed' })).toBeVisible();
 });
+
+test('a save swiped left is done, and right goes in a collection', async ({
+  authedPage: page,
+  testUser,
+}) => {
+  await save(testUser, 'Swiped Away');
+  await page.goto('/saved');
+  const card = page.getByRole('button', { name: /Swiped Away/ }).first();
+  await expect(card).toBeVisible();
+  const swipe = (by: number) =>
+    card.evaluate((el, by) => {
+      const { x, y } = el.getBoundingClientRect();
+      const send = (type: string, dx: number) => {
+        const at = new Touch({ identifier: 1, target: el, clientX: x + 150 + dx, clientY: y + 20 });
+        const touches = type === 'touchend' ? [] : [at];
+        const init = { bubbles: true, cancelable: true, touches, changedTouches: [at] };
+        el.dispatchEvent(new TouchEvent(type, init));
+      };
+      send('touchstart', 0);
+      for (let step = 1; step <= 5; step++) send('touchmove', (by * step) / 5);
+      send('touchend', by);
+    }, by);
+
+  // Not far enough does nothing.
+  await swipe(-40);
+  await swipe(110);
+  const picker = page.getByRole('dialog', { name: /collection/i });
+  await expect(picker).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(picker).toBeHidden();
+  await expect(card).toBeVisible();
+
+  await swipe(-110);
+  await expect(card).toBeHidden();
+  await expect(page.getByText("Done. It's on your Shelf")).toBeVisible();
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(card).toBeVisible();
+});

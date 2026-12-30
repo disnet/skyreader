@@ -1,6 +1,6 @@
 ---
 title: Saving and highlights
-description: Save articles from anywhere, highlight passages, write notes in the margin, and review and export what you keep.
+description: Save articles from anywhere, highlight passages, write notes in the margin, and look back at and export what you keep.
 ---
 
 Saving keeps an article, with its full text, in your [Library](/guide/your-library/) to read later. Highlighting marks the passages that matter, and a note in the margin says why. Both are private to you unless you choose to publish something.
@@ -154,7 +154,7 @@ Highlights are private and sync across your devices. Where your account supports
 
 ### Posting a highlight to Bluesky
 
-Choose **Post to Bluesky** on a highlight (under **Share** in the reader, the **⋯** menu on the **Highlights** page, or the review deck) to post it from your own account. The first time, Skyreader asks for permission to post for you.
+Choose **Post to Bluesky** on a highlight (under **Share** in the reader, the **⋯** menu on the **Highlights** page, or **Share** in **Look back**) to post it from your own account. The first time, Skyreader asks for permission to post for you.
 
 The passage goes out as an image (a text shot): the quote set in the article's type, its paragraphs and list items kept as they read in the article, signed with the article's title and site, with the quote itself as the image's description. Your note becomes the post's text, which you can edit before posting; the article's link rides in the text, and #hashtags and @mentions in it work as they do on Bluesky. Switch **Quote as** to **Text** to quote the passage in the text instead, with the article's link card. Either way the post holds 300 characters; a ring appears as you near the limit. Its text ends with a link to the article's discussion page, where anyone can see who else wrote about it, and that link counts toward the 300.
 
@@ -164,7 +164,7 @@ Once posted, it's a public Bluesky post like any other: manage it in Bluesky.
 
 ### Saving a highlight as an image
 
-To share a passage somewhere other than Bluesky (a group chat, Mastodon, a slide), choose **Download as image** on a highlight: under **Share** in the reader, the **⋯** menu on the **Highlights** page, or the review deck. You get the same picture a Bluesky post carries: the quote in a book serif on white, signed with the article's title and site. Your note isn't on it. On a computer it downloads, named after the article. On most phones the share sheet opens, so you can save it to your photos or send it straight on; if it doesn't open right away, tap **Share** on the message that appears, and if it still can't open, the image downloads instead.
+To share a passage somewhere other than Bluesky (a group chat, Mastodon, a slide), choose **Download as image** on a highlight: under **Share** in the reader, the **⋯** menu on the **Highlights** page, or **Share** in **Look back**. You get the same picture a Bluesky post carries: the quote in a book serif on white, signed with the article's title and site. Your note isn't on it. On a computer it downloads, named after the article. On most phones the share sheet opens, so you can save it to your photos or send it straight on; if it doesn't open right away, tap **Share** on the message that appears, and if it still can't open, the image downloads instead.
 
 Nothing is posted or published; the image is yours to use as you like. Very long passages are cut short with an ellipsis, as they are on Bluesky.
 
@@ -176,7 +176,7 @@ Click a highlight in the reader and choose **Share**, then **Connect on Semble**
 
 The **Highlights** page gathers every highlight in one place, on a card for each article. Choose an article's title to open it.
 
-Each highlight is one line, and a speech bubble marks the ones with a note. Choose a line to see the whole passage with its note, tags and buttons, and again to close it. **Expand all** opens them all at once. Highlights you've pinned sit above the cards instead, on a shelf of their own.
+Each passage is there to read, marked in yellow, with your note under it. Choose one to see the rest of a long passage, with its tags and buttons, and again to close it. **Expand all** opens them all at once. Highlights you've pinned are also on a shelf of their own at the top.
 
 Search your highlights and each match opens in full, so you can see where your words appear. You can also narrow the list to **Pinned**, **With notes**, **From rereads** (pieces you've [read more than once](/guide/your-library/#reading-it-again), each highlight marked with its reading), **On Margin**, a tag, or one source (on a phone, choose **Only this source** from a highlight's **⋯** menu). Sort the articles by their newest highlight, their oldest, or by title.
 
@@ -185,13 +185,13 @@ With a highlight open, you can:
 - **Pin** it, to keep the few that matter on the shelf at the top.
 - **Tag** it, to gather passages across articles. Tags are yours alone, on the highlight, and the picker suggests the tags you already use.
 - **Publish to Margin**, which makes it public there; on a pinned card it's in the **⋯** menu.
-- Use the **⋯** menu to narrow the page to its article, post it to Bluesky, take it out of review, or remove it.
+- Use the **⋯** menu to narrow the page to its article, post it to Bluesky, leave it out of **Look back**, or remove it.
 
-## The review deck
+## Look back
 
-The **Highlights** page's **Review** deck deals you a small handful at a time, so old highlights resurface instead of piling up. Each highlight carries a review intent: **soon**, **later**, **someday**, or **never** (kept, but out of rotation). A highlight from a piece you've read more than once says which reading it came from. A few keys drive the whole deck: arrow keys to move, `e` to edit the note, `o` to open the article.
+**Look back**, on the **Highlights** page and on Home, shows you a small handful of old highlights, one at a time, so they come back to you instead of piling up. Under each one you can write a note, pin it, share it or remove it. **See again…** says when it should come back: **soon**, **later**, **someday**, or **never** (kept, but it won't come up here). A highlight from a piece you've read more than once says which reading it came from. A few keys do it all: arrow keys to move, `e` to edit the note, `o` to open the article.
 
-![The review deck: one highlight at a time with Next and Later, and single-key shortcuts listed below](../../../assets/screenshots/review-deck.png)
+![Look back: one highlight at a time, with buttons to write a note, pin it, see it again and share it, and single-key shortcuts listed below](../../../assets/screenshots/review-deck.png)
 
 ## Exporting
 

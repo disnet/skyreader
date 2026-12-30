@@ -284,10 +284,10 @@ final class ReaderUITests: XCTestCase {
     XCTAssertTrue(after.waitForExistence(timeout: 5))
     XCTAssertTrue(after.label.hasPrefix("How bark heals"), after.label)
     sleep(1)
-    XCTAssertEqual(after.value as? String, "Loose", "going back from it hasn't kept it")
+    XCTAssertEqual(after.value as? String, "Not pinned", "going back from it hasn't kept it")
     snapshot("desk")
     // The strip's own is still there to be found, faded out.
-    let archives = app.buttons.matching(identifier: "Archive").allElementsBoundByIndex
+    let archives = app.buttons.matching(identifier: "finish").allElementsBoundByIndex
     try XCTUnwrap(archives.first(where: \.isHittable)).tap()
 
     // The next one takes its place, still small.
@@ -328,7 +328,7 @@ final class ReaderUITests: XCTestCase {
 
   func testATapShowsTheControlsAndTurningAPageHidesThem() {
     open("Walking")
-    let archive = app.buttons["Archive"]
+    let archive = app.buttons["finish"]
     XCTAssertTrue(archive.waitForNonExistence(timeout: 5))
     let frame = page.frame
     XCTAssertEqual(frame.minY, 0, "the text goes up past the clock")
@@ -439,11 +439,6 @@ final class ReaderUITests: XCTestCase {
     XCTAssertLessThan(readOn.frame.width, 100, "the page is in the corner")
     snapshot("in-the-corner")
 
-    let shelf = app.switches["Keep on your Shelf"]
-    XCTAssertEqual(shelf.value as? String, "Off")
-    shelf.tap()
-    XCTAssertEqual(shelf.value as? String, "On")
-
     row("Come back to this").tap()
     let month = app.buttons["In a month"]
     XCTAssertTrue(month.waitForExistence(timeout: 5))
@@ -552,7 +547,7 @@ final class ReaderUITests: XCTestCase {
     snapshot("listened")
 
     app.buttons["Stop listening"].tap()
-    XCTAssertTrue(app.buttons["Archive"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.buttons["finish"].waitForExistence(timeout: 5))
   }
 
   private func scrollInsteadOfPages() {
@@ -573,7 +568,7 @@ final class ReaderUITests: XCTestCase {
     open("Walking")
     scrollInsteadOfPages()
     for _ in 0..<3 { page.swipeUp() }
-    XCTAssertTrue(app.buttons["Archive"].waitForNonExistence(timeout: 5))
+    XCTAssertTrue(app.buttons["finish"].waitForNonExistence(timeout: 5))
     XCTAssertFalse(readOn.exists, "in the middle of the text, a pull up scrolls")
     snapshot("scrolling")
     let frame = page.frame
@@ -581,7 +576,7 @@ final class ReaderUITests: XCTestCase {
     // One long pull back: the page lifts early in it.
     at(0.5, 0.25).press(
       forDuration: 0.01, thenDragTo: at(0.5, 0.85), withVelocity: .slow, thenHoldForDuration: 0.3)
-    XCTAssertTrue(app.buttons["Archive"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.buttons["finish"].waitForExistence(timeout: 5))
     XCTAssertEqual(page.frame, frame, "the lift is only drawn")
     snapshot("scrolled-back")
     XCTAssertLessThanOrEqual(percentRead, before - 2, "it scrolled on")
@@ -610,7 +605,7 @@ final class ReaderUITests: XCTestCase {
   func testPullingOnAtTheEndStepsBack() {
     open("How bark heals")
     scrollInsteadOfPages()
-    XCTAssertTrue(app.buttons["Archive"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.buttons["finish"].waitForExistence(timeout: 5))
     at(0.5, 0.7).press(forDuration: 0.01, thenDragTo: at(0.5, 0.2))
     XCTAssertTrue(readOn.waitForExistence(timeout: 5))
     snapshot("end-of-text")
@@ -757,14 +752,14 @@ final class ReaderUITests: XCTestCase {
     open("Walking")
     snapshot("reading")
     tapThePage()
-    let archive = app.buttons["Archive"]
+    let archive = app.buttons["finish"]
     XCTAssertTrue(archive.waitForExistence(timeout: 5))
     archive.tap()
     XCTAssertTrue(row("How bark heals").waitForExistence(timeout: 5))
     XCTAssertFalse(row("Walking").exists)
 
-    app.buttons["show"].tap()
-    app.buttons["Archive"].tap()
+    // Straight to where it went.
+    app.buttons["Show"].tap()
     XCTAssertTrue(row("Salt & light").waitForExistence(timeout: 5))
     row("Salt & light").tap()
     XCTAssertTrue(app.buttons["Try again"].waitForExistence(timeout: 5))

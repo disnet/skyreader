@@ -75,16 +75,22 @@ The article is a web page inside the app; everything around it is native.
 - Deleting the account (`DeleteAccount`, from the account menu) clears the phone only once the server
   has said yes. If its answer was lost, whether the session still works is that answer
   (`Session.settleDeletion`).
-- The texts of what's still to read, and of the Shelf, are fetched after a sync and again when a
-  save's `updatedAt` is new. The archive's come when opened, and stay.
+- **The Shelf is every save, and the Queue is what's still to read**, with the web app's words and rules
+  (`frontend/.claude/rules/library.md`): **Done** is the `archived` state, never called archive or inbox.
+  Finishing saves goes through `LibraryPrompts.setDone` or `Done.finished`, so it always says the same and
+  offers Undo; only a post's own row in Feeds says "Out of your Queue". In the reader the button is read out as "Done with this" (`finishes`).
+- `shelved` is the Shelf's old rule: a book, a PDF, what's in a collection, or put there by hand. It only
+  decides whose texts are kept on the phone once they're done, and what's under **Kept** (`Library.kept`).
+- The texts of what's still to read, and of what's `shelved`, are fetched after a sync and again when a
+  save's `updatedAt` is new. The rest come when opened, and stay.
 - Their pictures follow, over Wi-Fi only and up to a gigabyte, as files beside the database. The
   page asks for each by one address (`skyreader-picture:`, answered by `PictureHandler`), so what
   was fetched ahead is what it shows; past the limit or off Wi-Fi they come when a text is opened.
   A web picture comes from its site, or else from the copy Skyreader kept; a book's own from its
-  file. They go when their text leaves the Inbox and Shelf.
+  file. They go when their save is done, unless it's `shelved`.
 - Search looks on the phone first, in the texts' words too (`words` in `LibraryStore`, made after a
   sync and before a search), then asks the server (`GET /api/search`), a Supporter's, which has the
-  archive's texts as well. What only it found goes under the rest, so nothing moves.
+  texts of what's done as well. What only it found goes under the rest, so nothing moves.
 - A page shared goes into the outbox before anything is sent, with its save's rkey already chosen.
   The share sheet sends it if it can, and otherwise the app's next sync does.
 - A link or a PDF or EPUB added in the app goes the same way (`ios/Skyreader/Upkeep/`). A file is
@@ -95,7 +101,7 @@ The article is a web page inside the app; everything around it is native.
   them have (`asOne`), and each change is an action for each of them.
 - The lists' covers are kept small, for as long as the save is (`LibraryStore.cover`). Those of what's to
   read are fetched ahead over Wi-Fi, and any other as it's shown, as are sites' icons (from the service
-  the web app uses), kept for all saves at once under `LibraryStore.icons`. An archived book's cover
+  the web app uses), kept for all saves at once under `LibraryStore.icons`. A finished book's cover
   waits for its text, which only comes when it's opened.
 - A place is kept to the letter on the phone, and shared as a paragraph when the reader leaves the
   text. The phone's own is used until the library's says something else.
@@ -117,8 +123,8 @@ The article is a web page inside the app; everything around it is native.
   back up a little shows it too, and on down hides it (`ReaderController.scrolled`).
 - **On the iPhone the page is a card on a ground** (`ReaderStage`, moved by `StepBack`). What shows
   the controls lifts it a little, and so does the end of the text: under it are its collections,
-  the time left and Archive. Pulled up from there, pinched, or pulled on at the end of the text, it
-  steps right back: tap to read on, flick up to archive. In pages, which nothing scrolls, pulling up
+  the time left and Done. Pulled up from there, pinched, or pulled on at the end of the text, it
+  steps right back: tap to read on, flick up when done with it. In pages, which nothing scrolls, pulling up
   anywhere does it. Pulled further, it goes into the corner. The top bar has only Back.
 - **What can be done with a save is on that ground** (`Ground`): the collections and buttons wanted
   most once the page is back, and the rest once it's in the corner. Appearance opens while the page
@@ -135,7 +141,7 @@ The article is a web page inside the app; everything around it is native.
   signing in again with `features` (`Session.allow`), and the new session takes the old one's place.
 - **Beside the page is the Desk** (`Desk` in the kit, `DeskCards`), by the web app's rules, kept on
   the phone. What's opened lies there loose (`loose`), drawn at a slight angle, and the next one
-  opened takes its place. Going on from it to another keeps it, and so does the pin on Home or the
+  opened takes its place. Going on from it to another keeps it, and so does Pin on Home or the
   switch under More. Not going back from a link's page to the one the link was in, and not a
   highlight only looked at. One screen shows them all in turn, each with a `ReaderController` of its
   own; the last few stay loaded. Everything a swipe does along it can also be done with a tap or a
@@ -149,7 +155,7 @@ The article is a web page inside the app; everything around it is native.
   until the reader goes on from it, their place and the Desk stay as they were.
 - **The page of all highlights** (`ios/Skyreader/Highlights/`, from Home's "See all") follows the web
   app's rules (`Highlights.swift` in the kit). A passage opens there as Home's does, from its own
-  `Listing`, and is only looked at. Unlike on the web, a pinned one is also still in the list. Look back is the web's review deck: five, dealt once, each seen
+  `Listing`, and is only looked at. A pinned one is also still in the list. Look back is the web's Look back (`HighlightReview`): five, dealt once, each seen
   when it's gone on from. The library has only saves' highlights, so one on a feed post that was
   never saved isn't there.
 - **Feeds is made of sites, not posts** (`ios/Skyreader/Feeds/`). Each site has a card with its latest

@@ -356,7 +356,7 @@
            "title": "A notebook fit for a walk", "domain": "example.org", "wordCount": 3600,
            "image": "https://example.org/walk.png",
            "description": "I made one that opens to today and forgets nothing. It took a weekend, and I have carried it since.",
-           "savedAt": "\(daysAgo(40))", "shelved": false, "archivedAt": null, "tags": [],
+           "savedAt": "\(daysAgo(40))", "shelved": true, "archivedAt": null, "tags": [],
            "readings": [], "highlights": [], "collections": [],
            "resurfaceAt": \(isForHome ? "1795500000000" : "null"),
            "progress": {"paragraphIndex": 11, "totalParagraphs": 40, "lastReadAt": 1795000000000}},

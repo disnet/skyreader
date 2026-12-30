@@ -222,13 +222,15 @@ struct ReaderScreen: View {
   /// Off it goes, for the next on the Desk or the list under it, with a way to undo that.
   private func archive() {
     guard let save = reader.save else { return }
-    if save.isArchived { return library.perform(.archive(save: save.rkey, false)) }
+    if save.isArchived { return prompts.setDone(save, false, in: library) }
     let (next, side) = nextOnDesk
     let place = library.desk.pieces.firstIndex(of: save.rkey)
     let wasLoose = library.desk.loose == save.rkey
     step.leave(past: layout.height) {
       library.perform(.archive(save: save.rkey, true))
-      prompts.done = Done("Archived") {
+      prompts.done = .finished {
+        // Deleted since: there's nothing to put back.
+        guard library.library.saves[save.rkey] != nil else { return }
         library.perform(.archive(save: save.rkey, false))
         if let place { library.changeDesk { $0.putBack(save.rkey, at: place, loose: wasLoose) } }
         // Unless they've begun to read the next one, or gone back to the list.

@@ -34,8 +34,8 @@ extension Save {
   /// Changes when the text may have.
   var textVersion: String { updatedAt ?? "" }
 
-  /// What's still to be read, and what was kept to come back to, is on the phone. The rest of
-  /// the archive comes when it's opened.
+  /// What's still to be read, and what's there to come back to (books, PDFs, what's in a collection
+  /// or kept by hand: `shelved`), is on the phone. The rest of what's done comes when it's opened.
   var wantsText: Bool { !isArchived || shelved }
 }
 

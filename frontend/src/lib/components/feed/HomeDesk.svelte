@@ -63,19 +63,22 @@
 </script>
 
 <section aria-label="Your Desk">
-  <div class="top">
-    <h2>The Desk</h2>
-    {#if scroll !== null}
-      <button
-        type="button"
-        class="quiet"
-        title="Take the closed ones off your Desk"
-        onclick={clear}
-      >
-        Clear the closed ones
-      </button>
-    {/if}
-  </div>
+  <!-- On a phone the pages say it by themselves. -->
+  {#if !swiped}
+    <div class="top">
+      <h2>The Desk</h2>
+      {#if scroll !== null}
+        <button
+          type="button"
+          class="quiet"
+          title="Take the closed ones off your Desk"
+          onclick={clear}
+        >
+          Clear the closed ones
+        </button>
+      {/if}
+    </div>
+  {/if}
   <ul class="strip" class:swiped bind:clientWidth={width} bind:this={strip}>
     {#each pieces.slice(0, layout.open) as piece (piece.key)}
       <li class:loose={piece.loose}>

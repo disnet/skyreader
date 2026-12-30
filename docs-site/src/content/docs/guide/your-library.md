@@ -16,7 +16,7 @@ So when you finish something, choose **Done**. It leaves the Queue, and it's sti
 
 Everything you save starts here. The list is divided by when you saved things, from **Today** to **More than a year ago**, and anything you're partway through shows how much is left. To put the oldest first, choose **Newest** above the list on a computer, or tap **Queue** at the top of the page on a phone.
 
-**Done** is in each item's **⋯** menu, in the reader, and on the `e` key. A note says where the piece went, with **Undo**, and **Show** to go and see it.
+**Done** is in each item's **⋯** menu, in the reader, and on the `e` key. On a phone, swipe a piece left for **Done**, or right to add it to a collection. A note says where the piece went, with **Undo**, and **Show** to go and see it.
 
 If you change your mind later, find the piece on your Shelf and choose **Put back in the Queue** from its **⋯** menu.
 
@@ -54,7 +54,7 @@ Collections group what's on your Shelf, like a course's readings or a project's 
 
 To make one, choose **New collection**, after the last pile on the Shelf. Then add items with **Add to collection**, from their **⋯** menu in the Queue or on the Shelf, or tick one in the [Save panel](/guide/saving-and-highlights/#filing-a-save) on an article's card or in the reader, where you can also start a new one. An item can be in more than one collection. A collection keeps its own order (**Move up** and **Move down** in the item menu) and can carry a short description.
 
-Each collection also shows on [Home](/guide/reading/#home) as its own lane; **Customize** there hides or moves it.
+A collection you pin also has its own lane on [Home](/guide/reading/#home); **Arrange Home** there hides or moves it, or adds one you haven't pinned.
 
 To change their order, choose **Move left** or **Move right** from a pile's **⋯** menu, or, with a mouse, drag the pile to where you want it. The same menu has **Edit**, for its name and description, and **Pin to the front**. Pinned collections also come first when you add something to a collection.
 
@@ -113,7 +113,7 @@ Any linked Semble or Margin collection can also be read as a [reading room](/gui
 
 When someone on [Semble](https://semble.so) connects something to an article you've saved, the save shows a small **new** mark in the Queue and on the Shelf. It works for anything in your Library, whether or not you use Semble yourself.
 
-**Home** gathers these in a **New connections** lane: each item shows who connected what to it, how (supports, opposes, related, and so on), and their notes. If a note is cut off, **Show full note** opens it in full. **Customize** can hide or move the lane. Choose a connection to open it in a new tab, save it, or connect back with a connection of your own, or choose the article's title to keep reading where you left off.
+**Home** gathers these in a **New connections** lane: each item shows who connected what to it, how (supports, opposes, related, and so on), and their notes. If a note is cut off, **Show full note** opens it in full. **Arrange Home** can hide or move the lane. Choose a connection to open it in a new tab, save it, or connect back with a connection of your own, or choose the article's title to keep reading where you left off.
 
 The article's discussion also starts on **Connections**, with the new ones marked. They stay marked until you mark them seen: with the check on the item, **Mark as seen** in the discussion, or **Mark all seen** on the lane. Your own connections never count as new.
 
@@ -128,7 +128,7 @@ What you'll hear about:
 - **People sharing it.** New posts linking it on Bluesky, comments on [Leaflet](/words/), blog notes, and notes or highlights on [Margin](/words/). Checked about once a day.
 - **New citations**, for a paper with a DOI (the ID most journals and arXiv give a paper). Checked about once a week, using [OpenAlex](https://openalex.org), an open index of scholarly works. To see what already cites a paper, open it: its Discussion has a [Cited by](/guide/reading/#papers-cited-by) tab.
 
-Updates gather in an **Updates on what you're watching** lane on **Home**, where **Customize** can hide or move it. Each item says who shared it or which paper cited it, with a link to read it. The item also wears a small **new** mark in the Queue and on the Shelf, and the bell shows one note a day when something you watch has news. Updates stay until you clear them, with the check on the item or **Mark all seen** on the lane.
+Updates gather in an **Updates on what you're watching** lane on **Home**, where **Arrange Home** can hide or move it. Each item says who shared it or which paper cited it, with a link to read it. The item also wears a small **new** mark in the Queue and on the Shelf, and the bell shows one note a day when something you watch has news. Updates stay until you clear them, with the check on the item or **Mark all seen** on the lane.
 
 The first check only takes stock, so switching Watch on never fills the lane with what was already there. Watching is private: nobody can see what you watch. New connections from Semble come to every save without watching, in their own lane.
 

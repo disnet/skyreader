@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Customize Home: the one place for every Home setting. Where the app opens
+  // Arrange Home: the one place for every Home setting. Where the app opens
   // and how the lane tiles are packed, then each section: show or hide it, and
   // drag it by its grip to reorder. Edits apply as they're made (Home re-flows
   // behind the dialog), so there's nothing to save or cancel.
@@ -136,7 +136,7 @@
   onpointercancel={dragId ? endDrag : undefined}
 />
 
-<Modal {open} {onclose} title="Customize Home" icon="sliders" maxWidth="440px">
+<Modal {open} {onclose} title="Arrange Home" icon="sliders" maxWidth="440px">
   <div class="settings">
     <label class="setting">
       <span class="setting-label">Opens to</span>
