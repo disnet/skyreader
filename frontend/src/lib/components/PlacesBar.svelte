@@ -35,7 +35,7 @@
       {@const besides = besideStore.offered && place !== 'home'}
       <a
         class="place"
-        class:lit={toastStore.place === place}
+        class:lit={toastStore.hangsFrom === place}
         data-place={place}
         {href}
         aria-current={current === place && !(besideStore.offered && besideStore.place)

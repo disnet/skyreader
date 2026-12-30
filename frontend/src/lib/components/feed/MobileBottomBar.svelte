@@ -114,7 +114,7 @@
       {#each PLACES as { place, label, href, icon } (place)}
         <a
           {href}
-          class:lit={toastStore.place === place}
+          class:lit={toastStore.hangsFrom === place}
           data-place={place}
           aria-current={current === place ? 'page' : undefined}
           onclick={(e) => goTo(e, href)}

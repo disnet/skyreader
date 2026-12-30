@@ -25,6 +25,7 @@ interface Toast {
 
 let nextId = 0;
 let toasts = $state<Toast[]>([]);
+let hangsFrom = $state<Place>();
 
 function add(message: string, place?: Place): number {
   const id = nextId++;
@@ -60,9 +61,12 @@ export const toastStore = {
   get toasts() {
     return toasts;
   },
-  /** The place the newest one is about: lit in the bar while it's up. */
-  get place() {
-    return toasts.at(-1)?.place;
+  /** The place the newest one points at just now, lit in the bar. Toast.svelte says. */
+  get hangsFrom() {
+    return hangsFrom;
+  },
+  set hangsFrom(place: Place | undefined) {
+    hangsFrom = place;
   },
   add,
   update,

@@ -6,6 +6,7 @@
   import { bottomBarInset } from '$lib/stores/bottomBarInset.svelte';
   import { mobileStore } from '$lib/stores/mediaQuery.svelte';
   import { newDesign } from '$lib/stores/newDesign.svelte';
+  import type { Place } from '$lib/utils/newDesign';
   import { safeHref } from '$lib/utils/sanitize';
   import Icon from './Icon.svelte';
 
@@ -16,7 +17,8 @@
 
   // In the new design a message hangs from the bar of places, under the place
   // it's about (over it on a phone, where the bar is at the bottom). With no bar
-  // in sight it lies low in the middle.
+  // in sight it lies in the bottom corner, or on a phone low in the middle. Also
+  // while reading, where the page's own buttons are right under the bar.
   const EDGE = 12;
   const NIB = 12;
   let width = $state(0);
@@ -33,22 +35,18 @@
     return !!top && el.contains(top);
   }
 
-  function findBar(): typeof bar {
+  function findBar(about?: Place): typeof bar {
     const none = { under: null, x: null };
     const nav = [...document.querySelectorAll('nav[aria-label="Places"]')].find(
       (el) => el.getBoundingClientRect().width > 0
     );
     if (!nav) return none;
+    if (document.body.classList.contains('reader-open')) return none;
     const phone = mobileStore.isMobile;
     // A phone's bar slides away, and says so by its claim on the edge. The one at
-    // the top is covered by some pages (a book, full screen).
-    if (
-      phone
-        ? !bottomBarInset.height || document.body.classList.contains('reader-open')
-        : !inSight(nav)
-    )
-      return none;
-    const place = toastStore.place && nav.querySelector(`[data-place="${toastStore.place}"]`);
+    // the top can be covered by a dialog.
+    if (phone ? !bottomBarInset.height : !inSight(nav)) return none;
+    const place = about && nav.querySelector(`[data-place="${about}"]`);
     // The top bar scrolls sideways when it's short of room.
     const x = place && (phone || inSight(place)) ? middle(place.getBoundingClientRect()) : null;
     return { under: phone ? null : nav.getBoundingClientRect().bottom, x };
@@ -57,16 +55,23 @@
   let up = $derived(toastStore.toasts.length > 0);
   $effect(() => {
     if (!up) return;
-    void [toastStore.place, page.url, width, newDesign.on, bottomBarInset.height];
-    const find = () => (bar = findBar());
+    const newest = toastStore.toasts.at(-1);
+    void [newest?.state, page.url, width, newDesign.on, bottomBarInset.height];
+    const find = () => {
+      bar = findBar(newest?.place);
+      toastStore.hangsFrom = bar.x === null ? undefined : newest?.place;
+    };
     find();
-    // Opening the reader, or its full screen.
+    // The reader opening, or a dialog closing.
     const seen = new MutationObserver(find);
-    seen.observe(document.body, { attributeFilter: ['class'] });
-    return () => seen.disconnect();
+    seen.observe(document.body, { attributeFilter: ['class'], childList: true });
+    return () => {
+      seen.disconnect();
+      toastStore.hangsFrom = undefined;
+    };
   });
 
-  let x = $derived(bar.x ?? width / 2);
+  let x = $derived(bar.x ?? (bar.under === null && !mobileStore.isMobile ? width : width / 2));
   const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
   const left = (id: number) => {
     const w = widths[id] ?? 0;
@@ -186,6 +191,8 @@
     align-items: center;
     gap: 0.625rem;
     box-sizing: border-box;
+    /* Its margin places it, and mustn't narrow it. */
+    width: max-content;
     max-width: min(26rem, calc(100vw - 1.5rem));
     min-height: 44px;
     padding: 0.25rem 1.125rem 0.25rem 1rem;

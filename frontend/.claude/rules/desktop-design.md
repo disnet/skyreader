@@ -45,7 +45,8 @@ old toolbar's slot, which is moved to the top of the scroller and is empty other
 switcher (`NavigationDropdown`, `g`): that's the old design's.
 
 A toast hangs from the bar (`Toast.svelte`), under the place it's about: `toastStore.add(message, place)`,
-or no place for one that's about none, such as a copied link. It finds the bar in the page, so both bars keep
+or no place for one that's about none, such as a copied link. While reading it lies in the corner instead, off the
+page's own buttons (on a phone, low in the middle). It finds the bar in the page, so both bars keep
 `aria-label="Places"` and each link its `data-place`. `add` alone is a spinner that stays: follow it with `update`.
 
 Home, sites in Feeds, the Queue, the Shelf and Highlights have no sheet. A page holding `.lies-on-ground` lies on the ground itself:

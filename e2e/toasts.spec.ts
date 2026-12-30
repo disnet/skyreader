@@ -64,22 +64,25 @@ test.describe('on a wide screen', () => {
     await pointsAt(page, 'Queue', 'under');
   });
 
-  test('in full screen, with no bar, it lies low in the middle', async ({
+  test('it leaves the bar for the corner when a page opens, off the page’s own buttons', async ({
     authedPage: page,
     testUser,
-    context,
   }) => {
-    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     await save(testUser, 'Owls');
+    await save(testUser, 'Moss');
     await page.goto('/saved');
+    await choose(page, 'Moss', 'Delete');
+    await pointsAt(page, 'Queue', 'under');
     await card(page, 'Owls').locator('.bookmark-content').click();
-    await page.getByRole('button', { name: 'Full screen' }).click();
-    await fromMore(page, 'Share', 'Copy link');
-    await expect(toast(page)).toContainText('Link copied');
-    const box = (await toast(page).boundingBox())!;
+    await expect
+      .poll(async () => {
+        const box = await toast(page).boundingBox();
+        return box && [Math.round(1440 - box.x - box.width), box.y > 800];
+      })
+      .toEqual([12, true]);
     await expect(page.locator('.toast .nib')).toHaveCount(0);
-    expect(Math.abs(box.x + box.width / 2 - 720)).toBeLessThan(2);
-    expect(box.y).toBeGreaterThan(800);
+    await fromMore(page, 'Share');
+    await expect(page.getByRole('menuitem', { name: 'Copy link' })).toBeVisible();
   });
 });
 
@@ -90,9 +93,22 @@ test.describe('on a phone', () => {
     await save(testUser, 'Owls');
     await save(testUser, 'Moss');
     await page.goto('/saved');
+    // Every width it's drawn at: it mustn't open squeezed and grow.
+    await page.evaluate(() => {
+      const seen = ((window as unknown as { widths: Set<number> }).widths = new Set());
+      const look = () => {
+        const el = document.querySelector<HTMLElement>('.toast');
+        if (el) seen.add(el.offsetWidth);
+        requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    });
     await choose(page, 'Owls', 'Done');
     await expect(toast(page)).toContainText("Done. It's on your Shelf");
     await pointsAt(page, 'Shelf', 'over');
+    expect(
+      await page.evaluate(() => (window as unknown as { widths: Set<number> }).widths.size)
+    ).toBe(1);
     const box = (await toast(page).boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(390);
