@@ -17,7 +17,10 @@ export function sameParagraph(
   const order = [...was.keys()].sort(
     (a, b) => Number(a > at) - Number(b > at) || Math.abs(a - at) - Math.abs(b - at)
   );
-  for (const from of order) {
+  // A line that repeats ("Read more") could be any of its copies: a last resort.
+  const once = (list: string[], text: string) => list.indexOf(text) === list.lastIndexOf(text);
+  const sure = order.filter((i) => once(was, was[i]) && once(now, was[i]));
+  for (const from of [...sure, ...order]) {
     let to = -1;
     now.forEach((text, i) => {
       if (text === was[from] && (to < 0 || Math.abs(i - from) < Math.abs(to - from))) to = i;

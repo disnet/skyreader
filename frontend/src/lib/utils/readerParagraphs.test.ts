@@ -17,11 +17,10 @@ describe('sameParagraph', () => {
     expect(sameParagraph(['x', 'y', 'c'], 0, ['c', 'd'])).toEqual({ from: 2, to: 0 });
   });
 
-  it('takes the nearest of paragraphs that read the same', () => {
-    expect(sameParagraph(['a', '* * *', 'b', '* * *'], 3, ['a', '* * *', 'b', '* * *'])).toEqual({
-      from: 3,
-      to: 3,
-    });
+  it('goes by a paragraph that reads like no other, else the nearest copy', () => {
+    const now = ['new', 'new', 'a', 'more', 'b', 'more'];
+    expect(sameParagraph(['a', 'more', 'b', 'more'], 1, now)).toEqual({ from: 0, to: 2 });
+    expect(sameParagraph(['more', 'more'], 1, ['more', 'more'])).toEqual({ from: 1, to: 1 });
   });
 
   it('says so when the texts share nothing', () => {

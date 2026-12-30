@@ -130,6 +130,36 @@ test('a picture above it that loads late does not push it down', async ({
   expect(Math.abs((await topOf(page, 29)) - before)).toBeLessThanOrEqual(2);
 });
 
+test('someone who scrolls on is not pulled back by a late picture', async ({
+  authedPage: page,
+  testUser,
+}) => {
+  let send!: () => void;
+  const sent = new Promise<void>((resolve) => (send = resolve));
+  await page.route('**/late.svg', async (route) => {
+    await sent;
+    await route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="400"></svg>',
+    });
+  });
+  const picture = '<p><img src="https://example.com/late.svg"></p>';
+  await open(page, testUser, paragraphs(0, 25) + picture + paragraphs(25, 80));
+  await saveButton(page).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await saveButton(page).tap();
+  await expect(page.locator('.reader-body p').nth(79)).toBeAttached();
+  // As a flick already under way does: no new touch.
+  await overlay(page).evaluate((el) => (el.scrollTop += 600));
+  const there = await scrollTop(page);
+  await page.waitForTimeout(300);
+  send();
+  await expect
+    .poll(() => page.locator('.reader-body img').evaluate((el) => el.clientHeight))
+    .toBeGreaterThan(300);
+  await page.waitForTimeout(200);
+  expect(await scrollTop(page)).toBe(there);
+});
+
 test('saving from under the page keeps the place too', async ({ authedPage: page, testUser }) => {
   await open(page, testUser, `<h2>A heading the feed left out</h2>${paragraphs(0, 80)}`);
   await overlay(page).evaluate((el) => (el.scrollTop = 1500));

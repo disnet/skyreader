@@ -627,13 +627,13 @@
   // reader shows when and how the body it's reading was captured. Account-only
   // and online-only; a save with none (from before captures were kept, or still
   // being kept) shows nothing.
-  let captureSaveRkey = $derived(
-    readerItem.type === 'saved'
-      ? readerItem.item.rkey || null
-      : readerItem.type === 'article' && lazyArticleIsSavedCopy
-        ? (savesStore.getByGuid(readerItem.item.guid)?.rkey ?? null)
-        : null
-  );
+  let captureSaveRkey = $derived.by(() => {
+    if (readerItem.type === 'saved') return readerItem.item.rkey || null;
+    if (readerItem.type !== 'article' || !lazyArticleIsSavedCopy) return null;
+    // Without a uri the server doesn't have it yet, nor its captures.
+    const save = savesStore.getByGuid(readerItem.item.guid);
+    return save?.uri ? save.rkey : null;
+  });
   let captures = $state.raw<SavedSnapshot[]>([]);
   $effect(() => {
     captures = [];
@@ -2585,6 +2585,7 @@
         // The scroll-driven progress bar + paragraph position restore only apply
         // to scroll mode; paged mode handles its own page restore (see above).
         if (paged) return;
+        holdPlace?.();
         // Re-measure now that the (possibly lazily-loaded) body has settled, so
         // the bar reflects the current scroll position immediately.
         updateReadingProgress();
@@ -2974,6 +2975,7 @@
     return untrack(holdPlaceInNewText);
   });
 
+  let holdPlace: (() => void) | null = null;
   function holdPlaceInNewText() {
     const el = overlayEl;
     const body = readerBodyEl;
@@ -2991,30 +2993,37 @@
     const at = before.findIndex((p) => inPage(p.getBoundingClientRect().bottom) > 4);
     const end = inPage(body.getBoundingClientRect().bottom);
 
+    if (at < 0 && end > 4) return;
+
     const holding = new AbortController();
-    const { signal } = holding;
-    void tick().then(() => {
-      if (signal.aborted || itemKey !== key) return;
+    // Called once the new text is in and followed, or the jump would count as reading.
+    holdPlace = () => {
+      holdPlace = null;
       const now = detectReaderParagraphs();
       const texts = was.map((p) => p.text);
       const same = at < 0 ? null : sameParagraph(texts, at, now.map(textOf));
       if (at >= 0 && !same) return;
+      let held = el.scrollTop;
       const hold = () => {
+        // They've scrolled on since.
+        if (Math.abs(el.scrollTop - held) > 1) return holding.abort();
         const moved = same
           ? topOf(now[same.to]) - was[same.from].top
           : inPage(body.getBoundingClientRect().bottom) - end; // past the text
         if (Math.abs(moved) < 1) return;
-        paragraphTracking.jumpTo(el.scrollTop + moved);
-        lastScrollY = el.scrollTop;
+        // Someone who was reading has their place counted anew in the new text.
+        if (paragraphTracking.readerMoved) el.scrollTop += moved;
+        else paragraphTracking.jumpTo(el.scrollTop + moved);
+        held = lastScrollY = el.scrollTop;
       };
       hold();
-      // Pictures above it still arrive, until the reader does something.
-      body.addEventListener('load', hold, { capture: true, signal });
-      for (const type of ['pointerdown', 'wheel', 'keydown']) {
-        window.addEventListener(type, () => holding.abort(), { capture: true, signal });
-      }
-    });
-    return () => holding.abort();
+      // Pictures above it still arrive.
+      body.addEventListener('load', hold, { capture: true, signal: holding.signal });
+    };
+    return () => {
+      holdPlace = null;
+      holding.abort();
+    };
   }
 
   // Making room for another page, or getting it back, reflows the text.
