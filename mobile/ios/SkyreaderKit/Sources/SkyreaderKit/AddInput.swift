@@ -22,7 +22,7 @@ public enum AddInput: Hashable, Sendable {
     } else if text.hasPrefix("@") {
       let id = String(text.dropFirst())
       // Anything more than a name could be an address of something else.
-      let isHandle = SharedPage.address(in: id) != nil && !id.contains(/[\/?#:]/)
+      let isHandle = SharedPage.address(in: id) == "https://" + id && !id.contains(/[\/?#:]/)
       self = isHandle ? .person(id) : .words
     } else if text.wholeMatch(of: /[^\s\/?#:@]+\.bsky\.social/.ignoresCase()) != nil {
       self = .person(text)
@@ -79,12 +79,11 @@ public enum AddInput: Hashable, Sendable {
 }
 
 extension LibraryModel {
-  /// What's on a page, before it's saved. Nil if Skyreader can't read it; the link can still be
-  /// saved. Throws when that isn't known.
-  public func look(at address: String) async throws -> SharedPage.Article? {
+  /// What's on a page, before it's saved. Throws `SkyreaderError.blocked` if its site won't let
+  /// Skyreader read it; the link can be saved whatever this says.
+  public func look(at address: String) async throws -> SharedPage.Article {
     do {
-      guard let page = try await client.read(address), page.isReadable else { return nil }
-      return page
+      return try await client.extract(address)
     } catch SkyreaderError.signedOut {
       onSignedOut?()
       throw SkyreaderError.signedOut

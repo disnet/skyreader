@@ -26,6 +26,8 @@ public enum SkyreaderError: Error, Equatable, Sendable {
   case fileRefused(String)
   /// The page was, as this save.
   case alreadySaved(rkey: String)
+  /// The page's site turns away anything that isn't a reader's own browser.
+  case blocked
   /// An answer the app can't read.
   case unreadable
 }
@@ -156,6 +158,7 @@ public struct SkyreaderClient: Sendable {
         {
           throw SkyreaderError.fileRefused(reason)
         }
+        if body?.blocked == true { throw SkyreaderError.blocked }
         let message = body?.error
         throw SkyreaderError.http(status: status, message: message)
       }
@@ -184,6 +187,7 @@ private struct ErrorBody: Decodable {
   var error, rkey, message: String?
   /// Worth asking again at once. Not when it's something else that's down.
   var retryable: Bool?
+  var blocked: Bool?
 }
 
 // MARK: Signing in (backend/src/routes/native-auth.ts)

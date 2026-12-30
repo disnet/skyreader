@@ -23,7 +23,7 @@ struct LibraryScreen: View {
   @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverOn
   @State private var isLosingChanges = false
   /// What was found in Add to Skyreader, to be opened once that has gone.
-  @State private var added: String?
+  @State private var readAdded: (() -> Void)?
   @Environment(\.scenePhase) private var scenePhase
 
   init(reader: Reader) {
@@ -152,7 +152,16 @@ struct LibraryScreen: View {
       .overlay { OpenedPage(home: home) }
       .overlay(alignment: .bottom) { undo }
       .sheet(item: $prompts.filing) { FilingSheet(filing: $0) }
-      .sheet(item: $prompts.adding, onDismiss: readAdded) { AddSheet($0) { added = $0.rkey } }
+      .sheet(item: $prompts.adding) {
+        readAdded?()
+        readAdded = nil
+      } content: { adding in
+        AddSheet(adding) { save in
+          let rkey = save.rkey
+          // It has no place to grow out of.
+          readAdded = { (adding.read ?? { home.open($0, at: .desk($0)) })(rkey) }
+        }
+      }
       .animation(.easeOut(duration: 0.25), value: prompts.done?.id)
       .environment(model)
       .environment(feeds)
@@ -198,12 +207,6 @@ struct LibraryScreen: View {
           time.end()
         }
       }
-  }
-
-  private func readAdded() {
-    guard let added else { return }
-    self.added = nil
-    home.openInstead(added)
   }
 
   private var tabs: some View {

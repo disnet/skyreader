@@ -140,8 +140,8 @@ struct DeskPicker: View {
             AddressCard(
               input: input, submissions: submissions, read: { choose($0.rkey) }, saved: close,
               follow: {
-                prompts.adding = Adding(text: sought, isToFollow: true)
-                close()
+                // Over this, which something added there can then be read from.
+                prompts.adding = Adding(text: sought, isToFollow: true, read: choose)
               }
             )
             .id(input)

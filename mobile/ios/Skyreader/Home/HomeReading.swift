@@ -90,12 +90,6 @@ final class HomeReading {
     open(Piece(rkey: post.post.id, spot: post.spot, post: post))
   }
 
-  /// Something that was just added, over whatever is open. It has no place to grow out of.
-  func openInstead(_ rkey: String) {
-    if piece != nil { end() }
-    open(rkey, at: .desk(rkey))
-  }
-
   private func open(_ piece: Piece) {
     guard self.piece == nil else { return }
     aimed = piece.spot

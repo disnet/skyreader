@@ -7,7 +7,7 @@ import SwiftUI
 /// server keeps what it read for the save.
 struct AddressCard: View {
   let input: AddInput
-  /// Goes up with the keyboard's button, which does the first thing here.
+  /// Goes up with the keyboard's button, which reads a page. A site's name may be a search too.
   let submissions: Int
   let read: (Save) -> Void
   /// What to do once it's saved, with nothing to open.
@@ -24,7 +24,7 @@ struct AddressCard: View {
   @State private var isOpening = false
   @State private var isShown = true
 
-  private enum Note { case unreadable, offline, full }
+  private enum Note { case blocked, offline, waiting, full }
 
   private var address: String? {
     switch input {
@@ -58,7 +58,8 @@ struct AddressCard: View {
     .frame(maxWidth: .infinity, alignment: .leading)
     .accessibilityElement(children: .contain)
     .task { await look() }
-    .onChange(of: submissions) { if isPage, !isOpening, note != .offline { readNow() } }
+    .onChange(of: submissions) { if isPage, !isOpening { readNow() } }
+    .onChange(of: note) { if let note { announce(words(note)) } }
     .onAppear { isShown = true }
     .onDisappear { isShown = false }
   }
@@ -67,7 +68,7 @@ struct AddressCard: View {
     if !isPage {
       Button("Follow", action: follow).buttonStyle(.borderedProminent)
         .accessibilityIdentifier("address-follow")
-    } else if there != nil || note != .offline {
+    } else {
       Button(action: readNow) {
         Text("Read now").opacity(isOpening ? 0 : 1).overlay { if isOpening { ProgressView() } }
       }
@@ -104,16 +105,18 @@ struct AddressCard: View {
 
   private func minutes(_ words: Int) -> Int? { words > 0 ? max(1, (words + 100) / 200) : nil }
 
-  private func words(_ note: Note) -> LocalizedStringKey {
+  private func words(_ note: Note) -> String {
     switch note {
-    case .unreadable:
-      "Skyreader can’t read that page by itself. You can still save the link, or open it in Safari and share it to Skyreader to keep its text."
-    case .offline:
-      isWaiting
-        ? "You’re offline. It will be in your Queue once you’re connected."
-        : "You’re offline. You can save it now, and it will come once you’re connected."
+    case .blocked:
+      "That site blocks automated readers. You can still save the link, or open it in Safari and share it to Skyreader to keep its text."
+    case .offline: "You’re offline. You can save it now, and it will come once you’re connected."
+    case .waiting: "It’s saved on your phone, and will be in your Queue once Skyreader has it."
     case .full: "Your phone couldn’t store that. It may be out of space."
     }
+  }
+
+  private func announce(_ words: String) {
+    AccessibilityNotification.Announcement(words).post()
   }
 
   private func look() async {
@@ -131,8 +134,10 @@ struct AddressCard: View {
       let page = try await model.look(at: address)
       guard !Task.isCancelled else { return }
       self.page = page
-      if page == nil { note = .unreadable }
-    } catch is URLError {
+      if let title = page.title { announce(title) }
+    } catch SkyreaderError.blocked {
+      if !Task.isCancelled { note = .blocked }
+    } catch let error as URLError where error.code != .timedOut {
       if !Task.isCancelled { note = .offline }
     } catch {
       // The save finds out for itself.
@@ -142,6 +147,9 @@ struct AddressCard: View {
   private func readNow() {
     guard let address else { return }
     if let there = model.save(of: address) { return read(there) }
+    note = nil
+    // If it was only just deleted, that has to go first.
+    prompts.done = nil
     guard model.save(address, called: page?.title ?? "") else {
       note = .full
       return
@@ -150,14 +158,15 @@ struct AddressCard: View {
     Task {
       await model.sync()
       isOpening = false
+      isWaiting = model.isWaiting(address)
       let save = model.save(of: address)
       if !isShown {
         // Put away meanwhile, it's only saved.
         if save != nil { prompts.done = Done("Saved to your Queue") }
       } else if let save {
         read(save)
-      } else if model.isWaiting(address) {
-        (isWaiting, note) = (true, .offline)
+      } else if isWaiting {
+        note = .waiting
       }
     }
   }

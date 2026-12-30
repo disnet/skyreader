@@ -230,6 +230,9 @@ final class HomeUITests: XCTestCase {
       }
       empty.tap()
       XCTAssertTrue(find.waitForExistence(timeout: 5))
+      type(address)
+    }
+    func type(_ address: String) {
       find.tap()
       find.typeText(address)
     }
@@ -255,7 +258,11 @@ final class HomeUITests: XCTestCase {
     snapshot("find-site-follow")
     app.navigationBars.buttons["Done"].tap()
 
-    look(for: "https://example.com/bark")
+    // Back in Find, as it was left.
+    let clear = app.buttons["Clear"]
+    XCTAssertTrue(clear.waitForExistence(timeout: 5))
+    clear.tap()
+    type("https://example.com/bark")
     XCTAssertTrue(read.waitForExistence(timeout: 5))
     XCTAssertFalse(save.exists)
     snapshot("find-saved-already")

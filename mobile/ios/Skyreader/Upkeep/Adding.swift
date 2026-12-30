@@ -8,6 +8,8 @@ struct Adding: Identifiable {
   var text = ""
   /// Even if it looks like a page, it's to be followed.
   var isToFollow = false
+  /// Where a page is read that's added there. Nil for over the tabs.
+  var read: ((String) -> Void)?
 }
 
 struct AddButton: View {
@@ -58,7 +60,9 @@ struct AddSheet: View {
     let query = text.trimmingCharacters(in: .whitespacesAndNewlines)
     switch input {
     case .empty: return nil
-    case .words: return query.count > 1 ? .name(query) : nil
+    case .words:
+      let name = query.trimmingPrefix("@")
+      return name.count > 1 ? .name(String(name)) : nil
     case .link: return toFollow == text ? .places(input.places) : nil
     // "Node.js" may be a name too.
     case .site: return query.contains("/") ? .places(input.places) : .name(query)
@@ -103,8 +107,6 @@ struct AddSheet: View {
           "Paste a link, site or @name", text: $text, id: "add-field", isReady: text.isEmpty,
           offersPaste: true
         )
-        .textInputAutocapitalization(.never).autocorrectionDisabled()
-        .keyboardType(.webSearch)
         .onSubmit { submissions += 1 }
         .padding(.horizontal, 20).padding(.vertical, 6)
       }

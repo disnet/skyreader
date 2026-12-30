@@ -21,6 +21,17 @@ final class AddInputTests: XCTestCase {
       .link("https://bsky.app/profile/ada.example/post/3abc", by: "ada.example"))
   }
 
+  func testWhatFollowsTheAddressIsLeftOut() {
+    for (text, url) in [
+      ("See https://example.com/one.", "https://example.com/one"),
+      ("Read this (https://example.com/one).", "https://example.com/one"),
+      ("[x](https://example.com/one)", "https://example.com/one"),
+      ("See https://example.com/a_(b)", "https://example.com/a_(b)"),
+      ("https://example.com/what?", "https://example.com/what?"),
+      ("https://example.org/wiki/Warner_Bros.", "https://example.org/wiki/Warner_Bros."),
+    ] { XCTAssertEqual(AddInput(text), .link(url)) }
+  }
+
   func testSomewhereToFollow() {
     for text in [
       "example.com", " https://www.example.com/ ", "https://example.com/feed.xml",
@@ -43,7 +54,10 @@ final class AddInputTests: XCTestCase {
   }
 
   func testWords() {
-    for text in ["slow reading", "essays", "@ada", "ada@example.com", "e.g.", "3.14", "https://"] {
+    for text in [
+      "slow reading", "essays", "@ada", "ada@example.com", "e.g.", "3.14", "https://", "https://%",
+      "wait...what", "foo.bar!", "hello,world.com", "“quoted.phrase”", "@ ada.example",
+    ] {
       XCTAssertEqual(AddInput(text), .words, text)
     }
     XCTAssertEqual(AddInput("  "), .empty)

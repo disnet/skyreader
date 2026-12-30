@@ -173,6 +173,9 @@ struct FindField: View {
       Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
       TextField(prompt, text: $text)
         .submitLabel(.done)
+        .textInputAutocapitalization(offersPaste ? .never : nil)
+        .autocorrectionDisabled(offersPaste)
+        .keyboardType(offersPaste ? .webSearch : .default)
         .focused($isTyping)
         .onAppear { if isReady { isTyping = true } }
         .accessibilityIdentifier(id)
