@@ -22,6 +22,7 @@
   import { saveCollectionPiece, isCollectionPieceSaved } from '$lib/utils/collectionPiece';
   import { sanitizeHtml } from '$lib/utils/sanitize';
   import { formatRelativeDate } from '$lib/utils/date';
+  import { siteOf, subscriptionIconUrl } from '$lib/utils/subscriptionDisplay';
   import { subscriptionsStore } from '$lib/stores/subscriptions.svelte';
   import { loadStoredBody } from '$lib/services/itemBody';
   import { itemLabelsStore } from '$lib/stores/itemLabels.svelte';
@@ -771,17 +772,19 @@
     }
   });
 
-  // The bar's subtitle: the most specific source we know — the feed, then the
-  // author, then the bare domain.
-  let sourceLabel = $derived.by(() => {
-    if (feedTitle) return feedTitle;
-    if (authorLabel) return authorLabel.replace(/^by\s+/i, '');
-    if (!itemUrl) return '';
+  let itemHost = $derived.by(() => {
     try {
       return new URL(itemUrl).hostname.replace(/^www\./, '');
     } catch {
       return '';
     }
+  });
+  // The bar's subtitle: the most specific source we know — the feed, then the
+  // author, then the bare domain.
+  let sourceLabel = $derived.by(() => {
+    if (feedTitle) return feedTitle;
+    if (authorLabel) return authorLabel.replace(/^by\s+/i, '');
+    return itemHost;
   });
 
   let isArchived = $derived(isSavedRowArchived(readerItem));
@@ -3054,16 +3057,17 @@
     return `${formatReadTime(readTimeMinutes * (1 - railProgress))} left`;
   });
 
-  // As on the iPhone: a piece from the Queue or the Shelf says where it's filed, and one from
-  // Feeds, saved or not, which site it's from.
+  // As on the iPhone: a save says where it's filed, except from Feeds, where a piece,
+  // saved or not, says which site it's from.
   let liftPlace = $derived.by((): LiftPlace => {
     const save = comeBackSave;
-    if (!onArchive || !save) {
+    if (!save || (onToggleSave && !onArchive)) {
+      const site = siteOf(shownItem, subscriptionsStore.subscriptions);
       return {
-        label: sourceLabel || 'More',
-        icon: feedTitle ? 'rss' : 'globe',
-        image: faviconUrl,
-        detail: publishedAt ? formatRelativeDate(publishedAt).replace(/ ago$/, '') : '',
+        label: site?.customTitle || site?.title || itemHost || sourceLabel || 'More',
+        icon: 'globe',
+        image: site ? subscriptionIconUrl(site) : faviconUrl,
+        detail: publishedAt ? formatRelativeDate(publishedAt).replace(/^just | ago$/, '') : '',
       };
     }
     const ids = shelfStore.collectionIdsFor(save);
@@ -3154,7 +3158,7 @@
     if (onToggleSave && (onArchive || onMarkRead || markedRead)) {
       rows.push({
         label: 'Saved',
-        icon: 'inbox',
+        icon: 'bookmark',
         on: isSaved,
         onclick: savePanel.toggle,
       });

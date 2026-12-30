@@ -55,8 +55,8 @@ row, and a public one goes in `publicRows`. `/daily` still uses `ReaderBottomBar
   it lifts, `.page-back` above the title is the way out (it scrolls away), and `ReaderEnd` under the text
   has the strip's Done, or Save where there's no Done.
   In e2e, `liftPage` (`e2e/phone-reader.ts`) brings the controls.
-- The strip leads with `liftPlace`, as on the iPhone: where a piece from the Queue or the Shelf is filed, or
-  for one from Feeds, saved or not, its site and age, with Save in words. All of it steps the page back.
+- The strip leads with `liftPlace`, as on the iPhone: where a save is filed, or for a piece from
+  Feeds, saved or not, its site and age, with Save in words. All of it steps the page back.
 - **`.screen-edge` tells iOS Safari what's at the bottom edge.** Safari paints behind its address bar
   in the colour of the fixed element there, looking past `pointer-events`, and keeps its last colour
   for one that fills the screen. Keep that element on top of anything the reader puts there.

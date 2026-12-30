@@ -1,7 +1,13 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { liftPage } from './phone-reader';
-import { cleanupFeedItems, seedFeedItems, seedSubscription, type TestUser } from './seed';
+import {
+  cleanupFeedItems,
+  seedFeedItems,
+  seedSavedArticle,
+  seedSubscription,
+  type TestUser,
+} from './seed';
 
 // Saving a feed article from inside the reader reads its text again, and often
 // swaps the feed's excerpt for the page's full text. Neither may move the reader.
@@ -188,7 +194,7 @@ test('the strip under a post says which site it is from, and Save', async ({
   await liftPage(page);
   const strip = page.locator('.strip');
   const actions = strip.getByRole('button', { name: 'Long Posts. Actions for this piece' });
-  await expect(actions).toHaveText(/^\s*Long Posts\s+(just now|\d+\w+)\s*$/);
+  await expect(actions).toHaveText(/^\s*Long Posts\s+(now|\d+\w+)\s*$/);
   await expect(strip.getByRole('button', { name: 'Save', exact: true })).toHaveText('Save');
   // Saved, it still says so: collections are for a piece from the Queue or the Shelf.
   await strip.getByRole('button', { name: 'Save', exact: true }).tap();
@@ -196,4 +202,25 @@ test('the strip under a post says which site it is from, and Save', async ({
   await expect(actions).toBeVisible();
   await actions.tap();
   await expect(page.getByRole('button', { name: 'Appearance' })).toBeVisible();
+});
+
+test('a post already saved, with a byline, still says its site', async ({
+  authedPage: page,
+  testUser,
+}) => {
+  await seedSavedArticle(testUser, {
+    url: 'https://example.com/read-to-its-end',
+    title: TITLE,
+    author: 'Jane Writer',
+    source: 'feed',
+    itemGuid: 'read-to-its-end',
+    domain: 'example.com',
+    contentType: 'article',
+    content: paragraphs(0, 30),
+  });
+  await open(page, testUser, null);
+  await liftPage(page);
+  const strip = page.locator('.strip');
+  await expect(strip).toContainText('Long Posts');
+  await expect(strip.getByRole('button', { name: 'Saved', exact: true })).toBeVisible();
 });
