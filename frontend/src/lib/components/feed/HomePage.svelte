@@ -2040,10 +2040,10 @@
 
     .lies-on-ground .masthead {
       padding-top: 0.375rem;
-      padding-right: calc(var(--places-end-width) - 0.25rem);
+      padding-right: calc(var(--places-end-width) + 0.25rem);
     }
 
-    /* The two lines together are level with the buttons beside them, as a page's
+    /* The date and greeting, a line each, are level with the buttons beside them, as a page's
        name is: both are centred 2.1875rem down (AppShell's .shell-end). */
     .lies-on-ground .masthead-text {
       display: flex;

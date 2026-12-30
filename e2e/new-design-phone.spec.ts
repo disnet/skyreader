@@ -63,6 +63,8 @@ test('what each place opens with is level with the buttons at the top right', as
   authedPage: page,
   testUser,
 }) => {
+  // Five pages loaded afresh.
+  test.slow();
   // With nothing saved, Home's first line is the longer "Welcome to Skyreader".
   await save(testUser, 'A Small Screen');
   const middle = async (selector: string) => {
