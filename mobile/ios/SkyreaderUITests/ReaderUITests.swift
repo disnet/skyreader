@@ -501,7 +501,8 @@ final class ReaderUITests: XCTestCase {
     snapshot("end-come-back")
     month.tap()
     let says = NSPredicate(format: "label BEGINSWITH 'Comes back '")
-    XCTAssertTrue(app.staticTexts.matching(says).firstMatch.waitForExistence(timeout: 5))
+    expectation(for: says, evaluatedWith: app.buttons["end-come-back"])
+    waitForExpectations(timeout: 5)
     done.tap()
     XCTAssertTrue(app.staticTexts["Done. It’s on your Shelf"].waitForExistence(timeout: 5))
     XCTAssertTrue(self.row("Walking").waitForExistence(timeout: 5))
@@ -686,7 +687,8 @@ final class ReaderUITests: XCTestCase {
   func testAPDFsOriginalPages() {
     open("How bark heals")
     let words = page.staticTexts.matching(
-      NSPredicate(format: "label CONTAINS 'Bark grows over'")).firstMatch
+      NSPredicate(format: "label CONTAINS 'Bark grows over'")
+    ).firstMatch
     XCTAssertTrue(words.waitForExistence(timeout: 10))
     words.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.25)).press(
       forDuration: 1,

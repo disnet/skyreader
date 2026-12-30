@@ -732,7 +732,6 @@ private struct ComeBackMenu: View {
   let save: Save
   let library: LibraryModel
   @State private var isPickingDay = false
-  @Environment(LibraryPrompts.self) private var prompts
 
   var body: some View {
     Menu {
@@ -748,7 +747,7 @@ private struct ComeBackMenu: View {
       ViewThatFits(in: .horizontal) {
         HStack(spacing: 8) {
           icon
-          Text("Come back to this").font(.subheadline.weight(.semibold)).lineLimit(1).fixedSize()
+          Text(title).font(.subheadline.weight(.semibold)).lineLimit(1).fixedSize()
         }
         .padding(.horizontal, 18)
         icon.frame(width: 52)
@@ -756,7 +755,7 @@ private struct ComeBackMenu: View {
       .frame(minHeight: 52).contentShape(.capsule)
     }
     .floats(in: .capsule)
-    .accessibilityLabel("Come back to this")
+    .accessibilityLabel(title)
     .accessibilityIdentifier("end-come-back")
     .sheet(isPresented: $isPickingDay) { DayPicker { comeBack($0) } }
   }
@@ -766,17 +765,16 @@ private struct ComeBackMenu: View {
       .font(.body.weight(.medium))
   }
 
+  /// Said by the button itself: a message would be over it, and over Done beside it.
   private func comeBack(_ day: Date?) {
-    let (rkey, old) = (save.rkey, save.resurfaceAt)
-    let library = library
-    library.perform(.resurface(save: rkey, at: day?.milliseconds))
-    let text =
-      day.map { "Comes back " + $0.formatted(.dateTime.day().month(.wide)) }
-      ?? "It won’t come back"
-    prompts.done = Done(text) {
-      guard library.library.saves[rkey] != nil else { return }
-      library.perform(.resurface(save: rkey, at: old))
-    }
+    library.perform(.resurface(save: save.rkey, at: day?.milliseconds))
+  }
+
+  private var title: String {
+    guard let time = save.resurfaceAt else { return "Come back to this" }
+    let day = Date(timeIntervalSince1970: time / 1000)
+    guard day > .now else { return "Come back to this" }
+    return "Comes back " + day.formatted(.dateTime.day().month())
   }
 }
 

@@ -30,15 +30,17 @@ extension LibraryModel {
         desk.putBack(rkey, at: place, loose: rkey == deletion.loose)
       }
     }
+    // The same page may have been added again meanwhile, and waited.
+    Task { await sync() }
   }
 
   public func finish(_ deletion: Deletion) { letGo(deletion.actions) }
 
-  /// Asks the server what backs the saves. Without an answer it stays as it was.
+  /// Asks the server what backs the saves. It may have changed on another device, so an old
+  /// answer is worth nothing.
   public func learnBacking() async {
-    guard let isBacked = try? await client.isBacked(), isBacked != self.isBacked else { return }
-    self.isBacked = isBacked
-    try? store.keep(isBacked, as: "isBacked")
+    let isBacked = try? await client.isBacked()
+    if isBacked != self.isBacked { self.isBacked = isBacked }
   }
 }
 

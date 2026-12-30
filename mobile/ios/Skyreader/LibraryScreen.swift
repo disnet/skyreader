@@ -170,7 +170,6 @@ struct LibraryScreen: View {
         do {
           try await model.load()
           await model.sync()
-          await model.learnBacking()
           #if DEBUG
             if CommandLine.arguments.contains("--desk") {
               model.changeDesk {
@@ -184,6 +183,7 @@ struct LibraryScreen: View {
           prompts.loadFailed = true
         }
       }
+      .task { await model.learnBacking() }
       .task {
         await feeds.load()
         await feeds.send()

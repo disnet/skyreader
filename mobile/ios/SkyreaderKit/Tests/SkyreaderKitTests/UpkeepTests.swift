@@ -119,6 +119,47 @@ final class UpkeepTests: XCTestCase {
     XCTAssertNil(server.save("a"))
   }
 
+  func testALinkAddedAgainWhileItsDeleteIsHeldIsKeptEitherWay() async throws {
+    let link = "https://www.example.com/x"
+    for isUndone in [true, false] {
+      let model = try await open()
+      XCTAssertTrue(model.save(link))
+      await model.sync()
+      let old = try XCTUnwrap(model.save(of: link)?.rkey)
+      let deletion = try XCTUnwrap(model.delete([old]))
+      await model.sync()
+      XCTAssertTrue(model.save(link))
+      await model.sync()
+      XCTAssertEqual(model.coming, ["example.com/x"], "it waits")
+      if isUndone {
+        // As the server answers while it has the page.
+        server.answers["POST /api/saved"] = (409, #"{"error":"already_saved","rkey":"\#(old)"}"#)
+        model.undo(deletion)
+      } else {
+        model.finish(deletion)
+      }
+      await model.sync()
+      await model.sync()
+      let now = try XCTUnwrap(model.save(of: link)?.rkey)
+      XCTAssertEqual(now == old, isUndone)
+      XCTAssertNotNil(server.save(now))
+      XCTAssertEqual(model.coming, [])
+      server.answers = [:]
+    }
+  }
+
+  func testWhatWasDeletedKeepsItsPicturesWhileItCanComeBack() async throws {
+    server.set(.sample("a"))
+    let model = try await open()
+    try model.store.keep(Picture(data: Data("p".utf8), type: "image/png"), "x", in: "a")
+    let deletion = try XCTUnwrap(model.delete(["a"]))
+    await model.sync()
+    XCTAssertNotNil(try model.store.picture("x", in: "a"))
+    model.finish(deletion)
+    await model.sync()
+    XCTAssertNil(try model.store.picture("x", in: "a"))
+  }
+
   func testWhatBacksTheSavesIsAskedFor() async throws {
     let model = try await open()
     for (body, isBacked) in [
@@ -131,7 +172,7 @@ final class UpkeepTests: XCTestCase {
     }
     server.isOffline = true
     await model.learnBacking()
-    XCTAssertEqual(model.isBacked, true, "it stays as it was")
+    XCTAssertNil(model.isBacked, "it may have changed since")
   }
 
   func testThoseWithNoRoomAreCountedAndTheRestDone() async throws {

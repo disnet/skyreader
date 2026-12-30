@@ -50,7 +50,7 @@ public final class LibraryModel {
   public internal(set) var textRound = 0
   public internal(set) var sharing = PublicSharing()
   /// Whether Semble or Margin backs the reader's saves, so one that's deleted is gone for good.
-  /// Nil until the server has said.
+  /// Nil when the server hasn't said since the app was last opened.
   public internal(set) var isBacked: Bool?
   /// The session is over.
   @ObservationIgnored public var onSignedOut: (() -> Void)?
@@ -101,7 +101,6 @@ public final class LibraryModel {
     (kept, textVersions, desk) = try await Task.detached {
       (try store.load(), try store.textVersions(), try store.desk())
     }.value
-    isBacked = (try? store.kept("isBacked", as: Bool.self)) ?? nil
     show()
     notePostsComing()
     hasSynced = kept.isWhole
@@ -264,6 +263,11 @@ public final class LibraryModel {
         }
         // The server would say it's there, and then remove it.
         if isDeleting(post.id) { continue }
+      } else if let key = pageKey(page.url),
+        heldDeletes.contains(where: { kept.library.saves[$0].flatMap { pageKey($0.url) } == key })
+      {
+        // The same for a link, while its delete can still be undone.
+        continue
       }
       do {
         let (result, rkey) = try await client.deliver(page)
@@ -346,6 +350,16 @@ public final class LibraryModel {
       }
     }
     if let trouble { throw trouble }
+  }
+
+  /// The saves whose deletes can still be undone.
+  private var heldDeletes: [String] {
+    kept.queue.compactMap {
+      guard held.contains($0.action.id), case .delete(let rkey) = $0.action.change else {
+        return nil
+      }
+      return rkey
+    }
   }
 
   /// Lets go of what was held, as if it hadn't been done. False if it's too late.
@@ -435,7 +449,7 @@ public final class LibraryModel {
       show()
     }
     // Only here: a library that came in part would lose the rest's.
-    try store.dropPictures(notIn: Set(toRead.map(\.rkey)))
+    try store.dropPictures(notIn: Set(toRead.map(\.rkey)).union(heldDeletes))
   }
 
   /// Whether the save of a post is still to be deleted at the server.

@@ -22,10 +22,10 @@ struct SkyreaderApp: App {
       guard case .signedIn(let reader) = session.state else { return }
       switch scenePhase {
       case .active:
+        Task { await reader.library.learnBacking() }
         Task {
           await session.settleDeletion()
           await reader.library.sync()
-          await reader.library.learnBacking()
           await reader.library.fetchForOffline()
         }
       // What was just done should be there for the next device picked up.
