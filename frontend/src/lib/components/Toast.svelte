@@ -58,8 +58,10 @@
     const newest = toastStore.toasts.at(-1);
     void [newest?.state, page.url, width, newDesign.on, bottomBarInset.height];
     const find = () => {
-      bar = findBar(newest?.place);
-      toastStore.hangsFrom = bar.x === null ? undefined : newest?.place;
+      // Not read back from `bar`, or this effect would set itself off again.
+      const found = findBar(newest?.place);
+      bar = found;
+      toastStore.hangsFrom = found.x === null ? undefined : newest?.place;
     };
     find();
     // The reader opening, or a dialog closing.
