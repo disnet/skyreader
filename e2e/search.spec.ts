@@ -106,7 +106,7 @@ test.describe('Full-text search', () => {
     await expect(authedPage).not.toHaveURL(/[?&]read=/);
   });
 
-  test('on a phone, the button at the top opens search full screen', async ({
+  test('on a phone, the button beside the bar opens search full screen', async ({
     authedPage,
     testUser,
   }) => {
@@ -118,45 +118,29 @@ test.describe('Full-text search', () => {
     await authedPage.getByRole('button', { name: 'Search', exact: true }).click();
     await expect(searchInput(authedPage)).toBeVisible();
 
-    await authedPage.getByRole('button', { name: 'Cancel' }).click();
+    await authedPage.getByRole('button', { name: 'Back to Feeds' }).click();
     await expect(authedPage.getByTestId('search-overlay')).toHaveCount(0);
   });
 
-  test('on a phone, the Queue has one search button, which closes its saved search too', async ({
+  test('without full search, / and an old /search link search what is on the device', async ({
     authedPage,
     testUser,
   }) => {
-    await enableSearchFor(testUser);
-    await authedPage.setViewportSize({ width: 390, height: 844 });
-    await authedPage.goto('/saved');
-    await authedPage.waitForLoadState('networkidle');
-    const search = authedPage.getByRole('button', { name: /^Search/ });
-    await expect(search).toHaveCount(1);
-    await expect(search).toHaveAccessibleName('Search');
-
-    // Offline, search hands over to the saves on this device.
-    await authedPage.context().setOffline(true);
-    await search.click();
-    await authedPage.getByRole('button', { name: 'Search saved items on this device' }).click();
-    await expect(authedPage.getByTestId('saved-search-input')).toBeVisible();
-    await search.click();
-    await expect(authedPage.getByTestId('saved-search-input')).toHaveCount(0);
-    await expect(search).toHaveAccessibleName('Search');
-    await authedPage.context().setOffline(false);
-  });
-
-  test('without search, / keeps opening the switcher and /search explains the plan', async ({
-    authedPage,
-  }) => {
+    await seedSavedArticle(testUser, {
+      url: 'https://elsewhere.example/glow',
+      title: 'Things that glow',
+      content: `<p>On ${SAVED_WORD} in the open ocean.</p>`,
+    });
     await authedPage.goto('/feeds');
     await authedPage.waitForLoadState('networkidle');
     await authedPage.keyboard.press('/');
-    await expect(authedPage.getByTestId('search-overlay')).toHaveCount(0);
+    await expect(searchInput(authedPage)).toBeFocused();
 
-    // An old /search link lands on the default view with search open over it.
-    await authedPage.goto('/search');
-    await expect(authedPage.getByText('Find anything you’ve read')).toBeVisible();
-    await expect(searchInput(authedPage)).toHaveCount(0);
+    // It lands on the default view with search open over it.
+    await authedPage.goto(`/search?q=${SAVED_WORD}`);
+    await expect(authedPage.locator('.hit-open', { hasText: 'Things that glow' })).toBeVisible({
+      timeout: 15_000,
+    });
   });
 
   test('the Supporter page lists search only once it is live here', async ({ authedPage }) => {

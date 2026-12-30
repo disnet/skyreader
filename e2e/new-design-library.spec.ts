@@ -262,13 +262,15 @@ test('the piles are there in a narrow window too, and what is typed goes with it
   await page.setViewportSize({ width: 800, height: 900 });
   await page.goto('/shelf');
   await expect(page.locator(OWN_PILE)).toHaveCount(5);
-  // Both widths show what was found, and then the piles again.
+  // Search is beside the bar there, so the Shelf has no field of its own.
   const find = page.getByRole('searchbox', { name: 'Find on your Shelf' });
+  await expect(find).toHaveCount(0);
+  await page.setViewportSize({ width: 1440, height: 900 });
   await find.fill('riv');
   const found = page.getByRole('button', { name: /^Rivers/ });
   await expect(found).toBeVisible();
   await expect(page.locator(OWN_PILE)).toHaveCount(0);
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.setViewportSize({ width: 800, height: 900 });
   await expect(found).toBeVisible();
   await expect(page.locator(OWN_PILE)).toHaveCount(0);
   await find.fill('');

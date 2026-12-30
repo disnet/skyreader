@@ -89,8 +89,9 @@ another way (search, a shell edit), read the one for your area first. They're in
 
 ### Adding a New Route
 
-Add it in `src/routes/`, then to both ways around the app: the account menu (`PlacesEnd.svelte`; the
-places themselves are `PLACES` in `utils/newDesign.ts`) and the old `Sidebar.svelte`.
+Add it in `src/routes/`, then to the ways around the app: the account menu (`PlacesEnd.svelte`; the
+places themselves are `PLACES` in `utils/newDesign.ts`), what Search lists before typing
+(`search/LookAround.svelte`) if it's a view to discover, and the old `Sidebar.svelte`.
 
 ## Environment
 

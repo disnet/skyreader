@@ -8,7 +8,8 @@ paths:
   - 'src/lib/components/beside/**'
   - 'src/lib/components/feed/{FeedTabs,SourcesPanel,HomeDesk,HomeLookBack,HomeLaneCard,MobileBottomBar,MobileFeedSwitcher,HomePage,ReaderPages,ReaderSpines,ReaderEnd,DeskTile,DeskFind,DeskRest,SavedReader,SavedCard,ShareMenu}.svelte'
   - 'src/lib/components/feed/openPage.ts'
-  - 'src/lib/components/shelf/{ShelfPage,ShelfPiles}.svelte'
+  - 'src/lib/components/shelf/{ShelfPage,ShelfPiles,ShelfSwitch}.svelte'
+  - 'src/lib/stores/shelfSide.svelte.ts'
   - 'src/lib/components/shelf/pile.ts'
   - 'src/lib/utils/{newDesign,readerPage,readerParagraphs,pieceRow,rowMotion,pageGrow,viewNav,deskPage}.ts'
   - 'src/lib/services/deskPageText.ts'
@@ -24,7 +25,7 @@ get the new design too; one about the sidebar says `test.use({ oldDesign: true }
 `newDesign.on` is the look, on phones too (in CSS, `html.new-design`), and `newDesign.active` its wide
 layout: the bar across the top, spines, reading beside notes.
 
-In the phone layout the places are a pill at the foot (`MobileBottomBar`) and the rest is `PlacesEnd`
+In the phone layout the places are a pill at the foot with search beside it (`MobileBottomBar`, `search.md`) and the rest is `PlacesEnd`
 at the top right, which page names stop short of (`--places-end-width`). The window scrolls. Feeds'
 name opens its sources and channels (`MobileFeedSwitcher` with `onlyFeeds`), the Queue's is a menu
 (`PageTitle`'s `choices`), and Home's Desk is swiped
@@ -35,6 +36,10 @@ through (`HomeDesk`'s `swiped`). A sheet runs to the screen's edges, so what's o
 edit dialogs. Feeds and its channels open with `FeedTabs` instead of a name: the sources
 (`SourcesPanel`) as the first tab, then a tab for each channel.
 `placeFor(url)` says which place a page belongs to.
+
+Highlights are a side of the Shelf: `/shelf` and `/highlights` are both named Shelf, with `ShelfSwitch`
+between them at the same spot on each, so keep their columns alike. `shelfSide` remembers the one this
+device was left on, which is where the bar's Shelf goes.
 
 The bar floats: `#app-scroll` starts at the window's top edge, padded by `--places-bar-height`, and
 the page scrolls under it. Sticky parts stop below the bar by that padding, `scrollIntoView` by the
@@ -85,7 +90,7 @@ when the reader opens again.
 `ReaderPages` measures the row before a change is drawn and moves it once, after the Desk has
 settled. The page and spines are laid out where they end up straight away and only drawn moving.
 
-While reading, the bar's Feeds, Queue, Shelf and Highlights open beside the page rather than leaving
+While reading, the bar's Feeds, Queue and Shelf open beside the page rather than leaving
 it (`besideStore`, `components/beside/BesideList.svelte`), where `listFits` says there's room. The
 list reads the stores itself, not the page underneath, except over Feeds' List: `FeedListView` sets
 `listUnder`, and `feedViewStore`'s rows come along. Choosing a row is a Desk switch

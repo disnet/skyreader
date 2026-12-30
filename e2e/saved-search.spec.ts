@@ -164,9 +164,11 @@ test.describe('Saved search', () => {
     await expect(authedPage).toHaveURL(/\/home$/);
     await expect(authedPage.getByTestId('saved-search-input')).toHaveCount(0);
 
-    // Off the saved surface, "/" has nothing to search.
+    // Off the saved surface, "/" searches from anywhere instead.
     await authedPage.locator('body').press('/');
+    await expect(authedPage.getByTestId('search-input')).toHaveValue('');
     await expect(authedPage.getByTestId('saved-search-input')).toHaveCount(0);
+    await authedPage.keyboard.press('Escape');
 
     // And coming back is a clean list, not the query from last time.
     await authedPage.getByRole('link', { name: 'Queue', exact: true }).click();
@@ -178,8 +180,9 @@ test.describe('Saved search', () => {
 
   test.describe('on a mobile viewport', () => {
     // Below 1000px the desktop header is hidden and the bottom bar takes over,
-    // so the bar is the only way into search there.
-    test.use({ viewport: { width: 390, height: 844 } });
+    // so in the old design the bar is the only way into search there. In the new
+    // one it opens the overlay (look-around.spec.ts).
+    test.use({ viewport: { width: 390, height: 844 }, oldDesign: true });
 
     test('the bottom bar opens search', async ({ authedPage, testUser }) => {
       await seedLibrary(testUser);

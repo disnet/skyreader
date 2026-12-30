@@ -36,9 +36,9 @@ Finished pieces used to go to an **Archive** in the Queue, and the Shelf held on
 
 ## Finding your way around the Shelf
 
-The Shelf opens on your [collections](#collections), each one a pile of its covers. **Everything** comes first. Choose a pile to open it, and **Shelf** at the top left to go back. If you haven't made a collection yet, you see everything you've saved straight away.
+The Shelf opens on your [collections](#collections), each one a pile of its covers. **Everything** comes first. Your [highlights](/guide/saving-and-highlights/#your-highlights) are on the Shelf too: choose **Highlights** at the top. Choose a pile to open it, and **Shelf** at the top left to go back. If you haven't made a collection yet, you see everything you've saved straight away.
 
-**Find on your Shelf** looks through your collections' names and every title and author at once. Inside a pile, the field at the top looks through just that one.
+On a computer, **Find on your Shelf** looks through your collections' names and every title and author at once. On a phone, use [Search](/guide/search/), beside the bar. Inside a pile, the field at the top looks through just that one.
 
 The pieces you're in the middle of are on [your Desk](/guide/reading/#reading-a-few-at-once-the-desk), at the top of Home.
 

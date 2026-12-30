@@ -41,7 +41,6 @@ test.describe('new desktop design', () => {
     for (const [name, path] of [
       ['Queue', '/saved'],
       ['Shelf', '/shelf'],
-      ['Highlights', '/highlights'],
     ]) {
       await bar.getByRole('link', { name }).click();
       await expect(page).toHaveURL(new RegExp(`${path}$`));
@@ -60,7 +59,7 @@ test.describe('new desktop design', () => {
       ['/feeds', 'Feeds'],
       ['/saved', 'Queue'],
       ['/shelf', 'Shelf'],
-      ['/highlights', 'Highlights'],
+      ['/highlights', 'Shelf'],
       ['/settings', 'Settings'],
     ]) {
       await page.goto(path);

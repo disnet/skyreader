@@ -9,7 +9,7 @@ describe('placeFor', () => {
     expect(at('/feeds?feed=3')).toBe('feeds');
     expect(at('/saved')).toBe('queue');
     expect(at('/shelf?collection=abc')).toBe('shelf');
-    expect(at('/highlights/review')).toBe('highlights');
+    expect(at('/highlights/review')).toBe('shelf');
   });
 
   it('files a channel of saves under Feeds, where channels are listed', () => {
