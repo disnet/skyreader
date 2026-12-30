@@ -953,7 +953,10 @@
   });
   let pinnedCollections = $derived(
     new Set([
-      ...shelfStore.collections.filter((c) => c.pinned).map((c) => collectionSectionId(c.id)),
+      // One they share and read along with counts as pinned: a room they'd started had a lane.
+      ...shelfStore.collections
+        .filter((c) => c.pinned || (c.link && roomsStore.find(c.link.uri)))
+        .map((c) => collectionSectionId(c.id)),
       ...sharedRooms
         .filter((r) => shelfStore.placeOf(r.subject).pinned)
         .map((r) => roomSectionId(r.subject)),
@@ -1946,6 +1949,7 @@
             finishShared(
               shared.item,
               shared.name,
+              shared.save,
               (piece) => void roomsStore.markRead(shared.subject, piece)
             );
             reader.closeItem(item);

@@ -136,7 +136,7 @@ test.describe('Shared collections', () => {
 
     // As it comes back from allowing Semble, to go on with it.
     const dialog = page.getByRole('dialog', { name: 'Share “Out walking”' });
-    await page.goto('/shelf?collection=3shareown0001&share=1');
+    await page.goto('/shelf?collection=3shareown0001&share=semble');
     await expect(dialog).toBeVisible({ timeout: 15_000 });
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     await expect(page).toHaveURL(/collection=3shareown0001$/);
@@ -160,6 +160,76 @@ test.describe('Shared collections', () => {
     await page.getByRole('menuitem', { name: 'Stop sharing' }).click();
     await expect(page.getByText('Public on Semble')).toBeHidden();
     await expect.poll(() => along[OWN(testUser)]).toEqual([]);
+  });
+
+  test('allowing Margin comes back to sharing on Margin', async ({
+    authedPage: page,
+    testUser,
+  }) => {
+    await stubSharedWorld(page, testUser.did);
+    await stubOwnShared(page, testUser);
+    await page.goto('/shelf?collection=3shareown0001&share=margin');
+    const dialog = page.getByRole('dialog', { name: 'Share “Out walking”' });
+    await expect(dialog.getByLabel('Margin')).toBeChecked({ timeout: 15_000 });
+  });
+
+  test('a list of what they are on that will not load is asked for once, and stopping still takes them off', async ({
+    authedPage: page,
+    testUser,
+  }) => {
+    const { along } = await stubSharedWorld(page, testUser.did);
+    await stubOwnShared(page, testUser, true);
+    along[OWN(testUser)] = [testUser.did];
+    let asked = 0;
+    await page.route('**/xrpc/com.atproto.repo.listRecords?*', (route) => {
+      if (route.request().url().includes('readAlong')) asked++;
+      return route.fulfill({ status: 500, json: {} });
+    });
+    await page.goto('/shelf?collection=3shareown0001');
+    await expect(page.getByRole('button', { name: 'Stop reading along' })).toBeVisible({
+      timeout: 15_000,
+    });
+    // Long enough for a loop to show itself.
+    await page.waitForTimeout(1000);
+    expect(asked).toBeLessThan(10);
+
+    page.on('dialog', (d) => void d.accept());
+    await menu(page, 'Out walking').click();
+    await page.getByRole('menuitem', { name: 'Stop sharing' }).click();
+    await expect.poll(() => along[OWN(testUser)]).toEqual([]);
+  });
+
+  test('the next piece takes the place of the one it follows, not the page beside it', async ({
+    authedPage: page,
+    testUser,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await stubSharedWorld(page, testUser.did);
+    const words = `<p>${'Words to read. '.repeat(40)}</p>`;
+    await page.route('**/api/extract**', (route) =>
+      route.fulfill({
+        json: {
+          content: `<p><a href="https://example.com/beside">Beside</a></p>${words}`,
+          wordCount: 120,
+        },
+      })
+    );
+    await seedSavedArticle(testUser, {
+      url: 'https://example.com/beside',
+      title: 'The page beside it',
+      content: words,
+    });
+    await page.goto(sharedPath(CLUB));
+    await page.locator('.shelf-card .card-title').first().click({ timeout: 15_000 });
+    const titles = page.locator('.reader-overlay .reader-title');
+    await expect(titles).toHaveText(['Annotation is thinking']);
+    await expect(async () => {
+      await page.locator('.reader-body a').first().click();
+      await page.getByRole('menuitem', { name: 'Open in Skyreader' }).click({ timeout: 1000 });
+    }).toPass();
+    await expect(titles).toHaveText(['Annotation is thinking', 'The page beside it']);
+    await page.getByRole('button', { name: /^Next: / }).click();
+    await expect(titles).toHaveText(['What we lose when we skim', 'The page beside it']);
   });
 
   test('one linked before does not put its owner on it', async ({ authedPage: page, testUser }) => {

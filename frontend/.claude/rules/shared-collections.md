@@ -33,7 +33,9 @@ Rules:
   so it's never two piles.
 - Its pin and place come from `shelf_shared`, with no row until it's moved. No row means pinned: that's how
   rooms the reader had joined kept their Home lane.
+- Two pieces can be one save (a tracking link, and the page it goes to), so a list keyed by `pieceKey` goes
+  through `eachOnce` first.
 - A collection linked to a bookmark tag is public but has no at-uri, so it can't be read along with.
 
-Addresses: `/shelf?shared=<at-uri>` opens one, `?collection=read-along` is where to find them, `?collection=…&share=1`
-reopens Share after a permission grant. `/rooms` redirects, and must go on doing so: people have sent those links.
+Addresses: `/shelf?shared=<at-uri>` opens one, `?collection=read-along` is where to find them, `?collection=…&share=<app>`
+reopens Share after a permission grant, with what they'd chosen. `/rooms` redirects, and must go on doing so: people have sent those links.

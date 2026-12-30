@@ -3,7 +3,7 @@ import type { JoinedRoom } from '$lib/stores/rooms.svelte';
 import { savesStore } from '$lib/stores/saves.svelte';
 import type { RoomItem, SavedItem, ShelfCollection, ShelfSharedPlace } from '$lib/types';
 import { sortRoomItems } from '$lib/utils/roomArticle';
-import { pieceAsSave } from '$lib/utils/sharedCollection';
+import { eachOnce, pieceAsSave, pieceKey } from '$lib/utils/sharedCollection';
 
 /** The Shelf's views that aren't collections (`?collection=`). */
 export const EVERYTHING = 'everything';
@@ -31,7 +31,10 @@ export function coverName(key: string): string {
 
 /** A shared collection's pieces, in its order: this reader's save of each, or a stand-in. */
 export function sharedPieces(items: RoomItem[]): SavedItem[] {
-  return sortRoomItems(items).map((item) => savesStore.getByUrl(item.url) ?? pieceAsSave(item));
+  const pieces = sortRoomItems(items).map(
+    (item) => savesStore.getByUrl(item.url) ?? pieceAsSave(item)
+  );
+  return eachOnce(pieces, pieceKey);
 }
 
 /** A pile on the Shelf: a collection of their own, or someone's they read along with. */

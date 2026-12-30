@@ -31,7 +31,8 @@ function createReadingAlongStore() {
   }
 
   async function load(uri: string): Promise<void> {
-    await (cache ??= fromCache());
+    // No local store (a locked-down browser): the network has them.
+    await (cache ??= fromCache().catch(() => {}));
     if (asked.has(uri)) return;
     asked.add(uri);
     const dids = await fetchRoomMembers(uri);

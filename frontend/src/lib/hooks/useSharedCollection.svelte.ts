@@ -53,8 +53,12 @@ export function useSharedCollection(uriOf: () => string | null) {
     void readingAlongStore.load(target);
     const [info, mine] = await Promise.allSettled([api.getRoom(target), api.getRoomJoined(target)]);
     if (target !== uri) return;
-    if (mine.status === 'fulfilled') wasJoined = mine.value.joined;
-    joinedKnown = true;
+    if (mine.status === 'fulfilled') {
+      wasJoined = mine.value.joined;
+      joinedKnown = true;
+    } else if (!joinedKnown && roomsStore.find(target)) {
+      wasJoined = joinedKnown = true;
+    }
     // With a copy on screen there's nothing to say: the next visit tries again.
     if (info.status === 'fulfilled') update(info.value);
     else if (!room) failed = true;
@@ -64,7 +68,10 @@ export function useSharedCollection(uriOf: () => string | null) {
   function update(next: RoomInfo) {
     room = next;
     roomsStore.put(next);
-    void writeRoomSnapshot(next.uri, roomCacheDid(auth.user?.did), next, joined);
+    // Unknown isn't no: kept as that, the next visit would offer it again.
+    if (joinedKnown) {
+      void writeRoomSnapshot(next.uri, roomCacheDid(auth.user?.did), next, joined);
+    }
   }
 
   $effect(() => {

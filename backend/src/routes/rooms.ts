@@ -109,9 +109,7 @@ interface AccessRule {
 /** May anyone add to it? */
 function isOpen(c: AccessRule): boolean {
   const access = c.record.accessType;
-  return (
-    c.provider === 'semble' && typeof access === 'string' && access.toUpperCase() === 'OPEN'
-  );
+  return c.provider === 'semble' && typeof access === 'string' && access.toUpperCase() === 'OPEN';
 }
 
 /**

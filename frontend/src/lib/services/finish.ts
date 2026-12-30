@@ -9,7 +9,7 @@ import { deskStore } from '$lib/stores/desk.svelte';
 import { savesStore } from '$lib/stores/saves.svelte';
 import { shelfStore } from '$lib/stores/shelf.svelte';
 import { toastStore } from '$lib/stores/toast.svelte';
-import type { RoomItem } from '$lib/types';
+import type { RoomItem, SavedItem } from '$lib/types';
 import { savedItemDisplayKey } from '$lib/utils/dailyMagazine';
 import type { DeskEntry } from '$lib/utils/desk';
 import { flyToShelf } from '$lib/utils/flyToShelf';
@@ -77,13 +77,17 @@ export function toggleDone(item: FeedDisplayItem): void {
 }
 
 /**
- * Done with a piece read in a shared collection: their own save of it is done, if
+ * Done with a piece read in a shared collection: their own `save` of it is done, if
  * they have one, and it's one more in the collection's anonymous count (`count`,
  * absent where they aren't counted). Pressed again, a save goes back in the Queue;
  * the count stands.
  */
-export function finishShared(item: RoomItem, name: string, count?: (item: RoomItem) => void) {
-  const save = savesStore.getByUrl(item.url);
+export function finishShared(
+  item: RoomItem,
+  name: string,
+  save: SavedItem | undefined,
+  count?: (item: RoomItem) => void
+) {
   const wasDone = save ? shelfStore.isDone(save) : item.readByMe;
   if (save) toggleDone({ type: 'saved', item: save, key: savedItemDisplayKey(save) });
   if (wasDone || !count) return;

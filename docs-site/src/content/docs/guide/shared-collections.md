@@ -13,7 +13,7 @@ There are two ways in:
 Both are on your [Shelf](/guide/your-library/#the-shelf), and both need a Skyreader account. If you open someone's link signed out, sign in and it opens.
 
 :::note[If you used reading rooms]
-These are the same thing with a new home. The rooms you joined are on your Shelf, pinned to the front, and links to rooms still work. **Join room** is now **Read along**, **Start a new room** is **Share** on one of your collections, and **Mark as read** is **Done**.
+These are the same thing with a new home. The rooms you joined are on your Shelf, pinned to the front, and a room you started is one of your own collections there. Links to rooms still work. **Join room** is now **Read along**, **Start a new room** is **Share** on one of your collections, and **Mark as read** is **Done**.
 :::
 
 ## Reading along
@@ -38,7 +38,7 @@ Any public collection on [Semble](https://semble.so) or [Margin](https://margin.
 
 Open a piece as you would any other. It isn't in your saves, so it doesn't fill your Queue. To keep one, choose **Save**.
 
-When you finish, choose **Done**. That adds one to the number of people who have read it. **The count never says who.** Only **Done** pressed in the collection counts: reading the same article elsewhere tells nobody.
+When you finish, choose **Done**. That adds one to the number of people who have read it. **The count never says who.** Only **Done** pressed in the collection counts: reading the same article elsewhere tells nobody. Once you're in the count you stay in it, even if you put the piece back in your Queue.
 
 If Skyreader can't fetch a piece, it opens with a link to the page.
 

@@ -17,6 +17,8 @@
   interface Props {
     open: boolean;
     collection: ShelfCollection;
+    /** Back from allowing it: what they'd chosen, as `share` in the address had it. */
+    start?: string | null;
     onclose: () => void;
     /** It's shared now. */
     onShared: () => void;
@@ -24,7 +26,7 @@
     onLink: () => void;
   }
 
-  let { open, collection, onclose, onShared, onLink }: Props = $props();
+  let { open, collection, start = null, onclose, onShared, onLink }: Props = $props();
 
   type App = 'semble' | 'margin';
   const APPS: { value: App; about: string }[] = [
@@ -42,8 +44,8 @@
 
   $effect(() => {
     if (!open) return;
-    app = 'semble';
-    anyone = false;
+    app = start === 'margin' ? 'margin' : 'semble';
+    anyone = start === 'semble-open';
     error = null;
     scopes = null;
     api
@@ -61,7 +63,7 @@
     if (!allowed) {
       const url = new URL(page.url);
       url.searchParams.set('collection', collection.id);
-      url.searchParams.set('share', '1');
+      url.searchParams.set('share', app === 'semble' && anyone ? 'semble-open' : app);
       return auth.grantPermissions([app], url.pathname + url.search);
     }
     busy = true;

@@ -57,7 +57,7 @@
   import { librarySelection } from '$lib/stores/librarySelection.svelte';
   import HomeLane from '$lib/components/feed/HomeLane.svelte';
   import { laneOpening, type LaneCardVM } from '$lib/components/feed/homeLane';
-  import { savedCoverUrl } from '$lib/services/api';
+  import { api, savedCoverUrl } from '$lib/services/api';
   import { getFaviconUrl } from '$lib/utils/favicon';
   import { formatTimeLeft } from '$lib/utils/readTime';
   import { shelfStore, uploadsStay } from '$lib/stores/shelf.svelte';
@@ -94,6 +94,7 @@
   import { saveLink, toggleSavedLink } from '$lib/utils/saveLink';
   import {
     copySharedLink,
+    eachOnce,
     nameOf,
     pieceAsSave,
     pieceKey,
@@ -352,7 +353,7 @@
   let allEntries = $derived.by((): ShelfEntry[] => {
     if (findingToRead) return [];
     if (sharedUri) {
-      const all = (room?.items ?? []).map(sharedEntry);
+      const all = eachOnce((room?.items ?? []).map(sharedEntry), (e) => pieceKey(e.save));
       // Still to read first, then in the order it was built.
       const sorted = sortRoomItems(
         all.map((entry) => ({
@@ -370,10 +371,13 @@
     const added = room.items.filter(
       (i) => i.addedBy && i.addedBy !== auth.user?.did && !has.has(i.urlNormalized)
     );
-    return [
-      ...own.map((entry) => ({ ...entry, shared: roomItemFor(entry.save) })),
-      ...sortRoomItems(added).map(sharedEntry),
-    ];
+    return eachOnce(
+      [
+        ...own.map((entry) => ({ ...entry, shared: roomItemFor(entry.save) })),
+        ...sortRoomItems(added).map(sharedEntry),
+      ],
+      (e) => pieceKey(e.save)
+    );
   });
   function isEntryDone(entry: ShelfEntry): boolean {
     return entry.save.rkey ? shelfStore.isDone(entry.save) : Boolean(entry.shared?.readByMe);
@@ -491,8 +495,8 @@
   // Which piece each open page is of: one that's a save opens under the save's own key.
   let openPieces = $state<Record<string, string>>({});
 
-  /** `instead`: in place of the page that's open. */
-  async function openShared(item: RoomItem, instead = false) {
+  /** `instead`: in place of the open page of that key. */
+  async function openShared(item: RoomItem, instead?: string) {
     if (opening) return;
     opening = item.url;
     const from = room?.uri;
@@ -501,7 +505,7 @@
       // They've gone elsewhere meanwhile.
       if (from !== room?.uri || (instead && !reader.readerItem)) return;
       openPieces[opened.key] = item.urlNormalized;
-      if (instead) reader.replaceReader(opened);
+      if (instead) reader.replaceReader(opened, instead);
       else reader.openReader(opened);
     } finally {
       opening = null;
@@ -515,12 +519,13 @@
     open(entry.save);
   }
 
-  function finishPiece(item: RoomItem) {
-    finishShared(item, sharedName, counted ? (piece) => void common.markRead(piece) : undefined);
+  function finishPiece(item: RoomItem, save: SavedItem | undefined) {
+    const count = counted ? (piece: RoomItem) => void common.markRead(piece) : undefined;
+    finishShared(item, sharedName, save, count);
   }
 
   function setEntryDone(entry: ShelfEntry, done: boolean) {
-    if (entry.shared && done) finishPiece(entry.shared);
+    if (entry.shared && done) finishPiece(entry.shared, entry.save.rkey ? entry.save : undefined);
     else setDone(displayItemFor(entry.save), done, { fly: false });
   }
 
@@ -528,7 +533,8 @@
   function readingShared(item: FeedDisplayItem) {
     const piece = roomItems.get(openPieces[item.key] ?? '');
     if (!piece) return undefined;
-    const save = savesStore.getByUrl(piece.url);
+    const save =
+      item.type === 'saved' && item.item.rkey ? item.item : savesStore.getByUrl(piece.url);
     const at = allEntries.findIndex((e) => e.shared?.urlNormalized === piece.urlNormalized);
     const next =
       allEntries.slice(at + 1).find((e) => nextToRead.includes(e)) ??
@@ -545,7 +551,7 @@
         done: done || piece.readByMe,
         next: next && {
           title: shelfTitle(next.save),
-          onclick: () => void openShared(next.shared!, true),
+          onclick: () => void openShared(next.shared!, item.key),
         },
       },
     };
@@ -630,7 +636,15 @@
 
   /** No longer shared from here, so its owner isn't shown on it either. */
   async function leaveQuietly(uri: string) {
-    if (roomsStore.find(uri)) await stopReadingAlong(uri);
+    // Asked, unless it's known here: a list that didn't load would leave them on it.
+    // With no answer it's tried all the same, which says so if it fails.
+    const on =
+      roomsStore.find(uri) ||
+      (await api.getRoomJoined(uri).then(
+        ({ joined }) => joined,
+        () => true
+      ));
+    if (on) await stopReadingAlong(uri);
   }
 
   /** What can be done to a collection, on its pile or on its page. */
@@ -710,15 +724,20 @@
 
   // --- Shared on, or linked to, Semble / Margin ---
   let sharing = $state<string | null>(null);
+  // What they'd chosen there before they went to allow it.
+  let shareAs = $state<string | null>(null);
   let sharingCollection = $derived(sharing ? shelfStore.find(sharing) : undefined);
 
   // Back from allowing Skyreader to write there, to go on sharing it.
   $effect(() => {
-    if (page.url.searchParams.get('share') !== '1' || !collection) return;
+    const asked = page.url.searchParams.get('share');
+    if (!asked || !collection) return;
     const { id, link } = collection;
     // Once the address is tidied: a dialog closes when the page moves.
     void selectCollection(id, true).then(() => {
-      if (!link) sharing = id;
+      if (link) return;
+      shareAs = asked;
+      sharing = id;
     });
   });
 
@@ -766,7 +785,8 @@
 
   $effect(() => {
     void shelfStore.load();
-    void roomsStore.load();
+    // Once: a load that fails would ask again as soon as it's over, for ever.
+    if (auth.user) untrack(() => void roomsStore.load());
     void savedConnectionsStore.load();
     void savedWatchesStore.load();
   });
@@ -1128,15 +1148,16 @@
       <ShareCollection
         open
         collection={sharingCollection}
-        onclose={() => (sharing = null)}
+        start={shareAs}
+        onclose={() => (sharing = shareAs = null)}
         onShared={() => {
           const id = sharing;
-          sharing = null;
+          sharing = shareAs = null;
           if (id && id !== collectionId) void turnTo(id);
         }}
         onLink={() => {
           linking = sharing;
-          sharing = null;
+          sharing = shareAs = null;
           linkOpen = true;
         }}
       />
@@ -1396,7 +1417,7 @@
       {#if reading}
         {@const { piece, save, shared, done } = reading}
         {@const finish = () => {
-          finishPiece(piece);
+          finishPiece(piece, save);
           reader.closeItem(item);
         }}
         <SavedReader

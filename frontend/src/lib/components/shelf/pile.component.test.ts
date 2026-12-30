@@ -2,9 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 import type { JoinedRoom } from '$lib/stores/rooms.svelte';
 import type { RoomItem, ShelfCollection, ShelfSharedPlace } from '$lib/types';
 
+// The address `save` was saved from, which leads to its page.
+const TRACKED = 'https://click.example/a';
 const save = { rkey: 'mine', url: 'https://a.example/', title: 'My copy' };
 vi.mock('$lib/stores/saves.svelte', () => ({
-  savesStore: { getByUrl: (url: string) => (url === save.url ? save : undefined) },
+  savesStore: { getByUrl: (url: string) => ([save.url, TRACKED].includes(url) ? save : undefined) },
 }));
 vi.mock('$lib/services/api', () => ({ savedCoverUrl: () => null, api: {} }));
 vi.mock('$lib/stores/auth.svelte', () => ({ auth: { user: null } }));
@@ -59,5 +61,11 @@ describe('sharedPieces', () => {
     expect(pieces[0]).toBe(save);
     // Not a save, so nothing can act on it as one.
     expect(pieces[1]).toMatchObject({ rkey: '', url: 'https://b.example/', domain: 'b.example' });
+  });
+
+  it('has one of two that are the same save', () => {
+    const item = (url: string) =>
+      ({ url, urlNormalized: url, title: url, readCount: 0, readByMe: false }) as RoomItem;
+    expect(sharedPieces([item(TRACKED), item(save.url)])).toEqual([save]);
   });
 });

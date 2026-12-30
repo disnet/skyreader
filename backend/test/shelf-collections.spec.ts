@@ -474,6 +474,13 @@ describe('/api/shelf/collections', () => {
       expect(await places()).toEqual([{ uri: URI, position: 1, pinned: false }]);
     });
 
+    it('puts a new collection after them', async () => {
+      await call('POST', '/api/shelf/collections', { id: C1, name: 'One' });
+      await call('PUT', '/api/shelf/collections', { ids: [C1, URI] });
+      await call('POST', '/api/shelf/collections', { id: C2, name: 'Two' });
+      expect((await list()).map((c) => c.position)).toEqual([0, 2]);
+    });
+
     it('pins one with no place yet, and nobody else sees it', async () => {
       await call('PUT', '/api/shelf/shared', { uri: URI, pinned: false });
       expect(await places()).toEqual([{ uri: URI, position: null, pinned: false }]);

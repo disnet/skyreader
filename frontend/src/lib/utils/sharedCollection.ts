@@ -71,6 +71,12 @@ export function pieceKey(save: Pick<SavedItem, 'rkey' | 'url'>): string {
   return save.rkey || save.url;
 }
 
+/** The first of each. Two pieces can be one save: a tracking link, and the page it goes to. */
+export function eachOnce<T>(list: T[], keyOf: (item: T) => string): T[] {
+  const seen = new Set<string>();
+  return list.filter((item) => !seen.has(keyOf(item)) && seen.add(keyOf(item)));
+}
+
 export async function copySharedLink(uri: string): Promise<void> {
   const id = toastStore.add('Copying…');
   try {

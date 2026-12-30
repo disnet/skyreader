@@ -221,7 +221,9 @@ function createShelfStore() {
     if (!trimmed) return null;
     const id = generateTid();
     const now = Math.floor(Date.now() / 1000);
-    const position = collections.reduce((max, c) => Math.max(max, c.position), -1) + 1;
+    // Last, after the shared ones too: they're in the same order.
+    const position =
+      [...collections, ...shared].reduce((max, c) => Math.max(max, c.position ?? -1), -1) + 1;
     const ok = await mutate(
       () => {
         collections = [

@@ -334,10 +334,15 @@ export function useReaderStack(
     config.onReaderChange?.(true);
   }
 
-  /** Go on to another piece in place of the open one, so Back still closes the reader. */
-  function replaceReader(item: FeedDisplayItem) {
+  /** Go on to another piece in place of the open page of `key`, so Back still closes the reader. */
+  function replaceReader(item: FeedDisplayItem, key: string) {
     const top = levels.at(-1);
     if (!top) return openReader(item);
+    // The older of two side by side: the address is the newer one's.
+    if (top.item.key !== key && levels.at(-2)?.item.key === key) {
+      levels = levels.map((l, i) => (i === levels.length - 2 ? { ...l, item } : l));
+      return;
+    }
     chosen = 0;
     levels = [...levels.slice(0, -1), { id: top.id, item, linked: false }];
     replaceState(readerUrl(currentUrl(), item.key), page.state);

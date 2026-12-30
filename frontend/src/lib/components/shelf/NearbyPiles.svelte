@@ -17,6 +17,7 @@
     writeFeaturedCache,
   } from '$lib/services/roomCache';
   import type { FollowLite } from '$lib/services/socialGraph';
+  import { untrack } from 'svelte';
   import { auth } from '$lib/stores/auth.svelte';
   import { followingRoomsStore } from '$lib/stores/followingRooms.svelte';
   import { roomsStore } from '$lib/stores/rooms.svelte';
@@ -47,7 +48,8 @@
 
   $effect(() => {
     if (!auth.isAuthenticated) return;
-    void followingRoomsStore.load();
+    // Once: a scan that fails would start again as soon as it's over.
+    untrack(() => void followingRoomsStore.load());
     void readFeaturedCache().then((cached) => {
       for (const { subject, name, description } of cached ?? []) {
         about[subject] ??= { name, description };

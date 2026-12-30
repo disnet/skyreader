@@ -243,7 +243,11 @@ async function createCollection(request: Request, env: Env, did: string): Promis
   if ('error' in description) return badRequest(description.error);
 
   const count = await env.DB.prepare(
-    'SELECT COUNT(*) AS n, MAX(position) AS maxPos FROM shelf_collections WHERE user_did = ?'
+    // Last, after the ones they read along with too: they're in the same order.
+    `SELECT COUNT(*) AS n,
+            MAX(COALESCE(MAX(position), -1),
+                COALESCE((SELECT MAX(position) FROM shelf_shared WHERE user_did = ?1), -1)) AS maxPos
+     FROM shelf_collections WHERE user_did = ?1`
   )
     .bind(did)
     .first<{ n: number; maxPos: number | null }>();
