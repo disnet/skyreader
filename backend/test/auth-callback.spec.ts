@@ -388,56 +388,134 @@ describe('auth callback after a permission upgrade', () => {
     expect(user?.oauth_features).toBe('semble');
   });
 
-  it('keeps remembering features a sign-in without a handle could not ask for', async () => {
-    await env.DB.prepare("UPDATE users SET oauth_features = 'margin linkblog' WHERE did = ?")
-      .bind(TEST_DID)
-      .run();
-    // Asked for linkblog by name; the reader didn't grant it.
-    await storeOAuthState(env, 'no-handle-state-token-123', {
-      codeVerifier: 'test-code-verifier-value',
-      did: '',
-      handle: '',
-      pdsUrl: 'https://bsky.social',
-      authServer: 'https://bsky.social',
-      returnUrl: '/',
-      frontendUrl: env.FRONTEND_URL,
-      scope: buildRequestedScopes(env, ['linkblog']),
-    });
-    const fetchMock = globalThis.fetch;
-    globalThis.fetch = vi.fn().mockImplementation(async (url: string | URL) => {
-      const urlStr = url.toString();
-      if (urlStr.includes('plc.directory')) {
-        const service = [
-          {
-            id: '#atproto_pds',
-            type: 'AtprotoPersonalDataServer',
-            serviceEndpoint: 'https://pds.example.com',
-          },
-        ];
-        return { ok: true, status: 200, json: async () => ({ id: TEST_DID, service }) };
-      }
-      if (urlStr.includes('describeRepo')) {
-        return { ok: true, status: 200, json: async () => ({ handle: TEST_HANDLE }) };
-      }
-      return fetchMock(url);
+  describe('without a handle', () => {
+    const STATE = 'no-handle-state-token-123';
+    let pars: URLSearchParams[] = [];
+    let currentAuth = 'https://bsky.social';
+    let lookupsFail = false;
+
+    beforeEach(async () => {
+      pars = [];
+      currentAuth = 'https://bsky.social';
+      lookupsFail = false;
+      // An address from before the account moved, which must not be believed.
+      await env.DB.prepare(
+        'INSERT OR REPLACE INTO did_pds_cache (did, pds_url, updated_at) VALUES (?, ?, ?)'
+      )
+        .bind(TEST_DID, 'https://old.example', Date.now())
+        .run();
+      await env.DB.prepare('DELETE FROM sessions').run();
+      await storeOAuthState(env, STATE, {
+        codeVerifier: 'test-code-verifier-value',
+        did: '',
+        handle: '',
+        pdsUrl: 'https://bsky.social',
+        authServer: 'https://bsky.social',
+        returnUrl: '/shelf',
+        frontendUrl: env.FRONTEND_URL,
+        scope: buildRequestedScopes(env, []),
+      });
+      const json = (body: unknown) =>
+        new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } });
+      const mocked = globalThis.fetch;
+      globalThis.fetch = vi
+        .fn()
+        .mockImplementation(async (url: string | URL, init?: RequestInit) => {
+          const urlStr = url.toString();
+          if (urlStr.includes('plc.directory')) {
+            const service = [
+              {
+                id: '#atproto_pds',
+                type: 'AtprotoPersonalDataServer',
+                serviceEndpoint: 'https://pds.example.com',
+              },
+            ];
+            return json({ id: TEST_DID, service });
+          }
+          if (urlStr === 'https://pds.example.com/.well-known/oauth-protected-resource') {
+            return json({ authorization_servers: [currentAuth] });
+          }
+          if (urlStr === 'https://eurosky.social/.well-known/oauth-authorization-server') {
+            return json({
+              issuer: 'https://eurosky.social',
+              authorization_endpoint: 'https://eurosky.social/oauth/authorize',
+              token_endpoint: 'https://eurosky.social/oauth/token',
+              pushed_authorization_request_endpoint: 'https://eurosky.social/oauth/par',
+            });
+          }
+          if (urlStr.includes('/oauth/par')) {
+            pars.push(new URLSearchParams(String(init?.body)));
+            return json({ request_uri: 'urn:test' });
+          }
+          if (urlStr.includes('describeRepo') || urlStr.includes('getProfile')) {
+            return lookupsFail
+              ? new Response('', { status: 503 })
+              : json({ handle: 'new.example' });
+          }
+          return mocked(url, init);
+        });
     });
 
-    const ctx = createExecutionContext();
-    const response = await worker.fetch(
-      new IncomingRequest(
-        'http://localhost/api/auth/callback?code=test-auth-code&state=no-handle-state-token-123&iss=https%3A%2F%2Fbsky.social'
-      ),
-      env,
-      ctx
-    );
-    await waitOnExecutionContext(ctx);
-    expect(response.headers.get('Location')).toContain('/auth/callback');
+    async function finish() {
+      const ctx = createExecutionContext();
+      const response = await worker.fetch(
+        new IncomingRequest(
+          `http://localhost/api/auth/callback?code=test-auth-code&state=${STATE}&iss=https%3A%2F%2Fbsky.social`
+        ),
+        env,
+        ctx
+      );
+      await waitOnExecutionContext(ctx);
+      return response;
+    }
+    const sessions = async () =>
+      (
+        await env.DB.prepare('SELECT handle, pds_url FROM sessions').all<{
+          handle: string;
+          pds_url: string;
+        }>()
+      ).results;
 
-    const user = await env.DB.prepare('SELECT handle, oauth_features FROM users WHERE did = ?')
-      .bind(TEST_DID)
-      .first<{ handle: string; oauth_features: string }>();
-    expect(user?.handle).toBe(TEST_HANDLE);
-    expect(user?.oauth_features.split(' ').sort()).toEqual(['margin', 'semble']);
+    it('signs in to the account the provider names, where it lives now', async () => {
+      const response = await finish();
+      expect(response.headers.get('Location')).toContain('/auth/callback?returnUrl=%2Fshelf');
+      expect(pars).toHaveLength(0);
+      expect(await sessions()).toEqual([
+        { handle: 'new.example', pds_url: 'https://pds.example.com' },
+      ]);
+    });
+
+    it('asks once more for features the account granted before', async () => {
+      await env.DB.prepare("UPDATE users SET oauth_features = 'semble' WHERE did = ?")
+        .bind(TEST_DID)
+        .run();
+      const response = await finish();
+      expect(response.headers.get('Location')).toContain('https://bsky.social/oauth/authorize');
+      expect(response.headers.has('Set-Cookie')).toBe(false);
+      expect(pars).toHaveLength(1);
+      expect(pars[0].get('login_hint')).toBe(TEST_DID);
+      expect(pars[0].get('scope')?.split(' ')).toContain('repo:network.cosmik.card');
+      expect(await sessions()).toEqual([]);
+      // Known this time, so it can't go round again.
+      const state = await env.DB.prepare('SELECT did, return_url FROM oauth_state WHERE state = ?')
+        .bind(pars[0].get('state'))
+        .first();
+      expect(state).toEqual({ did: TEST_DID, return_url: '/shelf' });
+    });
+
+    it('sends an account that has moved to the provider it lives with now', async () => {
+      currentAuth = 'https://eurosky.social';
+      const response = await finish();
+      expect(response.headers.get('Location')).toContain('https://eurosky.social/oauth/authorize');
+      expect(pars[0].get('login_hint')).toBe(TEST_DID);
+      expect(await sessions()).toEqual([]);
+    });
+
+    it('keeps the handle it knew when nothing answers with one', async () => {
+      lookupsFail = true;
+      await finish();
+      expect((await sessions())[0].handle).toBe(TEST_HANDLE);
+    });
   });
 
   it('counts a sign-in without a space, or a new account, as the private-backups dialog answered', async () => {

@@ -316,7 +316,7 @@ interface AuthorizationParams {
   handle: string;
   loginHint?: string;
   // Opens the provider's sign-up form instead of its "sign in or create" page.
-  // A provider that doesn't know it (Blacksky) ignores it.
+  // A provider may ignore it (Blacksky does).
   prompt?: 'create';
   pdsUrl: string;
   authMeta: Awaited<ReturnType<typeof fetchAuthServerMetadata>>;
@@ -1150,6 +1150,8 @@ export async function handleAuthCallback(
       did = tokenData.sub;
       // The chosen host may be an entryway (e.g. bsky.social); resolve the
       // account's actual PDS so authenticated calls hit the right resource server.
+      // Never from the cache: the handle path's retry over a stale one isn't here.
+      await invalidatePdsCache(did, env);
       pdsUrl = (await getPdsFromDid(did, env)).pdsUrl;
     } else if (tokenData.sub !== oauthState.did) {
       console.error('DID mismatch:', tokenData.sub, oauthState.did);
@@ -1166,13 +1168,44 @@ export async function handleAuthCallback(
     // deletion take the new account with it.
     if (await isAccountBeingDeleted(env, did)) return fail('account_deleting');
 
+    // Server-first, login couldn't know the account. Now that it's known, go round
+    // once more as a sign-in with a handle would have, if that would have asked for
+    // more (features this account granted before, which its saves may be kept with)
+    // or asked someone else (the account has moved, and only the provider it lives
+    // with now can vouch for it). These tokens are dropped.
+    if (serverFirst) {
+      const asked = grantedFeatures(oauthState.scope);
+      const remembered = await rememberedFeatures(env, did);
+      const currentAuth = await fetchAuthServerMetadata(pdsUrl);
+      if (
+        currentAuth.issuer !== authMeta.issuer ||
+        [...remembered].some((feature) => !asked.includes(feature))
+      ) {
+        const authUrl = await buildAuthorizationUrl(env, url, {
+          did,
+          handle: '',
+          loginHint: did,
+          pdsUrl,
+          authMeta: currentAuth,
+          features: new Set([...asked, ...remembered]),
+          returnUrl: oauthState.returnUrl || '/',
+          frontendUrl: oauthState.frontendUrl,
+          cliPort: oauthState.cliPort,
+          frameRelayHash: oauthState.frameRelayHash,
+          frameBindingHash: oauthState.frameBindingHash,
+          nativeChallenge: oauthState.nativeChallenge,
+        });
+        return Response.redirect(authUrl);
+      }
+    }
+
     let displayName: string | undefined;
     let avatarUrl: string | undefined;
     let handle = oauthState.handle;
 
     // A brand-new account may not be indexed by the AppView yet, so take the
     // canonical handle straight from its PDS first.
-    if (serverFirst) {
+    if (!handle) {
       try {
         const descRes = await fetch(
           `${pdsUrl}/xrpc/com.atproto.repo.describeRepo?repo=${encodeURIComponent(did)}`
@@ -1204,6 +1237,14 @@ export async function handleAuthCallback(
         profileResponse.status,
         await profileResponse.text().catch(() => 'no body')
       );
+    }
+
+    // Neither answered: keep the handle we had rather than blank it.
+    if (!handle) {
+      const known = await env.DB.prepare('SELECT handle FROM users WHERE did = ?')
+        .bind(did)
+        .first<{ handle: string }>();
+      handle = known?.handle ?? '';
     }
 
     // Create session
@@ -1246,18 +1287,6 @@ export async function handleAuthCallback(
       }
     }
 
-    // What the reader actually granted (they can untick scopes on the consent
-    // screen), so the next sign-in asks for the same set.
-    const features = new Set(grantedFeatures(grantedScopes));
-    // Server-first, login couldn't ask for what this account granted before, so
-    // its absence here isn't the reader's doing: keep remembering it.
-    if (serverFirst) {
-      const asked = grantedFeatures(oauthState.scope);
-      for (const feature of await rememberedFeatures(env, did)) {
-        if (!asked.includes(feature)) features.add(feature);
-      }
-    }
-
     // Store/update user in D1 BEFORE storing session (sessions table has FK to users)
     await env.DB.prepare(
       `
@@ -1273,7 +1302,16 @@ export async function handleAuthCallback(
         oauth_features = excluded.oauth_features
     `
     )
-      .bind(did, handle, displayName || null, avatarUrl || null, pdsUrl, [...features].join(' '))
+      .bind(
+        did,
+        handle,
+        displayName || null,
+        avatarUrl || null,
+        pdsUrl,
+        // What the reader actually granted (they can untick scopes on the consent
+        // screen), so the next sign-in asks for the same set.
+        grantedFeatures(grantedScopes).join(' ')
+      )
       .run();
 
     // Now store session (after user exists in DB due to FK constraint)
