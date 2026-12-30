@@ -16,6 +16,7 @@ struct LibraryScreen: View {
   let reader: Reader
   @Environment(Session.self) private var session
   @SceneStorage("place") private var place = Place.home
+  @State private var sought = ""
   @AppStorage(ShelfSide.key) private var shelfSide = ShelfSide.collections
   @State private var feeds: FeedsModel
   @State private var home = HomeReading()
@@ -214,7 +215,7 @@ struct LibraryScreen: View {
         Tab(Place.shelf.rawValue, systemImage: "books.vertical", value: Place.shelf) { shelfPage }
         Tab(value: Place.search, role: .search) { searchPage }
       }
-      .searchesAtOnce()
+      .searches(for: $sought)
     } else {
       TabView(selection: $place) {
         homePage.tabItem { Label("Home", systemImage: "house") }.tag(Place.home)
@@ -240,7 +241,7 @@ struct LibraryScreen: View {
   private var shelfPage: some View { ShelfPage(handle: reader.handle) }
 
   private var searchPage: some View {
-    SearchPage(did: reader.did, showHighlights: showHighlights)
+    SearchPage(did: reader.did, text: $sought, showHighlights: showHighlights)
   }
 
   private func showHighlights() {
@@ -252,10 +253,12 @@ struct LibraryScreen: View {
 
 extension View {
   /// Going to Search is starting to type, and giving up goes back to the tab before.
-  @ViewBuilder fileprivate func searchesAtOnce() -> some View {
+  /// The field is the tabs' own, or it would be at the top on the way back from a save.
+  @ViewBuilder fileprivate func searches(for text: Binding<String>) -> some View {
     #if compiler(>=6.2)
       if #available(iOS 26.0, *) {
-        tabViewSearchActivation(.searchTabSelection)
+        searchable(text: text, prompt: "Search your saves")
+          .tabViewSearchActivation(.searchTabSelection)
       } else {
         self
       }

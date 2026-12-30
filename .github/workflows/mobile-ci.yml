@@ -65,6 +65,7 @@ jobs:
       MAIN_TRIPS: >-
         LibraryUITests/testSignInWaitsForAHandle
         LibraryUITests/testLookingAroundAndSearchingAgain
+        LibraryUITests/testDoneAndTheShelfWithoutAConnection
         ReaderUITests/testSwipesTurnPagesAndTheEdgeGoesBack
         ReaderUITests/testHighlightAndWriteANote
         ReaderUITests/testAPinchStepsBackAndAFlickArchives

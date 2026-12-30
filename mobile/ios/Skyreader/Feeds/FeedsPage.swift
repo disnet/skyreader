@@ -78,9 +78,7 @@ struct FeedsPage: View {
       guard isLookedAt else { return }
       await feeds.load()
       feeds.look()
-      if feeds.fetchedAt.map({ -$0.timeIntervalSinceNow > 120 }) ?? true {
-        await feeds.refresh()
-      }
+      await feeds.refreshIfOld()
       // A long read over the page is still the same visit.
       while !Task.isCancelled {
         try? await Task.sleep(for: .seconds(300))

@@ -9,10 +9,9 @@ struct SearchPage: View {
   @Environment(LibraryModel.self) private var model
   @State private var opened: [Opened] = []
   @State private var isFinding = false
-  @State private var text = ""
-  /// The keyboard is up from the start, and not again on the way back from a save.
+  @Binding var text: String
+  /// Before iOS 26.
   @State private var isTyping = false
-  @State private var hasBegun = false
   /// What the phone found, and for what.
   @State private var here = LocalFinds()
   @State private var foundHere: String?
@@ -22,7 +21,8 @@ struct SearchPage: View {
   /// It couldn't be asked, or hasn't read everything.
   @State private var isPartial = false
 
-  init(did: String, showHighlights: @escaping () -> Void) {
+  init(did: String, text: Binding<String>, showHighlights: @escaping () -> Void) {
+    _text = text
     self.showHighlights = showHighlights
     _recent = AppStorage(wrappedValue: RecentSearches(), RecentSearches.key(for: did))
   }
@@ -45,17 +45,15 @@ struct SearchPage: View {
       }
       .navigationTitle("Search")
       .navigationBarTitleDisplayMode(.inline)
-      .searches(for: $text, isTyping: $isTyping)
-      .onSubmit(of: .search) { recent.add(text) }
-      .onAppear {
-        if !hasBegun { (hasBegun, isTyping) = (true, true) }
-      }
+      .hasSearchField(for: $text, isTyping: $isTyping)
       .task(id: Search(text: text, rounds: [model.libraryRound, model.textRound])) {
         await searchHere()
       }
       .task(id: Search(text: text, rounds: [model.libraryRound])) { await searchThere() }
       .opensSaves(of: model, $opened)
     }
+    // Each time the reader comes to the tab, but not on the way back from a save.
+    .onAppear { if opened.isEmpty { isTyping = true } }
     .sheet(isPresented: $isFinding) { FindSite() }
   }
 
@@ -210,13 +208,12 @@ struct SearchPage: View {
 }
 
 extension View {
-  /// From iOS 26 the field is where the tabs were, and the tabs see to the keyboard
-  /// (`searchesAtOnce`).
-  @ViewBuilder fileprivate func searches(
+  /// From iOS 26 the tabs have it, in their own place (`searches`).
+  @ViewBuilder fileprivate func hasSearchField(
     for text: Binding<String>, isTyping: Binding<Bool>
   ) -> some View {
     if #available(iOS 26.0, *) {
-      searchable(text: text, prompt: "Search your saves")
+      self
     } else {
       searchable(
         text: text, isPresented: isTyping, placement: .navigationBarDrawer(displayMode: .always),

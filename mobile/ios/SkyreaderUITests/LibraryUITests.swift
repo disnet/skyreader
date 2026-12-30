@@ -203,6 +203,9 @@ final class LibraryUITests: XCTestCase {
       thenDragTo: page.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
     XCTAssertTrue(row("How bark heals").waitForExistence(timeout: 5), "back at what was found")
     snapshot("search-back")
+    if #available(iOS 26.0, *) {
+      XCTAssertGreaterThan(field.frame.midY, app.frame.midY, "still where the tabs were")
+    }
 
     field.buttons.firstMatch.tap()
     let recent = app.buttons["recent-search"]

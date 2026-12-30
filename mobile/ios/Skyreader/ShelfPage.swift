@@ -18,6 +18,8 @@ struct ShelfPage: View {
   @State private var prompt = CollectionPrompt()
   @State private var picking = Picking()
   @State private var part = ShelfPart.all
+  /// How often they have been asked for so far: the page comes back without being asked again.
+  @State private var timesDoneShown = 0
   @AppStorage(ShelfSide.key) private var side = ShelfSide.collections
   @Environment(LibraryPrompts.self) private var prompts
   /// Two across on a phone, and one when the text is very large.
@@ -88,7 +90,8 @@ struct ShelfPage: View {
   }
 
   private func showDone() {
-    guard prompts.timesDoneShown > 0 else { return }
+    guard prompts.timesDoneShown > timesDoneShown else { return }
+    timesDoneShown = prompts.timesDoneShown
     picking = Picking()
     if hasPiles {
       opened = [.done]

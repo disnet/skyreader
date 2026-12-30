@@ -46,7 +46,7 @@ The article is a web page inside the app; everything around it is native.
   `LibraryModel+Reading` (texts, places, readings), `LibraryModel+Pictures`, `LibraryModel+Original` (a PDF's own file), `LibraryModel+Art`
   (sites' icons and covers, for the lists), `Lists` (what each list holds, and tags), `Searching` and `LibraryModel+Search`, `SaveAge`,
   `Home` (what each part of Home holds, by the web app's rules, and how it's arranged),
-  `Highlights` (all of them, found and sorted, and what's done to one), `SaveDetails` (editing them, and when a save can come back),
+  `Highlights` (all of them, sorted, and what's done to one), `SaveDetails` (editing them, and when a save can come back),
   `Sharing` (saving a shared page), `LibraryModel+Links` (saving one a text links to), `LibraryModel+Upkeep`
   (the same done to several saves, and files added), `Narration` (a text as it's read aloud), `Feeds` and
   `FeedsModel` (the sites the reader follows, and what they do there), `FindingSites`, `Discussion`
