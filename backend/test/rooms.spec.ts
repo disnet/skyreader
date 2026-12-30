@@ -240,6 +240,8 @@ describe('GET /api/rooms — materialized in D1', () => {
       'https://a.test/two',
     ]);
     expect(first.body.complete).toBe(true);
+    // Who added each is whose repo the membership record is in.
+    expect(first.body.items[0].addedBy).toBe(OWNER);
     expect(snapshot).toHaveBeenCalledTimes(1);
 
     const second = await call(get(ROOM));
@@ -590,6 +592,31 @@ describe('POST /api/rooms/join', () => {
     expect(status).toBe(502);
     expect(putRecord).not.toHaveBeenCalled();
   });
+
+  it('forgets where it lay on the Shelf on leaving, for this reader and collection only', async () => {
+    pdsWithRecords({ success: true, data: [] });
+    const place = (did: string, uri: string) =>
+      env.DB.prepare(
+        'INSERT OR REPLACE INTO shelf_shared (user_did, collection_uri, position) VALUES (?, ?, 1)'
+      )
+        .bind(did, uri)
+        .run();
+    await place(DID, OTHER_COLLECTION);
+    await place(DID, MARGIN_COLLECTION);
+    await place(OWNER, OTHER_COLLECTION);
+    const { status } = await call(
+      request('/api/rooms/join', { collectionUri: OTHER_COLLECTION }, 'DELETE')
+    );
+    expect(status).toBe(200);
+    const left = await env.DB.prepare(
+      'SELECT user_did, collection_uri FROM shelf_shared ORDER BY user_did'
+    ).all();
+    await env.DB.prepare('DELETE FROM shelf_shared').run();
+    expect(left.results).toEqual([
+      { user_did: OWNER, collection_uri: OTHER_COLLECTION },
+      { user_did: DID, collection_uri: MARGIN_COLLECTION },
+    ]);
+  });
 });
 
 describe('POST /api/rooms/items', () => {
@@ -699,8 +726,10 @@ describe('POST /api/rooms/items — the materialized room', () => {
       })
     );
     expect(added.status).toBe(200);
+    expect(added.body.item.addedBy).toBe(DID);
 
     const { body } = await call(get(ROOM));
+    expect(body.items[0].addedBy).toBe(DID);
     expect(body.items.map((i: { url: string; title?: string }) => [i.url, i.title])).toEqual([
       ['https://example.com/post', 'A Post'],
     ]);

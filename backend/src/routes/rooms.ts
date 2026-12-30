@@ -75,6 +75,8 @@ export interface RoomItem {
   image?: string;
   /** when this article joined the collection (ISO), off its membership record */
   addedAt?: string;
+  /** whose repo its membership record is in: who added it */
+  addedBy?: string;
   readCount: number;
   readByMe: boolean;
 }
@@ -204,6 +206,7 @@ export async function handleGetRoom(
         description: m.description,
         image: m.image,
         addedAt: m.addedAt,
+        addedBy: parseAtUri(m.linkUri)?.did,
         readCount: row?.n ?? 0,
         readByMe: row?.mine === 1,
       });
@@ -430,6 +433,10 @@ export async function handleRoomJoin(request: Request, env: Env): Promise<Respon
         return json({ error: result.error }, result.retryable ? 503 : 502);
       }
     }
+    // Its place on their Shelf goes with it: read along again and it starts over.
+    await env.DB.prepare('DELETE FROM shelf_shared WHERE user_did = ? AND collection_uri = ?')
+      .bind(session.did, collectionUri)
+      .run();
     return json({ joined: false });
   }
 
@@ -544,7 +551,7 @@ export async function handleRoomAddItem(request: Request, env: Env): Promise<Res
     if (collection instanceof Response) return collection;
     roomProvider = collection.provider;
     if (!canAddTo({ ownerDid: collection.ref.did, ...collection }, session.did)) {
-      return json({ error: 'This room is not open for additions' }, 403);
+      return json({ error: 'This collection is not open for additions' }, 403);
     }
 
     const scopes = collection.provider === 'semble' ? SEMBLE_SCOPES : MARGIN_SCOPES;
@@ -604,6 +611,7 @@ export async function handleRoomAddItem(request: Request, env: Env): Promise<Res
       // The membership record was stamped a moment ago; saying so here keeps the
       // optimistically-rendered row sorting where a reload will put it.
       addedAt: new Date().toISOString(),
+      addedBy: session.did,
       readCount: row?.n ?? 0,
       readByMe: row?.mine === 1,
     };

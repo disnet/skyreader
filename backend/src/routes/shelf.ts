@@ -21,6 +21,7 @@ import {
   unlinkShelfCollection,
   type ReconcileResult,
 } from '../services/shelf-link';
+import { isSharedCollectionUri } from '../services/backing/room-sync';
 import { checkIntegrationScopes } from './integrations';
 import { getUserSettings } from './settings';
 
@@ -44,6 +45,8 @@ export const MAX_COLLECTIONS = 200;
 export const MAX_ITEMS_PER_COLLECTION = 2000;
 export const MAX_NAME_LENGTH = 100;
 export const MAX_DESCRIPTION_LENGTH = 1000;
+/** Collections read along with whose place on the Shelf is remembered. */
+const MAX_SHARED = 200;
 
 interface CollectionRow {
   id: string;
@@ -123,7 +126,7 @@ async function touchCollection(env: Env, did: string, id: string, now: number): 
 // A linked collection's other side comes in through POST …/sync, which the
 // client calls on opening it: reconciling here too would race that call.
 async function listCollections(env: Env, did: string): Promise<Response> {
-  const [collections, items] = await env.DB.batch([
+  const [collections, items, shared] = await env.DB.batch([
     env.DB.prepare(
       `SELECT id, name, description, position, created_at, updated_at,
               link_provider, link_uri, link_synced_at, pinned
@@ -134,6 +137,9 @@ async function listCollections(env: Env, did: string): Promise<Response> {
       `SELECT collection_id, saved_rkey, position, added_at
          FROM shelf_collection_items WHERE user_did = ?
         ORDER BY position ASC, added_at ASC`
+    ).bind(did),
+    env.DB.prepare(
+      'SELECT collection_uri, position, pinned FROM shelf_shared WHERE user_did = ?'
     ).bind(did),
   ]);
 
@@ -161,6 +167,14 @@ async function listCollections(env: Env, did: string): Promise<Response> {
       link: linkView(c),
       items: byCollection.get(c.id) ?? [],
     })),
+    // Where the collections they read along with lie among these (routes/rooms.ts has the rest).
+    shared: (
+      (shared.results ?? []) as unknown as {
+        collection_uri: string;
+        position: number | null;
+        pinned: number;
+      }[]
+    ).map((s) => ({ uri: s.collection_uri, position: s.position, pinned: s.pinned === 1 })),
   });
 }
 
@@ -484,17 +498,44 @@ async function removeItem(
   return json({ success: true });
 }
 
+// PUT /api/shelf/shared {uri, pinned} — pin a collection the reader reads along
+// with, or not.
+export async function handleShelfShared(
+  request: Request,
+  env: Env,
+  session: Session
+): Promise<Response> {
+  if (request.method !== 'PUT') return json({ error: 'Method not allowed' }, 405);
+  const body = await readJson(request);
+  if (!body) return badRequest('Invalid JSON body');
+  if (!isSharedCollectionUri(body.uri)) return badRequest('uri must be a shared collection');
+  if (typeof body.pinned !== 'boolean') return badRequest('pinned must be a boolean');
+  const saved = await env.DB.prepare(
+    `INSERT INTO shelf_shared (user_did, collection_uri, pinned, updated_at)
+     SELECT ?1, ?2, ?3, unixepoch()
+      WHERE EXISTS (SELECT 1 FROM shelf_shared WHERE user_did = ?1 AND collection_uri = ?2)
+         OR (SELECT COUNT(*) FROM shelf_shared WHERE user_did = ?1) < ?4
+     ON CONFLICT(user_did, collection_uri)
+       DO UPDATE SET pinned = excluded.pinned, updated_at = excluded.updated_at`
+  )
+    .bind(session.did, body.uri, body.pinned ? 1 : 0, MAX_SHARED)
+    .run();
+  if (!saved.meta.changes) return json({ error: 'Too many shared collections' }, 409);
+  return json({ success: true });
+}
+
 // PUT /api/shelf/collections {ids} — set the collections' order. As with a
 // collection's members: positions are 0..n-1 in the order given, collections
 // not named keep their order after the named ones, and unknown ids are ignored.
+// One the reader reads along with is named by its at-uri.
 async function reorderCollections(request: Request, env: Env, did: string): Promise<Response> {
   const body = await readJson(request);
   if (!body) return badRequest('Invalid JSON body');
   const ids = body.ids;
   if (
     !Array.isArray(ids) ||
-    ids.length > MAX_COLLECTIONS ||
-    ids.some((id) => typeof id !== 'string' || !isValidRkey(id))
+    ids.length > MAX_COLLECTIONS + MAX_SHARED ||
+    ids.some((id) => typeof id !== 'string' || !(isValidRkey(id) || isSharedCollectionUri(id)))
   ) {
     return badRequest('ids must be an array of valid collection ids');
   }
@@ -505,18 +546,32 @@ async function reorderCollections(request: Request, env: Env, did: string): Prom
     .all<{ id: string }>();
   const existing = (current.results ?? []).map((r) => r.id);
   const existingSet = new Set(existing);
-  const named = [...new Set(ids as string[])].filter((id) => existingSet.has(id));
+  const named = [...new Set(ids as string[])].filter(
+    (id) => existingSet.has(id) || isSharedCollectionUri(id)
+  );
   const namedSet = new Set(named);
   const finalOrder = [...named, ...existing.filter((id) => !namedSet.has(id))];
   // One UPDATE, positions looked up by path, as in reorderItems.
-  const positions = JSON.stringify(Object.fromEntries(finalOrder.map((id, i) => [id, i])));
-  await env.DB.prepare(
-    `UPDATE shelf_collections
-        SET position = json_extract(?2, '$."' || id || '"')
-      WHERE user_did = ?1 AND json_extract(?2, '$."' || id || '"') IS NOT NULL`
-  )
-    .bind(did, positions)
-    .run();
+  const at = finalOrder.map((id, i) => [id, i] as const);
+  const own = at.filter(([id]) => existingSet.has(id));
+  const shared = at.filter(([id]) => !existingSet.has(id)).slice(0, MAX_SHARED);
+  await env.DB.batch([
+    env.DB.prepare(
+      `UPDATE shelf_collections
+          SET position = json_extract(?2, '$."' || id || '"')
+        WHERE user_did = ?1 AND json_extract(?2, '$."' || id || '"') IS NOT NULL`
+    ).bind(did, JSON.stringify(Object.fromEntries(own))),
+    env.DB.prepare(
+      `INSERT INTO shelf_shared (user_did, collection_uri, position, updated_at)
+       SELECT ?1, json_extract(value, '$[0]'), json_extract(value, '$[1]'), unixepoch()
+         FROM json_each(?2)
+        WHERE json_extract(value, '$[0]') IN
+                (SELECT collection_uri FROM shelf_shared WHERE user_did = ?1)
+           OR (SELECT COUNT(*) FROM shelf_shared WHERE user_did = ?1) < ?3
+       ON CONFLICT(user_did, collection_uri)
+         DO UPDATE SET position = excluded.position, updated_at = excluded.updated_at`
+    ).bind(did, JSON.stringify(shared), MAX_SHARED),
+  ]);
   return json({ success: true });
 }
 
@@ -644,11 +699,12 @@ function extractImported(env: Env, did: string, ctx: ExecutionContext, result: R
   );
 }
 
-// PUT /api/shelf/collections/:id/link {provider, collectionUri?, tag?} — keep this
+// PUT /api/shelf/collections/:id/link {provider, collectionUri?, tag?, access?} — keep this
 // collection in step with one of the reader's own Semble or Margin collections,
 // or with a new one named after it when `collectionUri` is left out; or, with
 // provider 'bookmarks' and a `tag`, with the reader's public bookmarks carrying
-// that tag (services/bookmark-tags.ts). Linking
+// that tag (services/bookmark-tags.ts). `access` is who may add to a new Semble
+// one: 'open', or 'closed' (the default). Linking
 // brings the foreign members in and starts writing this collection's linkable
 // members over there. The first reconcile runs before the response, unless
 // `deferSync`: then the link is only saved (and owed a sync), and the client runs
@@ -671,6 +727,9 @@ async function linkCollection(
   if (provider === 'bookmarks') {
     tag = normalizeTag(body.tag);
     if (!tag) return badRequest('tag must be a tag of at most 64 characters');
+  }
+  if (body.access !== undefined && body.access !== 'open' && body.access !== 'closed') {
+    return badRequest("access must be 'open' or 'closed'");
   }
   const denied = checkIntegrationScopes(session, provider);
   if (denied) return denied;
@@ -714,7 +773,10 @@ async function linkCollection(
       pds,
       provider,
       uniqueCollectionName(collection.name, existing),
-      { description: collection.description ?? undefined }
+      {
+        description: collection.description ?? undefined,
+        accessType: body.access === 'open' ? 'OPEN' : 'CLOSED',
+      }
     );
     uri = created.uri;
   }
