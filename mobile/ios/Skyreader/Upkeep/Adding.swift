@@ -86,7 +86,7 @@ private struct LinkSheet: View {
           if hasFailed {
             Text("Your phone couldn’t store that. It may be out of space.")
           } else if let there {
-            Text("“\(there.displayTitle)” is already in your Library.")
+            Text("You’ve already saved “\(there.displayTitle)”.")
           }
         }
       }

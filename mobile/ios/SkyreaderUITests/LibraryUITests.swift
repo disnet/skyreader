@@ -36,38 +36,62 @@ final class LibraryUITests: XCTestCase {
     snapshot("sign-in")
   }
 
-  func testArchiveAndShelveWithoutAConnection() {
+  func testDoneAndTheShelfWithoutAConnection() {
     app.launchArguments = ["--sample-library"]
     app.launch()
     showQueue()
     XCTAssertTrue(row("Walking").waitForExistence(timeout: 20))
     XCTAssertTrue(row("How bark heals").exists)
-    XCTAssertFalse(row("Salt & light").exists, "archived")
+    XCTAssertFalse(row("Salt & light").exists, "done")
     XCTAssertTrue(app.staticTexts["Today"].exists)
     XCTAssertTrue(app.staticTexts["1 month ago"].exists)
     snapshot("queue")
 
     row("Walking").swipeRight()
-    let shelve = app.buttons["Add to Shelf"]
-    if shelve.waitForExistence(timeout: 2) { shelve.tap() }
+    let sheet = app.navigationBars["Collections for 1 save"]
+    if !sheet.waitForExistence(timeout: 2) { app.buttons["Add to collection"].tap() }
+    XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+    snapshot("queue-collections")
+    sheet.buttons["Done"].tap()
+    XCTAssertTrue(sheet.waitForNonExistence(timeout: 5))
     row("Walking").swipeLeft()
-    let archive = app.buttons["Archive"]
-    if archive.waitForExistence(timeout: 2) { archive.tap() }
+    let done = app.buttons["Done"]
+    if done.waitForExistence(timeout: 2) { done.tap() }
     XCTAssertTrue(row("Walking").waitForNonExistence(timeout: 5))
+    snapshot("queue-done")
 
-    app.buttons["show"].tap()
-    app.buttons["Archive"].tap()
+    // It says where it went, and shows it.
+    app.buttons["Show"].tap()
+    XCTAssertTrue(app.navigationBars["Everything"].waitForExistence(timeout: 5))
     XCTAssertTrue(row("Walking").waitForExistence(timeout: 5))
     XCTAssertTrue(row("Salt & light").exists)
-    snapshot("archive")
-
-    app.tabBars.buttons["Shelf"].tap()
+    XCTAssertFalse(row("How bark heals").exists, "still to read")
+    snapshot("shelf-done")
+    app.navigationBars.buttons.firstMatch.tap()
     XCTAssertTrue(row("Trees").waitForExistence(timeout: 5))
     snapshot("shelf")
+    row("Kept").tap()
+    XCTAssertTrue(row("A notebook").waitForExistence(timeout: 5))
+    snapshot("kept")
+    app.navigationBars.buttons.firstMatch.tap()
+    XCTAssertTrue(row("Trees").waitForExistence(timeout: 5))
     row("Everything").tap()
     XCTAssertTrue(row("How bark heals").waitForExistence(timeout: 5))
     XCTAssertTrue(row("Walking").exists)
     snapshot("everything")
+
+    // Asked for from the Queue once the Shelf is open, with the list at another part.
+    for _ in 0..<2 {
+      app.tabBars.buttons["Queue"].tap()
+      XCTAssertTrue(row("How bark heals").waitForExistence(timeout: 5))
+      if !app.buttons["show-done"].isHittable { app.swipeUp() }
+      app.buttons["show-done"].tap()
+      XCTAssertTrue(app.navigationBars["Everything"].waitForExistence(timeout: 5))
+      XCTAssertTrue(row("How bark heals").waitForNonExistence(timeout: 5))
+      XCTAssertTrue(row("Walking").exists)
+      app.segmentedControls.buttons.element(boundBy: 1).tap()
+      XCTAssertTrue(row("How bark heals").waitForExistence(timeout: 5))
+    }
     app.navigationBars.buttons.firstMatch.tap()
 
     XCTAssertTrue(row("Trees").waitForExistence(timeout: 5))

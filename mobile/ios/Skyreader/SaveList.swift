@@ -12,6 +12,13 @@ struct SaveList<Card: View, Nothing: View>: View {
   var note: String?
   /// Said under them.
   var footnote: String?
+  /// For the Queue, whose foot says where what's done with has gone.
+  var showDone: (() -> Void)?
+  /// For the Shelf: which part of it is shown, and how many are in each.
+  var part: Binding<ShelfPart>?
+  var counts: [ShelfPart: Int] = [:]
+  /// Of what's kept by hand, which can be taken out of there.
+  var isKept = false
   let open: (Save) -> Void
   @ViewBuilder let card: (Save) -> Card
   /// Shown when there are none, and that isn't because the library hasn't come.
@@ -30,8 +37,18 @@ struct SaveList<Card: View, Nothing: View>: View {
           .listRowBackground(Color.clear)
       }
       if let note {
-        Text(note).font(.subheadline).foregroundStyle(.secondary).lineLimit(3)
+        Text(note).font(.subheadline).foregroundStyle(.secondary).lineLimit(isKept ? nil : 3)
           .listRowBackground(Color.clear)
+      }
+      if let part {
+        Picker("Show", selection: part) {
+          Text("All \(counts[.all] ?? 0)").tag(ShelfPart.all)
+          Text("To read \(counts[.toRead] ?? 0)").tag(ShelfPart.toRead)
+          Text("Done \(counts[.done] ?? 0)").tag(ShelfPart.done)
+        }
+        .pickerStyle(.segmented)
+        .listRowInsets(EdgeInsets())
+        .listRowBackground(Color.clear)
       }
       if let tags = picking?.wrappedValue.tags, !tags.isEmpty {
         HStack {
@@ -60,6 +77,17 @@ struct SaveList<Card: View, Nothing: View>: View {
       if let footnote, !saves.isEmpty {
         Text(footnote).font(.footnote).foregroundStyle(.secondary)
           .listRowBackground(Color.clear)
+      }
+      if let showDone, !saves.isEmpty {
+        Button(action: showDone) {
+          let shelf = Text("on your Shelf").foregroundStyle(Color.accentColor)
+          Text("What you’re done with is \(shelf).")
+            .font(.footnote).foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("show-done")
+        .listRowBackground(Color.clear)
       }
     }
     // With space between them, each row is a card of its own.
@@ -106,15 +134,16 @@ struct SaveList<Card: View, Nothing: View>: View {
     .listRowInsets(EdgeInsets(top: 16, leading: 16, bottom: 16, trailing: 16))
     .listRowBackground(CardGround(fraction: save.fractionUnderWay))
     .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-      if picked == nil { archiveButton(save) }
+      if picked == nil { doneButton(save) }
     }
     .swipeActions(edge: .leading, allowsFullSwipe: true) {
-      if picked == nil { shelveButton(save) }
+      if picked == nil { if isKept { letGoButton(save) } else { collectButton(save) } }
     }
     .contextMenu {
       if picked == nil {
-        archiveButton(save)
-        shelveButton(save)
+        doneButton(save)
+        collectButton(save)
+        if isKept { letGoButton(save) }
         if let picking {
           Button("Select", systemImage: "checkmark.circle") {
             picking.wrappedValue.picked = [save.rkey]
@@ -126,22 +155,29 @@ struct SaveList<Card: View, Nothing: View>: View {
     }
   }
 
-  private func archiveButton(_ save: Save) -> some View {
+  private func doneButton(_ save: Save) -> some View {
     Button(
-      save.isArchived ? "Move to Inbox" : "Archive",
-      systemImage: save.isArchived ? "tray.and.arrow.up" : "archivebox"
+      save.isArchived ? "Put back in the Queue" : "Done",
+      systemImage: save.isArchived ? "tray.and.arrow.up" : "checkmark"
     ) {
-      model.perform(.archive(save: save.rkey, !save.isArchived))
+      // On the Shelf, it's seen where it is.
+      prompts.setDone(save, !save.isArchived, in: model, offersShelf: part == nil)
     }
     .tint(.accentColor)
   }
 
-  private func shelveButton(_ save: Save) -> some View {
-    Button(
-      save.shelved ? "Take off Shelf" : "Add to Shelf",
-      systemImage: save.shelved ? "books.vertical.fill" : "books.vertical"
-    ) {
-      model.perform(.shelve(save: save.rkey, !save.shelved))
+  private func collectButton(_ save: Save) -> some View {
+    Button("Add to collection", systemImage: "folder.badge.plus") {
+      prompts.filing = Filing(kind: .collections, rkeys: [save.rkey])
+    }
+    .tint(.gray)
+  }
+
+  private func letGoButton(_ save: Save) -> some View {
+    Button("Take out of Kept", systemImage: "folder.badge.minus") {
+      model.perform(.shelve(save: save.rkey, false))
+      let model = model
+      prompts.done = Done("Out of Kept") { model.perform(.shelve(save: save.rkey, true)) }
     }
     .tint(.gray)
   }
@@ -156,14 +192,14 @@ struct WhyEmpty<Nothing: View>: View {
   var body: some View {
     if prompts.loadFailed {
       ContentUnavailableView(
-        "Couldn’t open your Library", systemImage: "exclamationmark.triangle",
+        "Couldn’t open what you’ve saved", systemImage: "exclamationmark.triangle",
         description: Text("Your phone may be out of space."))
     } else if !model.isLoaded || (model.isSyncing && !model.hasSynced) {
-      ProgressView("Getting your Library…")
+      ProgressView("Getting what you’ve saved…")
     } else if !model.hasSynced {
       ContentUnavailableView(
         "No connection", systemImage: "wifi.slash",
-        description: Text("Your Library arrives when you’re back online. Pull down to try again."))
+        description: Text("What you’ve saved arrives when you’re back online. Pull down to try again."))
     } else {
       nothing
     }
@@ -213,9 +249,8 @@ struct ReadLine: View {
 /// A save in a list: its title, where it's from, how long it takes, and its picture if it has one.
 struct SaveCard: View {
   let save: Save
-  /// Shown where the list itself doesn't: that it's in the Archive, or on the Shelf.
-  var saysArchived = false
-  var saysShelved = false
+  /// Shown where the list itself doesn't.
+  var saysDone = false
   var saysHighlights = false
   @Environment(\.dynamicTypeSize) private var typeSize
   @ScaledMetric(relativeTo: .footnote) private var iconSize = 18.0
@@ -240,11 +275,8 @@ struct SaveCard: View {
               }
             }
           }
-          if saysArchived, save.isArchived {
-            Image(systemName: "archivebox").accessibilityLabel("Archived")
-          }
-          if saysShelved, save.shelved {
-            Image(systemName: "books.vertical").accessibilityLabel("On Shelf")
+          if saysDone, save.isArchived {
+            Image(systemName: "checkmark").accessibilityLabel("Done")
           }
           if saysHighlights, !save.highlights.isEmpty {
             let count = save.highlights.count

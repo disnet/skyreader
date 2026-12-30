@@ -57,7 +57,7 @@ private struct CollectionPrompts: ViewModifier {
           model.perform(.deleteCollection(id: collection.id))
         }
       } message: { _ in
-        Text("What’s in it stays in your Library.")
+        Text("What’s in it stays on your Shelf.")
       }
   }
 

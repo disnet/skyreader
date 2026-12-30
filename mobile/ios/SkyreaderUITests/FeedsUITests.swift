@@ -45,7 +45,7 @@ final class FeedsUITests: XCTestCase {
 
   func testSitesAndTheirPosts() {
     XCTAssertTrue(post("Frost on the inside").exists)
-    let archived = NSPredicate(format: "label CONTAINS 'Frost' AND label CONTAINS 'Archived'")
+    let archived = NSPredicate(format: "label CONTAINS 'Frost' AND label CONTAINS 'Done'")
     XCTAssertTrue(app.buttons.matching(archived).firstMatch.waitForExistence(timeout: 5))
     XCTAssertFalse(post("In praise of mud").exists, "a site has room for three")
     XCTAssertFalse(post("Waiting for the ferry").exists, "and one with a line, for one")

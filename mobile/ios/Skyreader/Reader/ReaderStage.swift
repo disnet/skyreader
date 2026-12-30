@@ -272,7 +272,7 @@ struct ReaderStage<Page: View>: View {
         .disabled(save == nil && !(side > 0 && desk.hasEmptyPlace))
         .accessibilityHidden(save == nil && !(side > 0 && desk.hasEmptyPlace))
         .accessibilityLabel(save?.displayTitle ?? "Find something to read")
-        .accessibilityValue(save.map(desk.isLoose) == true ? "Loose" : "")
+        .accessibilityValue(save.map(desk.isLoose) == true ? "Not pinned" : "")
         .accessibilityHint(save == nil || desk.isOfPosts ? "" : "On your Desk")
         .accessibilityIdentifier(side > 0 ? "desk-after" : "desk-before")
         .scaleEffect(backdrop.scale(back: back, corner: 0))
@@ -430,11 +430,11 @@ struct ReaderStage<Page: View>: View {
         .accessibilityIdentifier("highlights")
       }
       Button(action: { archive?() }) {
-        Image(systemName: save.isArchived ? "tray.and.arrow.up" : "archivebox")
+        Image(systemName: save.isArchived ? "tray.and.arrow.up" : "checkmark")
           .font(.title3.weight(.medium))
           .frame(width: 56, height: 48).contentShape(.rect)
       }
-      .accessibilityLabel(save.isArchived ? "Move to Inbox" : "Archive")
+      .finishes(save)
     }
   }
 
@@ -489,7 +489,7 @@ struct ReaderStage<Page: View>: View {
 
   // MARK: Stepped back
 
-  /// Over the page while it's small: a tap reads on, and a flick up archives.
+  /// Over the page while it's small: a tap reads on, and a flick up says it's done.
   private func lid(_ size: CGSize) -> some View {
     Color.clear.contentShape(.rect)
       .onTapGesture { readOn() }
@@ -501,7 +501,7 @@ struct ReaderStage<Page: View>: View {
       .accessibilityAction { readOn() }
       .accessibilityActions {
         deskActions
-        if let archive { Button(isArchived ? "Move to Inbox" : "Archive", action: archive) }
+        if let archive { Button(isArchived ? "Put back in the Queue" : "Done with this", action: archive) }
       }
       .accessibilityAction(.escape) { goBack() }
       .accessibilityIdentifier("read-on")

@@ -97,12 +97,18 @@ public struct Library: Sendable {
   public internal(set) var collections: [String: ShelfCollection] = [:]
   /// When this phone last did each thing, for actions that come out of order.
   var clocks: [Clock: Milliseconds] = [:]
+  /// Just out of the last collection they were in. Whether they were put on the Shelf by hand
+  /// as well, only the server knows, so until it has said they aren't among what's `kept`.
+  var unfiled: Set<String> = []
 
   public init() {}
 
   mutating func take(_ page: LibraryPage) {
     if page.full { self = Library() }
-    for save in page.saves { saves[save.rkey] = save }
+    for save in page.saves {
+      saves[save.rkey] = save
+      unfiled.remove(save.rkey)
+    }
     for collection in page.collections { collections[collection.id] = collection }
     for rkey in page.removedSaves { saves[rkey] = nil }
     for id in page.removedCollections { collections[id] = nil }
