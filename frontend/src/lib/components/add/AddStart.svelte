@@ -142,8 +142,11 @@
     {#if input.kind === 'link'}
       {@const { url, host, by } = input}
       <div class="rows">
-        {@render row('rss', `Follow ${by ? `@${by}` : host}`, 'New posts come to you in Feeds', () =>
-          by ? sidebarStore.openAddPerson(by) : onview('web', url)
+        {@render row(
+          'rss',
+          `Follow ${by ? `@${by}` : host}`,
+          'New posts come to you in Feeds',
+          () => (by ? sidebarStore.openAddPerson(by) : onview('web', url))
         )}
       </div>
     {/if}
