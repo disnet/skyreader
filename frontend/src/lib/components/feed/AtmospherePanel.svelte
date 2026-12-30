@@ -2222,8 +2222,8 @@
     border-radius: 4px;
   }
 
-  /* Quiet at rest and quiet in a column of twenty: the tray carries no fill
-     and no chrome until it is either hovered or holding something. */
+  /* Quiet at rest and quiet in a column of twenty: the tray is grey and
+     has no chrome until it is either hovered or holding something. */
   .connection-save {
     flex-shrink: 0;
     display: flex;

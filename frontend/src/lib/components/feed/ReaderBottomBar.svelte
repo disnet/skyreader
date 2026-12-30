@@ -121,7 +121,7 @@
         aria-label={isArchived ? 'Put back in the Queue' : 'Done'}
         title={isArchived ? 'Put back in the Queue' : 'Done (e)'}
       >
-        <Icon name={isArchived ? 'inbox' : 'check'} size={20} />
+        <Icon name={isArchived ? 'inbox-up' : 'check'} size={20} />
       </button>
     {/if}
 

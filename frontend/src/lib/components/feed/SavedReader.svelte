@@ -1705,7 +1705,7 @@
       if (onArchive && (isSaved || !onToggleSave)) {
         return {
           label: isArchived ? 'Put back' : 'Done',
-          icon: isArchived ? 'inbox' : 'check',
+          icon: isArchived ? 'inbox-up' : 'check',
           title: isArchived
             ? 'Put back in the Queue (e)'
             : isSaved
@@ -3098,7 +3098,7 @@
   let liftAction = $derived.by((): LiftAction | undefined => {
     if (onArchive) {
       return isArchived
-        ? { label: 'Put back in the Queue', icon: 'inbox', onclick: archiveHere }
+        ? { label: 'Put back in the Queue', icon: 'inbox-up', onclick: archiveHere }
         : { label: 'Done', icon: 'check', onclick: stage.archive };
     }
     if (onMarkRead || markedRead) {
@@ -3736,7 +3736,7 @@
               onclick={() => onArchive()}
               title={isArchived ? 'Put back in the Queue (e)' : 'Done. It stays on your Shelf (e)'}
             >
-              <Icon name={isArchived ? 'inbox' : 'check'} size={16} />
+              <Icon name={isArchived ? 'inbox-up' : 'check'} size={16} />
               <span class="action-label">{isArchived ? 'Put back' : 'Done'}</span>
             </button>
           {/if}

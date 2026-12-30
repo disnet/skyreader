@@ -2270,6 +2270,11 @@
     justify-content: center;
   }
 
+  /* The thumb fills once recommended, as it does in the overflow menu. */
+  .action-btn.recommend-btn.saved .action-icon :global(.icon) {
+    fill: currentColor;
+  }
+
   /* Shared *with commentary*: a small dot on the share icon. The label already
      says "Shared" — this is the quiet second bit, that there are words behind
      it, and it survives the icon-only collapse on narrow cards. */

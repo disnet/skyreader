@@ -279,7 +279,7 @@
           onclick={onArchive}
           title={isArchived ? 'Put back in the Queue' : 'Done (e)'}
         >
-          <Icon name={isArchived ? 'inbox' : 'check'} size={16} />
+          <Icon name={isArchived ? 'inbox-up' : 'check'} size={16} />
           <span class="action-label">{isArchived ? 'Put back' : 'Done'}</span>
         </button>
       {/if}

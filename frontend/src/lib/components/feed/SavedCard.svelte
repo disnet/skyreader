@@ -535,7 +535,7 @@
       // Done takes it out of the Queue, and only that: it's on the Shelf either way.
       {
         label: isArchived ? 'Put back in the Queue' : 'Done',
-        icon: isArchived ? 'inbox' : 'check',
+        icon: isArchived ? 'inbox-up' : 'check',
         onclick: () => {
           onArchive?.();
         },
@@ -657,7 +657,7 @@
       class:ready={swipe.ready}
       style:width="{Math.abs(swipe.offset)}px"
     >
-      <Icon name={swipe.offset > 0 ? 'folder-plus' : isArchived ? 'inbox' : 'check'} size={18} />
+      <Icon name={swipe.offset > 0 ? 'folder-plus' : isArchived ? 'inbox-up' : 'check'} size={18} />
       {swipe.offset > 0 ? 'Collection' : isArchived ? 'Back in Queue' : 'Done'}
     </span>
   {/if}

@@ -138,7 +138,7 @@
     }
     items.push({
       label: done ? 'Put back in the Queue' : 'Done',
-      icon: done ? 'inbox' : 'check',
+      icon: done ? 'inbox-up' : 'check',
       onclick: () => onSetDone?.(!done),
     });
     if (auth.user) {
