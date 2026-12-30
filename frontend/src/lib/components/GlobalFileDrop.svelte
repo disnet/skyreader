@@ -76,7 +76,7 @@
       return;
     }
     uploading = true;
-    const id = toastStore.add(`Reading ${file.name}…`);
+    const id = toastStore.add(`Reading ${file.name}…`, 'queue');
     try {
       const saved = await savesStore.uploadFile(file, checked.kind);
       toastStore.update(id, 'success', 'Saved');

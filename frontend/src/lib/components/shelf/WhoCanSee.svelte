@@ -188,7 +188,7 @@
 
   function say(message: string, uri?: string) {
     toastStore.update(
-      toastStore.add(''),
+      toastStore.add('', 'shelf'),
       'success',
       message,
       uri ? { label: 'Copy link', run: () => copySharedLink(uri) } : undefined
@@ -257,7 +257,7 @@
       say('Everything is public', 'collectionUri' in backing ? backing.collectionUri : undefined);
     else
       toastStore.update(
-        toastStore.add(''),
+        toastStore.add('', 'shelf'),
         'error',
         "What you save now is public, but the saves already here weren't copied. Choose Copy them in to try again."
       );

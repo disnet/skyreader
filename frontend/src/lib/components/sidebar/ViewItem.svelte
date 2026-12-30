@@ -94,7 +94,7 @@
 >
   <span class="view-icon"
     ><Icon
-      name={isSavesChannel(view) ? 'bookmark' : channelQuery(view) ? 'search' : 'newspaper'}
+      name={isSavesChannel(view) ? 'inbox' : channelQuery(view) ? 'search' : 'newspaper'}
       size={14}
     /></span
   >

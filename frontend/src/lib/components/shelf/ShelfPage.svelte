@@ -737,7 +737,7 @@
     asking = null;
     if (hasPiles) await turnTo(null);
     toastStore.update(
-      toastStore.add(''),
+      toastStore.add('', 'shelf'),
       'success',
       shelfStore.collections.length > 0
         ? 'Open a collection, and choose Share'

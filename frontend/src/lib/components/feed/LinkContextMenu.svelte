@@ -285,7 +285,7 @@
     const saveUrl = url;
     const title = titleHint(linkText);
     const from = savedFrom?.url ? { url: savedFrom.url, title: savedFrom.title } : undefined;
-    const id = toastStore.add('Saving to your Queue…');
+    const id = toastStore.add('Saving to your Queue…', 'queue');
     const pending = savesStore.saveFromUrl(saveUrl, { title, from });
     pendingSaves.set(saveUrl, pending);
     pending.finally(() => pendingSaves.delete(saveUrl)).catch(() => {});
@@ -335,7 +335,7 @@
     if (existing) {
       deskStore.add(deskEntryForSave(existing, source), after);
       closePanel();
-      toastStore.update(toastStore.add(''), 'success', 'Added to your Desk');
+      toastStore.update(toastStore.add('', 'home'), 'success', 'Added to your Desk');
       return;
     }
     const title = titleHint(linkText);
@@ -343,7 +343,7 @@
     // Saved from a link menu a moment ago and still on its way: that's this save.
     const waiting = pendingSaves.get(saveUrl);
     closePanel();
-    const id = toastStore.add('Saving to your Desk…');
+    const id = toastStore.add('Saving to your Desk…', 'home');
     (waiting ?? savesStore.saveFromUrl(saveUrl, { title, from }))
       .then((saved) => {
         const row = savesStore.find(saveUrl) ?? (saved.url ? saved : undefined);
@@ -642,7 +642,7 @@
           </button>
         {/if}
         <button class="menu-item" role="menuitem" onclick={handleSave}>
-          <Icon name="bookmark" size={16} />
+          <Icon name={alreadySaved ? 'inbox' : 'inbox-down'} size={16} />
           <span>{alreadySaved ? 'Edit save…' : saving ? 'Saving…' : 'Save to Skyreader'}</span>
         </button>
         <button

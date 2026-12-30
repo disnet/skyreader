@@ -2,7 +2,8 @@
 paths:
   - 'src/lib/stores/newDesign.svelte.ts'
   - 'src/lib/stores/beside.svelte.ts'
-  - 'src/lib/components/{AppShell,PlacesBar,PlacesEnd,Sidebar,NavigationDropdown}.svelte'
+  - 'src/lib/components/{AppShell,PlacesBar,PlacesEnd,Sidebar,NavigationDropdown,Toast}.svelte'
+  - 'src/lib/stores/toast.svelte.ts'
   - 'src/lib/components/common/{PageTitle,ViewSwitch}.svelte'
   - 'src/lib/components/beside/**'
   - 'src/lib/components/feed/{FeedTabs,SourcesPanel,HomeDesk,HomeLookBack,HomeLaneCard,MobileBottomBar,MobileFeedSwitcher,HomePage,ReaderPages,ReaderSpines,ReaderEnd,DeskTile,DeskFind,DeskRest,SavedReader,SavedCard,ShareMenu}.svelte'
@@ -42,6 +43,11 @@ with `PageTitle`: its name, and across from it what changes how it's shown
 (`ViewSwitch`). On the ground it stands in the page; above a sheet, `use:shellToolbar` puts it in the
 old toolbar's slot, which is moved to the top of the scroller and is empty otherwise. There's no
 switcher (`NavigationDropdown`, `g`): that's the old design's.
+
+A toast hangs from the bar (`Toast.svelte`), under the place it's about: `toastStore.add(message, place)`,
+or no place for one that's about none, such as a copied link. While reading it lies in the corner instead, off the
+page's own buttons (on a phone, low in the middle). It finds the bar in the page, so both bars keep
+`aria-label="Places"` and each link its `data-place`. `add` alone is a spinner that stays: follow it with `update`.
 
 Home, sites in Feeds, the Queue, the Shelf and Highlights have no sheet. A page holding `.lies-on-ground` lies on the ground itself:
 `app.css` re-points the surface tokens inside it, so its own surfaces need a background. Never put

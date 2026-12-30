@@ -120,7 +120,7 @@
     {#if isSavedView}
       <div class="sheet-section">
         <div class="section-label">
-          <Icon name="bookmark" size={12} />
+          <Icon name="inbox" size={12} />
           Saved
         </div>
         <div class="toggle-row">

@@ -87,7 +87,7 @@
     } catch (err) {
       if (change)
         toastStore.update(
-          toastStore.add(''),
+          toastStore.add('', 'shelf'),
           'error',
           err instanceof Error && err.message ? err.message : "Couldn't change the copy."
         );

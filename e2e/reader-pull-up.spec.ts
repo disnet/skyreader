@@ -56,7 +56,7 @@ test('the lift never touches the scroller, and one drag keeps scrolling through 
   await page.waitForTimeout(600);
   await expect(page.locator('.strip')).not.toHaveClass(/shown/);
   await liftPage(page);
-  await expect(actions(page)).toBeVisible();
+  await expect(actions(page)).toHaveText(/Add to a collection\s+\d+ min left/);
   // Reading on puts the lift away.
   await drag(page, [200, 650], [200, 150]);
   await expect(page.locator('.strip')).not.toHaveClass(/shown/);

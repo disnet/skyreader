@@ -180,7 +180,7 @@
             title={saved ? 'Saved to read later. Tap to remove' : 'Save to read later'}
             onclick={() => savePiece(item)}
           >
-            <Icon name="bookmark" size={16} />
+            <Icon name={saved ? 'inbox' : 'inbox-down'} size={16} />
           </button>
         {/if}
       </div>
@@ -400,9 +400,6 @@
   .toc-save.saved {
     opacity: 1;
     color: var(--mag-accent);
-  }
-  .toc-save.saved :global(.icon) {
-    fill: currentColor;
   }
   .toc-save:disabled {
     cursor: progress;

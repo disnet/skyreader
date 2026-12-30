@@ -28,7 +28,7 @@
     { id: 'web', label: 'Website', icon: 'rss' },
     { id: 'atmosphere', label: 'Atmosphere', icon: 'at-sign' },
     { id: 'newsletters', label: 'Newsletter', short: 'Email', icon: 'mail' },
-    { id: 'save', label: 'Link', icon: 'bookmark' },
+    { id: 'save', label: 'Link', icon: 'inbox-down' },
     { id: 'file', label: 'File', icon: 'file-text' },
   ];
 

@@ -259,7 +259,7 @@ describe('LinkContextMenu', () => {
     // No Save panel: the menu is gone, and the toast speaks for the save.
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(document.querySelector('.save-panel')).toBeNull();
-    expect(toastStore.add).toHaveBeenCalledWith('Saving to your Queue…');
+    expect(toastStore.add).toHaveBeenCalledWith('Saving to your Queue…', 'queue');
 
     land();
     await vi.waitFor(() =>
@@ -527,7 +527,7 @@ describe('LinkContextMenu', () => {
       item('Add to Desk')!.click();
       // The menu goes at once; the toast follows the save.
       expect(onClose).toHaveBeenCalledTimes(1);
-      expect(toastStore.add).toHaveBeenLastCalledWith('Saving to your Desk…');
+      expect(toastStore.add).toHaveBeenLastCalledWith('Saving to your Desk…', 'home');
       expect(savesStore.saveFromUrl).toHaveBeenLastCalledWith(url, {
         title: 'A long enough link title',
       });

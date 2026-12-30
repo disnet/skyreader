@@ -42,5 +42,5 @@ export async function saidSaved(
 /** For a save that otherwise says nothing. */
 export async function tellIfPublic(url: string | undefined): Promise<void> {
   if (!(await isPublicSave(url))) return;
-  toastStore.update(toastStore.add(''), 'success', 'Saved. Public in Everything', show);
+  toastStore.update(toastStore.add('', 'shelf'), 'success', 'Saved. Public in Everything', show);
 }

@@ -890,7 +890,7 @@
     ...(newDesign.on
       ? LOOK_BACK
       : [{ id: HOME_SECTION.continue, label: 'Continue reading', icon: 'clock' as const }]),
-    { id: HOME_SECTION.recent, label: 'Recently saved', icon: 'bookmark' },
+    { id: HOME_SECTION.recent, label: 'Recently saved', icon: 'inbox' },
     { id: HOME_SECTION.followed, label: 'New from what you follow', icon: 'rss' },
     ...(newDesign.on ? [] : [LOOK_BACK[0]]),
     ...(auth.isAuthenticated
@@ -1370,7 +1370,7 @@
           kind: 'shuffle',
         });
       case HOME_SECTION.recent:
-        return snapshotLane(id, 'Recently saved', 'bookmark', recentItems, {
+        return snapshotLane(id, 'Recently saved', 'inbox', recentItems, {
           kind: 'link',
           label: 'See all',
           href: SAVED_PATH,
@@ -1608,7 +1608,7 @@
     {#if recentItems.length > 0}
       <HomeLane
         title="Recently saved"
-        icon="bookmark"
+        icon="inbox"
         items={recentItems}
         sort={sortFor(id)}
         action={{ kind: 'link', label: 'See all', href: SAVED_PATH }}
@@ -1767,7 +1767,7 @@
         {@render homeSection(HOME_SECTION.welcome)}
       {/if}
       {#if newDesign.on && !hiddenSections.has(HOME_SECTION.recent)}
-        <HomeLane title="Recently saved" icon="bookmark" items={[]} loading onOpen={() => {}} />
+        <HomeLane title="Recently saved" icon="inbox" items={[]} loading onOpen={() => {}} />
       {:else if !newDesign.on && !hiddenSections.has(HOME_SECTION.continue)}
         <HomeLane title="Continue reading" icon="clock" items={[]} loading onOpen={() => {}} />
       {/if}

@@ -163,14 +163,17 @@ function createSavedWatchesStore() {
       const reasons = new Map<WatchRefusal, number>();
       for (const { reason } of res.refused) reasons.set(reason, (reasons.get(reason) ?? 0) + 1);
       const [reason, count] = [...reasons.entries()].sort((a, b) => b[1] - a[1])[0];
-      toastStore.add(refusalMessage(reason, res.limit, count));
+      toastStore.update(toastStore.add(refusalMessage(reason, res.limit, count)), 'error');
       if (res.watched.length > 0) void load(true);
     } catch (e) {
       console.error('[savedWatches] Failed to update:', e);
       byRkey = before;
       for (const rkey of wanted) toggledAt.delete(rkey);
-      toastStore.add(
-        watching ? "Couldn't start watching. Try again." : "Couldn't stop watching. Try again."
+      toastStore.update(
+        toastStore.add(
+          watching ? "Couldn't start watching. Try again." : "Couldn't stop watching. Try again."
+        ),
+        'error'
       );
     }
   }
