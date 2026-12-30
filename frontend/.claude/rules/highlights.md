@@ -14,7 +14,7 @@ paths:
 Highlights live in the `highlights` label's opaque `props.highlights` array, merged per-highlight by
 id across alias rows (`utils/highlightAliases.ts`). Several things ride that array beyond the quote
 itself: `pinnedAt` and `tags` (set from the `/highlights` library, whose pure filter/sort/facet logic
-is `utils/highlightLibrary.ts`; tags are per-highlight, separate from item `tag:` labels), `lastReviewedAt` (the review deck's repeat-avoidance, synced for free), `reviewIntent`
+is `utils/highlightLibrary.ts`; tags are per-highlight, separate from item `tag:` labels), `lastReviewedAt` (the repeat-avoidance of **Look back**, `HighlightReview`, called the review deck in code; synced for free), `reviewIntent`
 (`soon`/`later`/`someday`/`never` — the deck's frequency tuning; `later` is the neutral default, and
 even `never` only stops the highlight being dealt, it stays in the list and on Margin), and
 `sourceUrl`/`sourceTitle` (source metadata: stamped on every new highlight from its article, and set

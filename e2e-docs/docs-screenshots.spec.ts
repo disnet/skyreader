@@ -538,7 +538,7 @@ test.describe('Saving and highlights', () => {
       props: JSON.stringify({
         highlights: exacts.map((exact, i) => ({
           id: `docs-shot-${i}`,
-          createdAt: new Date(Date.now() - 3 * 24 * 60 * 60_000).toISOString(),
+          createdAt: Date.now() - 3 * 24 * 60 * 60_000,
           selector: { type: 'TextQuoteSelector', exact },
         })),
       }).replaceAll("'", "''"),

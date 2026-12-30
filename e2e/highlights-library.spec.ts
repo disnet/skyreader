@@ -80,8 +80,8 @@ test.describe('highlights library', () => {
     await rail.getByRole('searchbox', { name: 'Search highlights' }).fill('adler');
     await expect(list.locator('.highlight-row')).toHaveCount(1);
     await expect(list).toContainText('argue with');
-    // The match is in the note, so the line opens to show it. It can still be
-    // closed, and clearing the search closes the rest.
+    // What a search finds is opened. It can still be closed, and clearing the
+    // search closes the rest.
     const lines = list.locator('.quote-btn');
     await expect(list.getByText('Pairs with Adler')).toBeVisible();
     await lines.click();
@@ -96,7 +96,7 @@ test.describe('highlights library', () => {
     await expect(authedPage.getByText('No highlights match.')).toBeVisible();
   });
 
-  test('gathers highlights under their title, a line each until opened', async ({
+  test('gathers highlights under their title, whole and with their notes', async ({
     authedPage,
     testUser,
   }) => {
@@ -110,13 +110,13 @@ test.describe('highlights library', () => {
     await expect(slow.locator('.highlight-row')).toHaveCount(2);
     await expect(slow).toContainText('2 highlights');
 
-    // Closed, a note is only hinted at; opening the line shows it.
-    const note = authedPage.getByText('Pairs with Adler');
+    // The note is there from the start; opening the line shows what can be done with it.
+    await expect(slow.getByText('Pairs with Adler')).toBeVisible();
     const line = slow.getByRole('button', { name: /argue with/ });
-    await expect(note).toHaveCount(0);
+    await expect(slow.getByRole('button', { name: 'Tag' })).toHaveCount(0);
     await line.click();
     await expect(line).toHaveAttribute('aria-expanded', 'true');
-    await expect(note).toBeVisible();
+    await expect(slow.getByRole('button', { name: 'Tag' })).toBeVisible();
 
     // Expand all opens the rest too; Collapse all closes every one.
     const lines = authedPage.locator('.highlight-list .quote-btn');
@@ -182,9 +182,9 @@ test.describe('highlights library', () => {
     const lines = card.locator('.quote-btn');
     await expect(async () => {
       await lines.last().scrollIntoViewIfNeeded();
-      await expect(lines).toHaveCount(49, { timeout: 500 });
+      await expect(lines).toHaveCount(50, { timeout: 500 });
     }).toPass();
-    await expect(card.locator('.quote-btn[aria-expanded="true"]')).toHaveCount(49);
+    await expect(card.locator('.quote-btn[aria-expanded="true"]')).toHaveCount(50);
   });
 
   test('a pin and a new tag survive a reload', async ({ authedPage, testUser }) => {
@@ -205,8 +205,8 @@ test.describe('highlights library', () => {
 
     const pinned = authedPage.locator('.pinned-card', { hasText: 'optimised for recency' });
     await expect(pinned).toBeVisible();
-    // Its only highlight is up on the shelf, so the article has no card.
-    await expect(authedPage.locator('.source-card')).toHaveCount(1);
+    // It's still under its article too.
+    await expect(authedPage.locator('.source-card')).toHaveCount(2);
     // A pinned card has no room for the button, so its menu offers Publish.
     await pinned.getByRole('button', { name: '⋯' }).click();
     await expect(authedPage.getByRole('menuitem', { name: 'Publish to Margin' })).toBeVisible();

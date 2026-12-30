@@ -1884,7 +1884,7 @@
 
         <!-- Deck size lives with the deck it configures; the Margin toggle cannot,
            because a reader with a Margin library and no Skyreader highlights has
-           no Review entry in the nav to find the deck's gear behind. -->
+           no Look back in the nav to find the deck's gear behind. -->
         <div class="panel" id="highlights">
           <div class="panel-head">
             <div class="panel-title-line spread">

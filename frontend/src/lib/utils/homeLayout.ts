@@ -22,6 +22,11 @@ export interface HomeLayout {
    * hidden shows, as it did when the reader arranged it.
    */
   legacy?: boolean;
+  /**
+   * Which collections have a lane without being added: the pinned ones, or all of them
+   * for a Home arranged when they all did.
+   */
+  collections: 'pinned' | 'all';
   /** Lanes the reader put in another order than their own, by section id. */
   sorts?: Record<string, LaneSort>;
 }
@@ -35,7 +40,12 @@ export interface HomeSectionOption {
   kind?: string;
 }
 
-export const EMPTY_HOME_LAYOUT: HomeLayout = { order: [], hidden: [], shown: [] };
+export const EMPTY_HOME_LAYOUT: HomeLayout = {
+  order: [],
+  hidden: [],
+  shown: [],
+  collections: 'pinned',
+};
 
 export const HOME_SECTION = {
   welcome: 'welcome',
@@ -52,11 +62,14 @@ export const HOME_SECTION = {
   shelf: 'shelf',
 } as const;
 
+const COLLECTION = 'collection:';
+const NONE: ReadonlySet<string> = new Set();
+
 /**
  * Skyreader's own suggestions wait under Home's "Show more" until the reader
  * adds them; everything else shows by default: the welcome tour, what they're
  * reading, the timely lanes (which appear only when something is due), and
- * whatever they made or joined (rooms, collections, channels).
+ * whatever they made or joined (rooms, pinned collections, channels).
  */
 const OFF_BY_DEFAULT: ReadonlySet<string> = new Set([
   HOME_SECTION.magazine,
@@ -65,22 +78,38 @@ const OFF_BY_DEFAULT: ReadonlySet<string> = new Set([
   HOME_SECTION.shelf,
 ]);
 
-export function isSectionOnByDefault(id: string): boolean {
+function isSectionOnByDefault(
+  layout: HomeLayout,
+  id: string,
+  pinned: ReadonlySet<string>
+): boolean {
+  if (id.startsWith(COLLECTION)) return layout.collections === 'all' || pinned.has(id);
   return !OFF_BY_DEFAULT.has(id);
 }
 
-/** Whether a section shows on Home under this layout. */
-export function isSectionVisible(layout: HomeLayout, id: string): boolean {
+/** Whether a section shows on Home under this layout. `pinned` are the pinned collections' ids. */
+export function isSectionVisible(
+  layout: HomeLayout,
+  id: string,
+  pinned: ReadonlySet<string> = NONE
+): boolean {
   if (layout.hidden.includes(id)) return false;
-  return layout.legacy === true || isSectionOnByDefault(id) || layout.shown.includes(id);
+  return (
+    layout.legacy === true || isSectionOnByDefault(layout, id, pinned) || layout.shown.includes(id)
+  );
 }
 
 /** The layout with `id` shown (true) or hidden (false). */
-export function setSectionVisible(layout: HomeLayout, id: string, visible: boolean): HomeLayout {
+export function setSectionVisible(
+  layout: HomeLayout,
+  id: string,
+  visible: boolean,
+  pinned: ReadonlySet<string> = NONE
+): HomeLayout {
   const hidden = layout.hidden.filter((h) => h !== id);
   const shown = layout.shown.filter((s) => s !== id);
   if (visible) {
-    if (!isSectionVisible({ ...layout, hidden, shown }, id)) shown.push(id);
+    if (!isSectionVisible({ ...layout, hidden, shown }, id, pinned)) shown.push(id);
   } else {
     hidden.push(id);
   }
@@ -102,7 +131,7 @@ export function roomSectionId(subject: string): string {
 }
 
 export function collectionSectionId(id: string): string {
-  return `collection:${id}`;
+  return `${COLLECTION}${id}`;
 }
 
 export function channelSectionId(uuid: string): string {
@@ -154,10 +183,26 @@ export function coerceHomeLayout(value: unknown): HomeLayout {
         typeof entry[1] === 'string' && Object.hasOwn(LANE_SORT_LABEL, entry[1])
     )
   );
+  const shown = strings(v.shown);
+  // Written before only pinned collections had lanes: a reader who arranged Home keeps
+  // them all. Dismissing the welcome tour isn't arranging it.
+  const arranged =
+    legacy ||
+    order.length > 0 ||
+    shown.length > 0 ||
+    hidden.some((id) => id !== HOME_SECTION.welcome) ||
+    Object.keys(sorts).length > 0;
+  const collections =
+    v.collections === 'pinned' || v.collections === 'all'
+      ? v.collections
+      : arranged
+        ? 'all'
+        : 'pinned';
   return {
     order,
     hidden,
-    shown: strings(v.shown),
+    shown,
+    collections,
     ...(legacy ? { legacy: true } : {}),
     ...(Object.keys(sorts).length > 0 ? { sorts } : {}),
   };

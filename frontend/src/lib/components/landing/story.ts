@@ -84,9 +84,9 @@ export const STORY_BEATS: StoryBeat[] = [
   },
   {
     id: 'review',
-    place: 'Review',
+    place: 'Look back',
     title: 'Weeks later, it comes back to you.',
-    body: 'Your review deck surfaces old highlights a few at a time, so what you note adds up.',
+    body: 'Look back brings up old highlights a few at a time, so what you note adds up.',
   },
   {
     id: 'cite',

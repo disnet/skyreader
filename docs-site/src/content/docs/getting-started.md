@@ -47,7 +47,7 @@ Your places are in a bar, across the top on a computer and along the bottom on a
 - **Feeds** is everything you follow: each site with its latest posts, or all of them in one list.
 - **Library** holds everything you've saved, from your feeds or from anywhere on the web. It's all on your **Shelf**, and the **Queue** is the part you still have to read. See [Your Library](/guide/your-library/).
 - **Daily** is your magazine, built from your saves. See [The daily magazine](/guide/reading/#the-daily-magazine).
-- **Highlights** collects every passage you've highlighted, with a review deck. See [Saving and highlights](/guide/saving-and-highlights/#the-highlights-page).
+- **Highlights** collects every passage you've highlighted, and **Look back** brings you a few old ones at a time. See [Saving and highlights](/guide/saving-and-highlights/#the-highlights-page).
 - **Rooms** lists the reading rooms you've joined and ones people you follow are in. See [Reading rooms](/guide/reading-rooms/).
 - **Linkblog** is where your shared links live. See [Sharing](/guide/sharing-and-your-linkblog/).
 - **The bell** gathers what's new for you: @mentions in shared articles, news about feedback you've filed, and new posts on the [Skyreader Dev Log](https://skyreader-dev.leaflet.pub). Once you've seen something, it stays seen on all your devices.

@@ -3,6 +3,7 @@
   // come up under the pointer or the focus; by touch, it's a swipe either way.
   import type { Snippet } from 'svelte';
   import Icon from '$lib/components/Icon.svelte';
+  import { useSwipe } from '$lib/hooks/useSwipe.svelte';
   import { itemLabelsStore } from '$lib/stores/itemLabels.svelte';
   import { decodeEntities } from '$lib/utils/entities';
   import { safeHref } from '$lib/utils/sanitize';
@@ -38,63 +39,21 @@
     onopen();
   }
 
-  const SWIPE_THRESHOLD = 64;
-  let offset = $state(0);
-  let settling = $state(false);
-  let from: { x: number; y: number } | null = null;
-  let sideways: boolean | null = null;
-
-  function touchStart(e: TouchEvent) {
-    from = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
-    sideways = null;
-    settling = false;
-  }
-
-  function touchMove(e: TouchEvent) {
-    if (!from) return;
-    const dx = e.touches[0].clientX - from.x;
-    const dy = e.touches[0].clientY - from.y;
-    if (sideways === null && Math.max(Math.abs(dx), Math.abs(dy)) > 10) {
-      sideways = Math.abs(dx) > Math.abs(dy);
-    }
-    // From the first move that leans sideways: iOS won't stop a scroll that has begun.
-    if ((sideways ?? Math.abs(dx) > Math.abs(dy)) && e.cancelable) e.preventDefault();
-    if (sideways) offset = Math.max(-120, Math.min(120, dx));
-  }
-
-  function touchEnd(e: TouchEvent) {
-    const swiped = from !== null && e.type === 'touchend' ? offset : 0;
-    from = null;
-    settling = true;
-    offset = 0;
-    if (swiped > SWIPE_THRESHOLD) onsave();
-    else if (swiped < -SWIPE_THRESHOLD) onhide();
-  }
-
-  // Svelte registers ontouchmove as passive, which can't preventDefault.
-  function swipes(node: HTMLElement) {
-    node.addEventListener('touchmove', touchMove, { passive: false });
-    return { destroy: () => node.removeEventListener('touchmove', touchMove) };
-  }
+  const swipe = useSwipe(() => ({ left: onhide, right: onsave }));
 </script>
 
-<div
-  class="post"
-  class:lead
-  data-post={post.id}
-  data-lies={post.id}
-  ontouchstart={touchStart}
-  ontouchend={touchEnd}
-  ontouchcancel={touchEnd}
-  use:swipes
->
-  {#if offset !== 0}
-    <span class="swipe" class:hides={offset < 0} class:ready={Math.abs(offset) > SWIPE_THRESHOLD}>
-      <Icon name={offset < 0 ? 'eye-off' : 'inbox'} size={18} />
-      {offset < 0 ? 'Hide' : saved ? 'Take out of Queue' : 'Save'}
+<div class="post" class:lead data-post={post.id} data-lies={post.id} use:swipe.row>
+  {#if swipe.offset !== 0}
+    <span class="swipe" class:hides={swipe.offset < 0} class:ready={swipe.ready}>
+      <Icon name={swipe.offset < 0 ? 'eye-off' : 'inbox'} size={18} />
+      {swipe.offset < 0 ? 'Hide' : saved ? 'Take out of Queue' : 'Save'}
     </span>
   {/if}
-  <div class="row" class:settling style:transform={offset ? `translateX(${offset}px)` : undefined}>
+  <div
+    class="row"
+    class:settling={swipe.settling}
+    style:transform={swipe.offset ? `translateX(${swipe.offset}px)` : undefined}
+  >
     {@render start?.()}
     <svelte:element
       this={href ? 'a' : 'button'}

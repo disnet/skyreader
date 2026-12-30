@@ -629,7 +629,7 @@
         <span class="nav-label">Highlights</span>
       </a>
 
-      <!-- Review: its own destination, not a mode of /highlights. The count is
+      <!-- Look back: its own destination, not a mode of /highlights. The count is
          today's deck and disappears when the deck is done — a badge you clear by
          reading, never a streak. Hidden entirely until there's a corpus. -->
       {#if highlightReviewStore.hasHighlights}
@@ -640,7 +640,7 @@
           onclick={() => sidebarStore.closeMobile()}
         >
           <span class="nav-icon"><Icon name="quote" /></span>
-          <span class="nav-label">Review</span>
+          <span class="nav-label">Look back</span>
           {#if highlightReviewStore.dueCount > 0}
             <span class="nav-count">{highlightReviewStore.dueCount}</span>
           {/if}

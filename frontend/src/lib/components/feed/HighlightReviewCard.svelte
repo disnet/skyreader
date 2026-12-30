@@ -57,7 +57,7 @@
     </div>
 
     <a class="start" href="/highlights/review">
-      <span>Review {count} highlight{count === 1 ? '' : 's'}</span>
+      <span>Look back at {count} highlight{count === 1 ? '' : 's'}</span>
       <Icon name="arrow-right" size={15} />
     </a>
   </section>

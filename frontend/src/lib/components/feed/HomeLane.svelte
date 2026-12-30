@@ -62,7 +62,7 @@
     {#if sort}<LaneSortMenu lane={title} {...sort} />{/if}
     {#if action}
       {#if action.kind === 'link'}
-        <a class="lane-action" href={action.href}>
+        <a class="lane-action" href={action.href} aria-label="{action.label}, {title}">
           {action.label}
           <Icon name="arrow-right" size={13} />
         </a>

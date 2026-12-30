@@ -2,7 +2,8 @@
   import { formatReadingWhen, readingIndexAt, readingName } from '$lib/utils/readings';
   import { marginPublishQueue } from '$lib/stores/marginPublishQueue.svelte';
   import { appScrollTo } from '$lib/utils/appScroll';
-  // Highlight review — a finite deck of a handful of highlights, one card at a
+  import { formatRelativeTime } from '$lib/utils/date';
+  // Look back: highlight review, a finite deck of a handful of highlights, one card at a
   // time. Deliberately not a durable issue like the daily magazine: a session is
   // a few minutes, so the deck is derived at open and repeat-avoidance rides the
   // per-highlight `lastReviewedAt` stamp, which syncs with the highlight itself.
@@ -58,7 +59,7 @@
   import { useReaderStack } from '$lib/hooks/useReaderStack.svelte';
 
   $effect(() => {
-    viewTitleStore.set('Review');
+    viewTitleStore.set('Look back');
     return () => viewTitleStore.set('');
   });
 
@@ -828,6 +829,40 @@
     });
   }
 
+  function togglePin() {
+    const entry = current;
+    if (!entry || !live) return;
+    interacted = true;
+    void itemLabelsStore.setHighlightPinned(entry.itemKey, live.id, !live.pinnedAt);
+  }
+
+  // --- Where it can go: the reader's own Share list, which says what's public ---
+  let shareAnchor = $state<DOMRect | null>(null);
+  let onMargin = $derived(!!live && (!!live.marginUri || marginPublishQueue.has(live.id)));
+
+  let shareButton = $state<HTMLElement>();
+  /** A press on Share itself has closed the list by the time it's a click. */
+  let pressClosedShare = false;
+
+  function openShare(event: MouseEvent) {
+    const closed = pressClosedShare && event.detail > 0;
+    pressClosedShare = false;
+    if (closed) return;
+    interacted = true;
+    shareAnchor = (event.currentTarget as HTMLElement).getBoundingClientRect();
+  }
+
+  function closeShare() {
+    shareAnchor = null;
+    shareButton?.focus({ preventScroll: true });
+  }
+
+  // The list is about the card it was opened on.
+  $effect(() => {
+    void current?.highlight.id;
+    shareAnchor = null;
+  });
+
   function handleDownloadImage() {
     if (!live) return;
     interacted = true;
@@ -869,7 +904,7 @@
     // Every surface this component can put over the deck suppresses the deck's
     // own shortcuts — the mobile sheets included, or an arrow key would advance
     // and stamp a card the reader can't even see.
-    if (readerItem || noteAnchor || removePrompt || intentOpen) return;
+    if (readerItem || noteAnchor || shareAnchor || removePrompt || intentOpen) return;
     if (feedSwitcherOpen || notifSheetOpen || !current) return;
     const target = event.target as HTMLElement | null;
     if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) {
@@ -984,7 +1019,7 @@
   {/each}
 {/snippet}
 
-{#snippet cardFace(entry: HighlightEntry, position: number, isCurrent: boolean)}
+{#snippet cardFace(entry: HighlightEntry, isCurrent: boolean)}
   {@const shown = liveOf(entry)}
   {@const src = sourceOf(entry)}
   {@const reading = readingOf(entry)}
@@ -992,116 +1027,71 @@
   {@const intentLabel = REVIEW_INTENTS.find((option) => option.value === intent)?.label ?? 'Later'}
   {@const menuOpen = isCurrent && intentOpen}
 
-  <blockquote class="passage">{shown.selector.exact}</blockquote>
+  <div class="words">
+    <blockquote class="passage"><mark>{shown.selector.exact}</mark></blockquote>
 
-  {#if shown.note}
-    <p class="note">{shown.note}</p>
-  {/if}
+    {#if shown.note}
+      <p class="note">{shown.note}</p>
+    {/if}
 
-  {#if src}
-    <button class="source" onclick={openSource}>
-      <span class="source-title">{src.title}</span>
-      {#if src.domain}
-        <span class="source-domain">{src.domain}</span>
-      {/if}
-      {#if reading}
-        <span class="source-domain">{reading}</span>
-      {/if}
-    </button>
-  {/if}
+    {#if src}
+      <button class="source" onclick={openSource} title="Open the article (o)">
+        <span class="source-title">{src.title}</span>
+        <span class="source-domain">
+          {[src.domain, reading, `Highlighted ${formatRelativeTime(shown.createdAt)}`]
+            .filter(Boolean)
+            .join(' · ')}
+        </span>
+      </button>
+    {/if}
+  </div>
 
   <div class="actions">
-    <div class="lead" class:menu-open={menuOpen}>
-      <button class="next" onclick={() => commitSwipe(1)} disabled={animating}>
-        <span>{position === total ? 'Finish' : 'Next'}</span>
-        <Icon name="arrow-right" size={16} />
-      </button>
-
+    <button class="action" data-review-note={isCurrent ? '' : undefined} onclick={openNoteEditor}>
+      {shown.note ? 'Edit note' : 'Write a note'}
+    </button>
+    <button class="action" onclick={togglePin}>{shown.pinnedAt ? 'Unpin' : 'Pin'}</button>
+    <div class="again" class:menu-open={menuOpen}>
       <button
-        class="intent"
+        class="action"
         class:open={menuOpen}
         use:anchorIntent={isCurrent}
         onclick={() => (intentOpen ? (intentOpen = false) : openIntentMenu())}
         aria-expanded={menuOpen}
         aria-haspopup="true"
         aria-label="When should this come back? Currently {intentLabel}"
-        title="When should this come back?"
       >
-        <Icon name="clock" size={15} />
-        <span>{intentLabel}</span>
-        <Icon name="chevron-down" size={14} />
+        {intent === REVIEW_INTENT_DEFAULT ? 'See again…' : intentLabel}
       </button>
-
       {#if menuOpen && !mobileStore.isMobile}
         <div class="intent-menu" role="group" aria-label="When should this come back?">
           {@render intentChoices()}
         </div>
       {/if}
     </div>
-
-    <div class="secondary">
-      <button
-        class="action-btn"
-        data-review-note={isCurrent ? '' : undefined}
-        onclick={openNoteEditor}
-        title={shown.note ? 'Edit note (e)' : 'Add a note (e)'}
-        aria-label={shown.note ? 'Edit note' : 'Add a note'}
-      >
-        <Icon name="message-circle" size={16} />
-      </button>
-      <!-- A Margin note is anchored on the article's link, so it needs a URL. -->
-      {#if !shown.marginUri && !marginPublishQueue.has(shown.id) && source?.url}
-        <button
-          class="action-btn"
-          onclick={handleSaveToMargin}
-          title="Publish highlight (public, on margin.at)"
-          aria-label="Publish highlight"
-        >
-          <Icon name="margin" size={16} />
-        </button>
-      {/if}
-      {#if source?.url}
-        <button
-          class="action-btn"
-          onclick={handlePostToBluesky}
-          title="Post to Bluesky"
-          aria-label="Post to Bluesky"
-        >
-          <Icon name="bluesky" size={16} />
-        </button>
-      {/if}
-      <button
-        class="action-btn"
-        onclick={handleDownloadImage}
-        title="Download as image"
-        aria-label="Download as image"
-      >
-        <Icon name="download" size={16} />
-      </button>
-      <button
-        class="action-btn"
-        onclick={openSource}
-        title="Open the article (o)"
-        aria-label="Open the article"
-      >
-        <Icon name="external-link" size={16} />
-      </button>
-      <button
-        class="action-btn danger"
-        onclick={openRemovePrompt}
-        title="Remove highlight"
-        aria-label="Remove highlight"
-      >
-        <Icon name="trash" size={16} />
-      </button>
-    </div>
+    <button
+      class="action"
+      aria-haspopup="true"
+      aria-expanded={!!shareAnchor}
+      bind:this={shareButton}
+      onpointerdown={() => (pressClosedShare = !!shareAnchor)}
+      onclick={openShare}>Share</button
+    >
+    <button
+      class="action remove"
+      onclick={openRemovePrompt}
+      title="Remove highlight"
+      aria-label="Remove highlight"
+    >
+      <Icon name="trash" size={16} />
+    </button>
   </div>
 {/snippet}
 
 {#snippet moreButton()}
   {#if canReviewMore}
     <button class="more" onclick={reviewMore}>
-      <span>{isEncore ? 'Review more' : `Review ${moreDue} more`}</span>
+      <span>{isEncore ? 'See more' : `See ${moreDue} more`}</span>
       <Icon name="arrow-right" size={16} />
     </button>
     {#if isEncore}
@@ -1112,7 +1102,7 @@
 
 {#snippet reviewBar()}
   <div class="header-inner">
-    <div class="header-nav"><NavigationDropdown currentTitle="Review" /></div>
+    <div class="header-nav"><NavigationDropdown currentTitle="Look back" /></div>
     {@render deckControls()}
   </div>
 {/snippet}
@@ -1137,15 +1127,15 @@
       onclick={() => (settingsOpen = !settingsOpen)}
       aria-expanded={settingsOpen}
       aria-controls="review-settings"
-      title="Review settings"
-      aria-label="Review settings"
+      title="Look back settings"
+      aria-label="Look back settings"
     >
       <Icon name="settings" size={16} />
     </button>
   </div>
 {/snippet}
 
-<div class="review-page">
+<div class="review-page" class:lies-on-ground={newDesign.on}>
   <!-- Above the shell breakpoint the bar moves into the toolbar strip, like
        every other page's; below it, it stays on the page, because the mobile
        bottom bar has nowhere to put the deck's progress or its settings. (In the
@@ -1153,7 +1143,9 @@
        two are rendered one at a time rather than moved back and forth, so only
        one copy of the controls is ever live. -->
   {#if newDesign.on}
-    <div use:shellToolbar><PageTitle title="Review">{@render deckControls()}</PageTitle></div>
+    <div class="title-row">
+      <PageTitle title="Look back">{@render deckControls()}</PageTitle>
+    </div>
   {:else if mobileStore.isMobile}
     <header class="review-header">{@render reviewBar()}</header>
   {:else}
@@ -1162,7 +1154,7 @@
 
   <div class="review-body">
     {#if settingsOpen}
-      <section id="review-settings" class="settings-panel" aria-label="Review settings">
+      <section id="review-settings" class="settings-panel" aria-label="Look back settings">
         <HighlightSettings returnUrl="/highlights/review" onImported={handleSettingsImport} />
       </section>
     {/if}
@@ -1191,7 +1183,7 @@
               Never show again
             </span>
           {/if}
-          {@render cardFace(current, index + 1, true)}
+          {@render cardFace(current, true)}
         </article>
 
         {#if showUnder && nextEntry}
@@ -1202,7 +1194,7 @@
             style:opacity={underOpacity}
             style:transition={cardTransition}
           >
-            {@render cardFace(nextEntry, index + 2, false)}
+            {@render cardFace(nextEntry, false)}
           </article>
         {/if}
 
@@ -1213,18 +1205,23 @@
             style:transform={overTransform}
             style:transition={cardTransition}
           >
-            {@render cardFace(prevEntry, index, false)}
+            {@render cardFace(prevEntry, false)}
           </article>
         {/if}
       </div>
 
+      <button class="next" onclick={() => commitSwipe(1)} disabled={animating}>
+        <span>{index + 1 === total ? 'Finish' : 'Next'}</span>
+        <Icon name="arrow-right" size={16} />
+      </button>
+
       <p class="hint">→ or space next · ← back · o open · e note</p>
       <p class="swipe-hint">
-        Swipe across to move through the deck{pageScrollable ? '.' : ', up to stop showing one.'}
+        Swipe across for the next one{pageScrollable ? '.' : ', up to stop showing one.'}
       </p>
     {:else if done && reviewed > 0}
       <section class="state" aria-live="polite">
-        <h1>That's your review</h1>
+        <h1>That's all for now</h1>
         <p>{reviewed} highlight{reviewed === 1 ? '' : 's'} revisited.</p>
         {@render moreButton()}
         <a href="/highlights">All highlights</a>
@@ -1233,15 +1230,15 @@
       <!-- Highlights exist, but today's portion is already spent — arrived at by
            coming back after a session rather than by finishing one here. -->
       <section class="state" aria-live="polite">
-        <h1>That's today's review</h1>
+        <h1>That's all for today</h1>
         <p>Come back tomorrow for the next handful.</p>
         {@render moreButton()}
         <a href="/highlights">All highlights</a>
       </section>
     {:else if corpusEmpty}
       <section class="state" aria-live="polite">
-        <h1>Nothing to review right now</h1>
-        <p>Highlight a passage while reading and it joins the deck.</p>
+        <h1>Nothing to look back on yet</h1>
+        <p>Highlight a passage while reading and it comes up here.</p>
         <a href="/highlights">All highlights</a>
       </section>
     {:else}
@@ -1255,7 +1252,7 @@
 
     {#if retireNotice}
       <p class="retired-note" aria-live="polite">
-        <span>Kept, but it won't come up in review again.</span>
+        <span>Kept, but it won't come up in Look back again.</span>
         <button onclick={undoRetire}>Undo</button>
       </p>
     {/if}
@@ -1264,7 +1261,7 @@
   {#if mobileStore.isMobile && !readerItem}
     <MobileBottomBar
       controlsVisible={true}
-      currentTitle="Review"
+      currentTitle="Look back"
       onScrollToTop={() => appScrollTo({ top: 0, behavior: 'smooth' })}
       onOpenFeedSwitcher={() => {
         perfBegin(PERF_SHEET_OPEN);
@@ -1288,7 +1285,7 @@
       <MobileFeedSwitcher
         open={feedSwitcherOpen}
         onclose={() => (feedSwitcherOpen = false)}
-        currentTitle="Review"
+        currentTitle="Look back"
         onEditChannel={handleEditChannel}
         onCreateChannel={handleCreateChannel}
       />
@@ -1337,9 +1334,23 @@
   />
 {/if}
 
+{#if shareAnchor}
+  <!-- A Margin note and a post are both about the article's link, so they need one. -->
+  <HighlightPopover
+    mode="view"
+    initialView="share"
+    anchorRect={shareAnchor}
+    marginSaved={onMargin}
+    onSaveToMargin={source?.url ? handleSaveToMargin : undefined}
+    onPostToBluesky={source?.url ? handlePostToBluesky : undefined}
+    onDownloadImage={handleDownloadImage}
+    onClose={closeShare}
+  />
+{/if}
+
 <RemoveHighlightModal
   open={removePrompt}
-  onMargin={!!live && (!!live.marginUri || marginPublishQueue.has(live.id))}
+  {onMargin}
   onRemove={confirmRemove}
   onclose={() => (removePrompt = false)}
 />
@@ -1628,6 +1639,14 @@
     z-index: 2;
   }
 
+  .passage mark {
+    padding: 0.1em 0;
+    background: color-mix(in srgb, #f5c518 32%, transparent);
+    color: inherit;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+
   .passage {
     margin: 0;
     font-family: var(--article-font);
@@ -1682,24 +1701,50 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 0.75rem 1rem;
     flex-wrap: wrap;
+    gap: 0 0.75rem;
     margin-top: 1.5rem;
-    padding-top: 1rem;
+    padding-top: 0.25rem;
     border-top: 1px solid var(--color-border);
   }
 
-  /* The two decisions a card asks for — move on, or stop asking — sit together;
-     the icon cluster stays what it was, tools rather than decisions. */
-  .lead {
-    display: flex;
+  .action {
+    display: inline-flex;
     align-items: center;
-    gap: 0.5rem;
+    min-height: 44px;
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--color-primary);
+    font: inherit;
+    font-size: var(--text-md);
+    font-weight: var(--weight-medium);
+    white-space: nowrap;
+    cursor: pointer;
   }
 
-  /* One primary action per card, in the one interaction blue. */
+  .action.remove {
+    justify-content: center;
+    width: 44px;
+    margin-inline: auto -0.875rem;
+    color: var(--color-text-secondary);
+  }
+
+  .action.remove:hover {
+    color: var(--color-error, #f44336);
+  }
+
+  @media (hover: hover) {
+    .action:hover {
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+  }
+
+  /* The one primary action, under the card so it stays put as cards come and go. */
   .next {
-    display: inline-flex;
+    display: flex;
+    margin: 1.5rem 0 0 auto;
     align-items: center;
     gap: 0.4rem;
     min-height: 44px;
@@ -1722,42 +1767,13 @@
     cursor: default;
   }
 
-  /* Nothing here is destructive, so the control stays a quiet bordered button
-     rather than borrowing the danger red. It carries its own state as its
-     label: the card always says where this highlight sits on the scale. */
-  .intent {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-    min-height: 44px;
-    padding: 0.5rem 0.75rem 0.5rem 0.9rem;
-    border: 1px solid var(--color-border);
-    border-radius: 6px;
-    background: none;
-    color: var(--color-text-secondary);
-    font: inherit;
-    font-size: var(--text-md);
-    font-weight: var(--weight-medium);
-    white-space: nowrap;
-    cursor: pointer;
-    transition:
-      color 0.15s ease,
-      border-color 0.15s ease;
-  }
-
-  .intent:hover,
-  .intent.open {
-    color: var(--color-text);
-    border-color: var(--color-text-secondary);
-  }
-
   /* The popover floats above the page, so it is one of the few things in this
      system that earns a shadow. */
-  .lead {
+  .again {
     position: relative;
   }
 
-  .lead.menu-open {
+  .again.menu-open {
     z-index: 2;
   }
 
@@ -1857,38 +1873,6 @@
       min-height: 48px;
       padding-inline: 0.25rem;
     }
-  }
-
-  .secondary {
-    display: flex;
-    align-items: center;
-    gap: 0.25rem;
-  }
-
-  .action-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 44px;
-    height: 44px;
-    padding: 0;
-    background: none;
-    border: none;
-    border-radius: 6px;
-    color: var(--color-text-secondary);
-    cursor: pointer;
-    transition:
-      color 0.15s ease,
-      background-color 0.15s ease;
-  }
-
-  .action-btn:hover {
-    color: var(--color-text);
-    background: var(--color-bg-secondary, #f5f5f5);
-  }
-
-  .action-btn.danger:hover {
-    color: var(--color-error, #f44336);
   }
 
   .hint,
@@ -1999,38 +1983,51 @@
     }
   }
 
-  @media (max-width: 560px) {
-    /* Two rows down here, and they line up: the decisions take the full width,
-       the tools sit under them on the same left and right edges. The icons are
-       optically inset by their own padding, so the row is pulled back out by
-       that much to make the columns read as columns. */
-    .actions {
-      row-gap: 1rem;
+  /* On the ground each is a card at rest too, as high as the next where it can be. */
+  .title-row {
+    max-width: 680px;
+    margin: 0 auto;
+    padding: 0.5rem 0 0;
+  }
+
+  :global(html.new-design) {
+    .deck-card {
+      min-height: 21rem;
+      box-sizing: border-box;
+      margin-inline: 0;
+      padding: 1.75rem 1.75rem 0.375rem;
+      border-radius: 14px;
+      box-shadow: var(--shadow-ground);
     }
 
-    .lead {
-      width: 100%;
-    }
-
-    /* The primary action takes what the state chip doesn't need. */
-    .next {
+    .words {
+      display: flex;
       flex: 1;
+      flex-direction: column;
       justify-content: center;
     }
 
-    .intent {
-      flex: 0 0 auto;
+    .settings-panel {
+      border-color: transparent;
+      border-radius: 14px;
+      background: var(--color-bg);
+      box-shadow: var(--shadow-ground);
+    }
+  }
+
+  @media (--shell-mobile) {
+    .title-row {
+      padding: 0;
     }
 
-    .secondary {
+    .next {
       width: 100%;
-      margin-inline: -10px;
+      justify-content: center;
     }
 
-    /* Removal is the one action here you can't undo by moving on, so it keeps
-       its distance from the three that are just tools. */
-    .secondary .action-btn.danger {
-      margin-left: auto;
+    :global(html.new-design) .deck-card {
+      min-height: 24rem;
+      padding-inline: 1.375rem;
     }
   }
 
@@ -2040,9 +2037,7 @@
   @media (prefers-reduced-motion: reduce) {
     .step-back,
     .next,
-    .intent,
     .intent-option,
-    .action-btn,
     .gear,
     .more {
       transition: none;

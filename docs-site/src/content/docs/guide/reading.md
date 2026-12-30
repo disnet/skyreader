@@ -9,21 +9,21 @@ Skyreader gives you two ways into your reading. **Home** is a calm front page th
 
 **Home** gathers what you're in the middle of: pick up where you left off, recent saves, something you highlighted a while ago, and pieces you asked to [come back to](/guide/your-library/#coming-back-to-a-piece). It draws on your [Library](/guide/your-library/), and each lane links to where it comes from.
 
-More lanes wait under **Show more** at the bottom: your daily magazine, links from people you follow, random picks, and a few things from your Shelf. Each previews there; choose **Add to Home** to keep it. Any lane you take off Home waits there too, and a long list opens a few lanes at a time. Home opens with a two-minute tour. Dismiss it with **×** and it's gone on your other devices too. It waits under **Show more** if you want it back.
+More lanes wait under **Show more** at the bottom: your daily magazine, links from people you follow, a few saves **from further down** your Queue, a few things from your Shelf, and any collection you haven't pinned. Each previews there; choose **Add to Home** to keep it. Any lane you take off Home waits there too, and a long list opens a few lanes at a time. Home opens with a two-minute tour. Dismiss it with **×** and it's gone on your other devices too. It waits under **Show more** if you want it back.
 
 **New from what you follow** brings the sites and blogs you follow to Home without turning them into an inbox. It shows one recent post from each, the newest you haven't read from the past week, up to six. A site that posts ten times a day gets one tile, like a site that posts once a month. Nothing piles up: a post drops out after a week whether you read it or not, and there's no count to clear. **Open Feeds** shows everything they've posted.
 
 **The Desk** is at the top: the pieces you're reading, each at the place you left it. The last one you opened is at the left, lying at a slight angle, and the next thing you open takes its place. Press **Pin** under it if you want it to stay. Whatever leaves the Desk is still on your Shelf, and opens where you left off. On a phone, swipe sideways to see the others. See [Reading a few at once](#reading-a-few-at-once-the-desk).
 
-**From your highlights** shows a few passages you marked before, up to three on a wide window. Choose one to open the piece it's from, **Write a note** to add what you think of it now, or **Another** to put a different one in its place. Highlights you haven't seen in a while come first. When something you asked to [come back to](/guide/your-library/#coming-back-to-a-piece) is due, it's beside them, under **Back again**.
+**From your highlights** shows a few passages you marked before, up to three on a wide window. Choose one to open the piece it's from, **Write a note** to add what you think of it now, or **Another** to put a different one in its place. Highlights you haven't seen in a while come first. **Look back** goes through more of them. When something you asked to [come back to](/guide/your-library/#coming-back-to-a-piece) is due, it's ahead of them, under **Back again**.
 
 **New connections** appears when someone on Semble connects something to one of your saves. See [New connections from Semble](/guide/your-library/#new-connections-from-semble).
 
-Each of your [collections](/guide/your-library/#collections) gets a lane of its own, in the collection's order, with **Open collection** to see the rest. A collection with nothing in it has no lane until you add something.
+Each [collection](/guide/your-library/#collections) you've pinned gets a lane of its own, in the collection's order, with **See all** for the rest. Pin one with **Pin to the front**, in its **⋯** menu on the Shelf. A collection with nothing in it has no lane until you add something. If you'd already arranged Home, every collection keeps the lane it had.
 
-To put a collection's lane in another order, choose the two arrows beside **Open collection**: newest or oldest first, or shortest or longest first when you have ten minutes or a whole evening. This only changes Home; the collection itself keeps its order. **Recently saved** has the same button, beside **View all in Queue**. It always holds your twelve newest saves, so there you can only sort those by date or length.
+To put a collection's lane in another order, choose the two arrows beside **See all**: newest or oldest first, or shortest or longest first when you have ten minutes or a whole evening. This only changes Home; the collection itself keeps its order. **Recently saved** has the same button. It always holds your twelve newest saves, so there you can only sort those by date or length.
 
-To change Home, choose **Customize**, at the top of it (on a phone, at the very bottom). Pick where the app opens and how large the cards are, show or hide any section, or drag one by its handle to reorder. Changes apply right away and are saved on this device, except the tour: hiding or showing it applies wherever you sign in.
+To change Home, choose **Arrange Home**, at the top of it (on a phone, at the very bottom). Pick where the app opens and how large the cards are, show or hide any section, or drag one by its handle to reorder. Changes apply right away and are saved on this device, except the tour: hiding or showing it applies wherever you sign in.
 
 ## Feeds
 

@@ -50,9 +50,11 @@ it around a `SavedReader`, whose page has `.page-on-ground` while it lies there.
 Home is under the Desk (`HomeDesk`: as many pieces as fit lie open and the rest are closed to spines, `utils/homeDesk.ts`, with the empty place last), whose pages `deskPageText` cuts from each piece's text at its
 saved place. That place is an index into `utils/readerParagraphs.ts`, so count with that. Sites and
 highlights pack into columns but stay in reading order in the DOM (`actions/pack-cards.ts`), which
-`j` / `k` follow. The Queue's cards are `SavedCard` with `tile`, and
+`j` / `k` follow. The Queue's cards are `SavedCard` with `tile` (on a phone, the iPhone app's
+card: the title over its source, the picture small on the right), and
 Home's lanes follow it in CSS (`HomeLaneCard`). `HomeLookBack` is a few highlights
-(`highlightReviewStore.passages`) and what's back again. What's half read has no lane here: the Desk is
+(`highlightReviewStore.passages`) and what's back again, which goes first. Only pinned collections
+have a lane, unless Home had been arranged before that was so (`HomeLayout.collections`). What's half read has no lane here: the Desk is
 only what was opened. The Shelf opens on its
 collections as piles (`ShelfPiles`: dragged, or moved from their menus), and one opens into its own
 page at `?collection=<id>`, or `everything` / `kept` (`shelf/pile.ts`; the old design has Kept too, as a chip).
