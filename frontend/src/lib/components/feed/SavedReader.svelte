@@ -113,7 +113,11 @@
   import { askAgentMenuItems } from '$lib/utils/askAgentMenu';
   import { isSavedItemSaved } from '$lib/utils/readerSave';
   import { readProgressKeys } from '$lib/utils/readProgressKeys';
-  import { PARAGRAPH_MIN_TEXT, PARAGRAPH_SELECTOR } from '$lib/utils/readerParagraphs';
+  import {
+    PARAGRAPH_MIN_TEXT,
+    PARAGRAPH_SELECTOR,
+    sameParagraph,
+  } from '$lib/utils/readerParagraphs';
   import HighlightPopover from '$lib/components/feed/HighlightPopover.svelte';
   import OtherVersions from '$lib/components/feed/OtherVersions.svelte';
   import FollowSource from '$lib/components/feed/FollowSource.svelte';
@@ -519,10 +523,18 @@
   // Every source of the body has been tried and none had text — the reader
   // shows a note linking the original rather than a blank page.
   let lazyArticleMissing = $state(false);
+  let lazyArticleKey: string | null = null;
   $effect(() => {
-    lazyArticleContent = null;
-    lazyArticleIsSavedCopy = false;
-    lazyArticleMissing = false;
+    // Any change to the saves runs this again. For the article already open, its
+    // text stays up until the new one is read: blanked, the page would lose its
+    // height, and the reader their place.
+    const key = itemKey;
+    if (lazyArticleKey !== key) {
+      lazyArticleKey = key;
+      lazyArticleContent = null;
+      lazyArticleIsSavedCopy = false;
+      lazyArticleMissing = false;
+    }
     if (readerItem.type !== 'article') return;
     const {
       id,
@@ -549,7 +561,13 @@
         // Not saved (or no stored body): use the in-memory body if present, else
         // read the feed body back from IndexedDB by id, or by guid for rows
         // merged this session that don't have an id yet.
-        if (inMemoryContent) return;
+        if (inMemoryContent) {
+          if (!cancelled) {
+            lazyArticleContent = null;
+            lazyArticleIsSavedCopy = false;
+          }
+          return;
+        }
         let row = id != null ? await db.articles.get(id) : undefined;
         if (!row && guid) {
           row = await db.articles
@@ -559,7 +577,10 @@
             .first();
         }
         const cachedContent = row?.content ?? '';
-        if (!cancelled) lazyArticleContent = cachedContent;
+        if (!cancelled && (cachedContent || !contentTruncated)) {
+          lazyArticleContent = cachedContent;
+          lazyArticleIsSavedCopy = false;
+        }
         if (!cancelled && !cachedContent && !contentTruncated) lazyArticleMissing = true;
         if (!cancelled && !cachedContent && contentTruncated) {
           // The archive dropped the body from the row but may hold it out-of-row
@@ -573,16 +594,24 @@
           if (cancelled) return;
           if (stored?.status === 'found') {
             lazyArticleContent = stored.content;
+            lazyArticleIsSavedCopy = false;
             return;
           }
           // Keep the store's reactive entry map out of this effect's dependency
           // graph. Failed extracts delete their entry so a later open can retry;
           // tracking that deletion here would create an immediate retry loop.
           if (url) await untrack(() => linkPostContentStore.fetch(url));
-          if (!cancelled) lazyArticleMissing = true;
+          if (!cancelled) {
+            lazyArticleContent = '';
+            lazyArticleIsSavedCopy = false;
+            lazyArticleMissing = true;
+          }
         }
       } catch {
-        if (!cancelled) lazyArticleContent = '';
+        if (!cancelled) {
+          lazyArticleContent = '';
+          lazyArticleIsSavedCopy = false;
+        }
         if (!cancelled && contentTruncated && url) {
           await untrack(() => linkPostContentStore.fetch(url));
         }
@@ -598,13 +627,13 @@
   // reader shows when and how the body it's reading was captured. Account-only
   // and online-only; a save with none (from before captures were kept, or still
   // being kept) shows nothing.
-  let captureSaveRkey = $derived(
-    readerItem.type === 'saved'
-      ? readerItem.item.rkey || null
-      : readerItem.type === 'article' && lazyArticleIsSavedCopy
-        ? (savesStore.getByGuid(readerItem.item.guid)?.rkey ?? null)
-        : null
-  );
+  let captureSaveRkey = $derived.by(() => {
+    if (readerItem.type === 'saved') return readerItem.item.rkey || null;
+    if (readerItem.type !== 'article' || !lazyArticleIsSavedCopy) return null;
+    // Without a uri the server doesn't have it yet, nor its captures.
+    const save = savesStore.getByGuid(readerItem.item.guid);
+    return save?.uri ? save.rkey : null;
+  });
   let captures = $state.raw<SavedSnapshot[]>([]);
   $effect(() => {
     captures = [];
@@ -2556,6 +2585,7 @@
         // The scroll-driven progress bar + paragraph position restore only apply
         // to scroll mode; paged mode handles its own page restore (see above).
         if (paged) return;
+        holdPlace?.();
         // Re-measure now that the (possibly lazily-loaded) body has settled, so
         // the bar reflects the current scroll position immediately.
         updateReadingProgress();
@@ -2936,6 +2966,64 @@
     await tick();
     const scale = el.getBoundingClientRect().height / el.clientHeight || 1;
     el.scrollTop += (offset() - before) / scale;
+  }
+
+  // The text can be swapped under the reader: saving a feed article replaces the
+  // feed's excerpt with the page's full text. What they were reading stays put.
+  $effect.pre(() => {
+    void sanitizedContent;
+    return untrack(holdPlaceInNewText);
+  });
+
+  let holdPlace: (() => void) | null = null;
+  function holdPlaceInNewText() {
+    const el = overlayEl;
+    const body = readerBodyEl;
+    const key = itemKey;
+    if (!el || !body || paged || fold.view || restoredForKey !== key || el.scrollTop <= 0) return;
+    // In the page's own pixels, whether or not it's drawn small.
+    const inPage = (y: number) => {
+      const view = el.getBoundingClientRect();
+      return (y - view.top) / (view.height / el.clientHeight || 1);
+    };
+    const topOf = (p: Element) => inPage(p.getBoundingClientRect().top);
+    const textOf = (p: Element) => p.textContent?.trim() ?? '';
+    const before = detectReaderParagraphs();
+    const was = before.map((p) => ({ text: textOf(p), top: topOf(p) }));
+    const at = before.findIndex((p) => inPage(p.getBoundingClientRect().bottom) > 4);
+    const end = inPage(body.getBoundingClientRect().bottom);
+
+    if (at < 0 && end > 4) return;
+
+    const holding = new AbortController();
+    // Called once the new text is in and followed, or the jump would count as reading.
+    holdPlace = () => {
+      holdPlace = null;
+      const now = detectReaderParagraphs();
+      const texts = was.map((p) => p.text);
+      const same = at < 0 ? null : sameParagraph(texts, at, now.map(textOf));
+      if (at >= 0 && !same) return;
+      let held = el.scrollTop;
+      const hold = () => {
+        // They've scrolled on since.
+        if (Math.abs(el.scrollTop - held) > 1) return holding.abort();
+        const moved = same
+          ? topOf(now[same.to]) - was[same.from].top
+          : inPage(body.getBoundingClientRect().bottom) - end; // past the text
+        if (Math.abs(moved) < 1) return;
+        // Someone who was reading has their place counted anew in the new text.
+        if (paragraphTracking.readerMoved) el.scrollTop += moved;
+        else paragraphTracking.jumpTo(el.scrollTop + moved);
+        held = lastScrollY = el.scrollTop;
+      };
+      hold();
+      // Pictures above it still arrive.
+      body.addEventListener('load', hold, { capture: true, signal: holding.signal });
+    };
+    return () => {
+      holdPlace = null;
+      holding.abort();
+    };
   }
 
   // Making room for another page, or getting it back, reflows the text.
@@ -4030,7 +4118,7 @@
             >
               {#if canComeBack}{@render comeBack()}{/if}
             </ReaderEnd>
-          {:else if mobileStore.isMobile && onArchive && !isArchived}
+          {:else if mobileStore.isMobile && (onArchive ? !isArchived : onToggleSave && !onMarkRead && !markedRead)}
             <ReaderEnd main={liftAction}>
               {#if canComeBack}{@render comeBack()}{/if}
             </ReaderEnd>
