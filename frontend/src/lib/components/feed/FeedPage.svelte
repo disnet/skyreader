@@ -650,10 +650,13 @@
     const newArticles = await appManager.refreshFromBackend();
     feedViewStore.clearReadThisSession();
     if (newArticles > 0) {
-      const id = toastStore.add(`${newArticles} new article${newArticles === 1 ? '' : 's'}`);
+      const id = toastStore.add(
+        `${newArticles} new article${newArticles === 1 ? '' : 's'}`,
+        'feeds'
+      );
       toastStore.update(id, 'success');
     } else {
-      const id = toastStore.add('All caught up!');
+      const id = toastStore.add('All caught up!', 'feeds');
       toastStore.update(id, 'success');
     }
   }

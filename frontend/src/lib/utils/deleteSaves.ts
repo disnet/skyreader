@@ -18,6 +18,9 @@ export const RESTORE_BATCH = 50;
 /** Long enough to see that it was the wrong one. */
 const UNDO_MS = 10_000;
 
+/** Deleted from the Shelf, it says so there; from anywhere else, at the Queue. */
+const here = () => (location.pathname === '/shelf' ? 'shelf' : 'queue');
+
 const count = (n: number) => (n === 1 ? '1 item' : `${n.toLocaleString()} items`);
 
 /** Whether a deleted save waits in the trash. False until the backing is known. */
@@ -29,7 +32,7 @@ export async function deletesCanBeUndone(): Promise<boolean> {
 export async function deleteSavesWithUndo(rkeys: string[]): Promise<void> {
   if (rkeys.length === 0) return;
   const n = rkeys.length;
-  const toast = toastStore.add(n === 1 ? 'Deleting…' : `Deleting ${count(n)}…`);
+  const toast = toastStore.add(n === 1 ? 'Deleting…' : `Deleting ${count(n)}…`, here());
   const rows = await savesStore.rowsFor(rkeys);
   const putBackOnDesk = deskStore.rememberSaves(rows);
   const undoable = deletesCanBeUndone();
@@ -61,7 +64,10 @@ export async function deleteSavesWithUndo(rkeys: string[]): Promise<void> {
 }
 
 async function undoDelete(rows: SavedItem[], placeBack: (rkeys: Set<string>) => void) {
-  const toast = toastStore.add(rows.length === 1 ? 'Putting it back…' : 'Putting them back…');
+  const toast = toastStore.add(
+    rows.length === 1 ? 'Putting it back…' : 'Putting them back…',
+    here()
+  );
   const rkeys = rows.map((r) => r.rkey);
   const back = new Set<string>();
   // Not in the trash, nor saved again: nowhere to be found.

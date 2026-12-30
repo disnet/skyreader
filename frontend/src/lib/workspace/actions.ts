@@ -76,12 +76,12 @@ async function save(item: WorkspaceItem): Promise<void> {
   if (pending.has(key)) return;
   const existing = (doc && savesStore.find(doc)) || (item.url && savesStore.find(item.url));
   if (existing) {
-    toastStore.update(toastStore.add('Already saved'), 'success');
+    toastStore.update(toastStore.add('Already saved', 'queue'), 'success');
     return;
   }
 
   pending.add(key);
-  const toast = toastStore.add('Saving…');
+  const toast = toastStore.add('Saving…', 'queue');
   try {
     if (doc) {
       const meta = await documentSave(doc, { url: item.url ?? '', title: item.title || undefined });
@@ -120,13 +120,13 @@ async function follow(item: WorkspaceItem): Promise<void> {
   if (!isRecordUri(uri) || collectionOf(uri) !== PUBLICATION || pending.has(uri)) return;
   const did = repoOf(uri);
   if (subscriptionsStore.subscriptions.some((s) => s.feedUrl === uri)) {
-    toastStore.update(toastStore.add('Already following'), 'success');
+    toastStore.update(toastStore.add('Already following', 'feeds'), 'success');
     return;
   }
 
   pending.add(uri);
   const title = item.title.trim() || 'Publication';
-  const toast = toastStore.add('Following…');
+  const toast = toastStore.add('Following…', 'feeds');
   try {
     await subscriptionsStore.add(uri, title, {
       sourceType: 'atproto.documents',

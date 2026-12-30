@@ -1013,7 +1013,10 @@
         seen ||= Boolean(landed);
       }
       if (landed?.uri) await savedWatchesStore.setWatching([landed.rkey], true);
-      else toastStore.add("It isn't saved yet, so it can't be watched. Try again in a moment.");
+      else {
+        const message = "It isn't saved yet, so it can't be watched. Try again in a moment.";
+        toastStore.update(toastStore.add(message), 'error');
+      }
     } finally {
       watchSavingKey = null;
     }

@@ -71,7 +71,7 @@ export const resurfaceStore = {
     }
     await itemLabelsStore.setResurface(savedItemLabelKeys(save), at);
     const day = formatResurfaceDay(at, Date.now());
-    const id = toastStore.add('');
+    const id = toastStore.add('', 'home');
     toastStore.update(
       id,
       'success',

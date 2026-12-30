@@ -6,6 +6,7 @@
   import { sidebarStore } from '$lib/stores/sidebar.svelte';
   import { notificationsStore } from '$lib/stores/notifications.svelte';
   import { auth } from '$lib/stores/auth.svelte';
+  import { toastStore } from '$lib/stores/toast.svelte';
   import { searchStore } from '$lib/stores/search.svelte';
   import { canUseSearch } from '$lib/utils/search';
   import { appManager } from '$lib/stores/app.svelte';
@@ -113,6 +114,8 @@
       {#each PLACES as { place, label, href, icon } (place)}
         <a
           {href}
+          class:lit={toastStore.hangsFrom === place}
+          data-place={place}
           aria-current={current === place ? 'page' : undefined}
           onclick={(e) => goTo(e, href)}
         >
@@ -282,6 +285,11 @@
 
   .places a[aria-current='page'] {
     background: var(--color-sidebar-active);
+    color: var(--color-primary);
+  }
+
+  /* A message hangs from it (Toast). */
+  .places a.lit {
     color: var(--color-primary);
   }
 

@@ -46,7 +46,7 @@ export function setDone(
   void setSavedRowArchived(item, done);
 
   if (toast !== null) toastStore.remove(toast);
-  const id = (toast = toastStore.add(''));
+  const id = (toast = toastStore.add('', shelved ? 'shelf' : done ? undefined : 'queue'));
   const undo = () => {
     // Deleted since: there's nothing to put back.
     if (saved && !savesStore.articles.some((s) => s.rkey === saved.rkey)) return;

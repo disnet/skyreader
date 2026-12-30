@@ -41,7 +41,7 @@ export async function saveLink(
     // worth a word — the saved tray alone would promise the full text —
     // and the way to get the text is the same one a blocked save always offered.
     if (saved.fetchFailed) {
-      const id = toastStore.add(failedSaveLine(saved.fetchFailed));
+      const id = toastStore.add(failedSaveLine(saved.fetchFailed), 'queue');
       toastStore.update(
         id,
         'success',
