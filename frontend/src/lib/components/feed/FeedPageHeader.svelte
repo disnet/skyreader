@@ -35,6 +35,7 @@
     /** Feeds in the new design: opens with the channels, not its name (FeedTabs). */
     showTabs?: boolean;
     showSourceFilter?: boolean;
+    /** The old design's pages without a list (StaticPageChrome). */
     hideControls?: boolean;
     onEditChannel?: (id: number) => void;
     /** A phone's sheets: the sources and channels, and what the list shows. */
@@ -332,14 +333,9 @@
     {:else}
       <PageTitle {title} onopen={onOpenSwitcher}>
         {#snippet menu()}
-          <!-- Without controls it only says when the reader's offline. -->
-          <PageMenu
-            {...hideControls ? {} : { lastRefreshAt, isRefreshing, onRefresh, items: menuItems }}
-          />
+          <PageMenu {lastRefreshAt} {isRefreshing} {onRefresh} items={menuItems} />
         {/snippet}
-        {#if !hideControls}
-          {#if newDesign.active}{@render tools()}{:else}{@render phoneTools()}{/if}
-        {/if}
+        {#if newDesign.active}{@render tools()}{:else}{@render phoneTools()}{/if}
       </PageTitle>
     {/if}
   </div>

@@ -126,6 +126,7 @@
   .linkblog-list {
     display: flex;
     flex-direction: column;
+    padding-inline: var(--sheet-gutter, 0);
   }
 
   .hidden-behind-reader {

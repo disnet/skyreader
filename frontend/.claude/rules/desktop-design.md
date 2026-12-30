@@ -6,7 +6,7 @@ paths:
   - 'src/lib/stores/toast.svelte.ts'
   - 'src/lib/components/common/{PageTitle,ViewSwitch}.svelte'
   - 'src/lib/components/beside/**'
-  - 'src/lib/components/feed/{FeedTabs,SourcesPanel,HomeDesk,HomeLookBack,HomeLaneCard,MobileBottomBar,MobileFeedSwitcher,HomePage,ReaderPages,ReaderSpines,ReaderEnd,DeskTile,DeskFind,DeskRest,SavedReader,SavedCard,ShareMenu}.svelte'
+  - 'src/lib/components/feed/{StaticPageChrome,LinkblogIntro,FeedTabs,SourcesPanel,HomeDesk,HomeLookBack,HomeLaneCard,MobileBottomBar,MobileFeedSwitcher,HomePage,ReaderPages,ReaderSpines,ReaderEnd,DeskTile,DeskFind,DeskRest,SavedReader,SavedCard,ShareMenu}.svelte'
   - 'src/lib/components/feed/openPage.ts'
   - 'src/lib/components/shelf/{ShelfPage,ShelfPiles,ShelfSwitch}.svelte'
   - 'src/lib/stores/shelfSide.svelte.ts'
@@ -56,7 +56,12 @@ page's own buttons (on a phone, low in the middle). It finds the bar in the page
 
 Home, sites in Feeds, the Queue, the Shelf and Highlights have no sheet. A page holding `.lies-on-ground` lies on the ground itself:
 `app.css` re-points the surface tokens inside it, so its own surfaces need a background. Never put
-it around a `SavedReader`, whose page has `.page-on-ground` while it lies there. Lists of posts and settings are on a sheet (`.shell-page`) that scrolls with them.
+it around a `SavedReader`, whose page has `.page-on-ground` while it lies there. Lists of posts are on a sheet (`.shell-page`) that scrolls with them,
+the linkblog's no wider than its column.
+
+Settings, Manage Sources, Discover, Feedback and Supporter lie on the ground as well, their lists and panels as cards. Each has
+`StaticPageChrome` for its name and `static-page` on its column. Their widths are in `StaticPageChrome`, one for both, so the
+name stands over the column's edge. Where Settings' sections don't fit beside what's open, the way back takes the name's place.
 
 Home is under the Desk (`HomeDesk`: as many pieces as fit lie open and the rest are closed to spines, `utils/homeDesk.ts`, with the empty place last: `DeskFind`), whose pages `deskPageText` cuts from each piece's text at its
 saved place. That place is an index into `utils/readerParagraphs.ts`, so count with that. Sites and

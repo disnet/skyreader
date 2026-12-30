@@ -96,4 +96,9 @@
     outline: 2px solid var(--color-primary);
     outline-offset: 2px;
   }
+
+  :global(html.new-design .lies-on-ground) .scope.active {
+    border-color: transparent;
+    background: var(--color-bg);
+  }
 </style>
