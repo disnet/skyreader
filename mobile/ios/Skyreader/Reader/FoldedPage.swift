@@ -322,7 +322,7 @@ struct FoldedPage: View {
           .id(highlight.id)
           .opacity(1 - folded.spread)
         } else if let note = highlight.note {
-          Text(note).font(.callout).foregroundStyle(Color(.note)).padding(.vertical, 7)
+          Text(note).font(.hand()).foregroundStyle(Color(.note)).padding(.vertical, 7)
         }
         if isPublic {
           Label("Public on Margin", systemImage: "globe").font(.footnote)
@@ -418,7 +418,7 @@ struct NoteField: View {
 
   var body: some View {
     TextField("Add a note", text: $note, axis: .vertical)
-      .font(.callout).foregroundStyle(Color(.note))
+      .font(.hand()).foregroundStyle(Color(.note))
       .padding(.vertical, 8)
       .focused(writing, equals: highlight.id)
       .accessibilityLabel("Note")
@@ -475,7 +475,9 @@ struct FoldedStrip: View {
         ) {
           Button("Publish on Margin") { reader.make(picked, public: true, acts) }
         } message: {
-          Text("Anyone can see what you publish on Margin, with your notes. You can make it private again.")
+          Text(
+            "Anyone can see what you publish on Margin, with your notes. You can make it private again."
+          )
         }
         tool("Done", "checkmark.circle") { folded.picked = nil }
       } else if !folded.removed.isEmpty {

@@ -3,9 +3,12 @@ import SwiftUI
 
 /// Everything saved, by the words in it, in its highlights and in the notes on them.
 struct SearchPage: View {
+  let open: (Save) -> Void
   @Environment(LibraryModel.self) private var model
-  @State private var opened: [Opened] = []
   @State private var text = ""
+  /// The keyboard is up from the start, and not again on the way back from a save.
+  @State private var isTyping = false
+  @State private var hasBegun = false
   /// What the phone found, and for what.
   @State private var here = LocalFinds()
   @State private var foundHere: String?
@@ -30,40 +33,45 @@ struct SearchPage: View {
   var body: some View {
     let hits = hits
     let passages = Dictionary(uniqueKeysWithValues: hits.map { ($0.rkey, $0.passage) })
-    NavigationStack(path: $opened) {
-      SaveList(
-        // As they are now: one may have been archived since, or deleted.
-        saves: hits.compactMap { model.library.saves[$0.rkey] },
-        footnote: saysPartial ? Self.partial : nil,
-        open: { opened = [.save($0.rkey)] }
-      ) { save in
-        VStack(alignment: .leading, spacing: 12) {
-          SaveCard(save: save, saysDone: true)
-          if let passage = passages[save.rkey] ?? nil { FoundPassage(passage: passage) }
-        }
-      } nothing: {
-        if isBlank {
-          ContentUnavailableView(
-            "Search your saves", systemImage: "magnifyingglass",
-            description: Text("By any words in an article, your highlights or your notes."))
-        } else if isDone {
-          ContentUnavailableView {
-            Label("No results for “\(text)”", systemImage: "magnifyingglass")
-          } description: {
-            Text(saysPartial ? Self.partial : "Check the spelling, or try fewer words.")
-          }
-        } else {
-          ProgressView()
-        }
+    SaveList(
+      // As they are now: one may have been archived since, or deleted.
+      saves: hits.compactMap { model.library.saves[$0.rkey] },
+      footnote: saysPartial ? Self.partial : nil,
+      open: open
+    ) { save in
+      VStack(alignment: .leading, spacing: 12) {
+        SaveCard(save: save, saysDone: true)
+        if let passage = passages[save.rkey] ?? nil { FoundPassage(passage: passage) }
       }
-      .leadingTitle("Search") { $0 }
-      .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always))
-      .task(id: Search(text: text, rounds: [model.libraryRound, model.textRound])) {
-        await searchHere()
+    } nothing: {
+      if isBlank {
+        ContentUnavailableView(
+          "Search your saves", systemImage: "magnifyingglass",
+          description: Text("By any words in an article, your highlights or your notes."))
+      } else if isDone {
+        ContentUnavailableView {
+          Label("No results for “\(text)”", systemImage: "magnifyingglass")
+        } description: {
+          Text(saysPartial ? Self.partial : "Check the spelling, or try fewer words.")
+        }
+      } else {
+        ProgressView()
       }
-      .task(id: Search(text: text, rounds: [model.libraryRound])) { await searchThere() }
-      .opensSaves(of: model, $opened)
     }
+    .navigationTitle("Search")
+    .navigationBarTitleDisplayMode(.inline)
+    .searchable(
+      text: $text, isPresented: $isTyping, placement: .navigationBarDrawer(displayMode: .always),
+      prompt: "Search your saves"
+    )
+    .keepsBarWhileSearching()
+    .onAppear {
+      if !hasBegun { (hasBegun, isTyping) = (true, true) }
+    }
+    .task(id: Search(text: text, rounds: [model.libraryRound, model.textRound])) {
+      await searchHere()
+    }
+    .task(id: Search(text: text, rounds: [model.libraryRound])) { await searchThere() }
   }
 
   private static let partial =
@@ -106,6 +114,17 @@ struct SearchPage: View {
       isPartial = answer?.isWhole != true
       foundThere = text
     } catch {}
+  }
+}
+
+extension View {
+  /// The way back stays in it.
+  @ViewBuilder fileprivate func keepsBarWhileSearching() -> some View {
+    if #available(iOS 17.1, *) {
+      searchPresentationToolbarBehavior(.avoidHidingContent)
+    } else {
+      self
+    }
   }
 }
 

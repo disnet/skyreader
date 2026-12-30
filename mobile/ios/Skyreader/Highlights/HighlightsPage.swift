@@ -4,27 +4,32 @@ import UIKit
 
 /// All the reader has highlighted, by what it's in. A passage opens the text around it.
 struct HighlightsPage: View {
-  @Binding var opened: [Opened]
+  let handle: String
+  @Environment(LibraryModel.self) private var model
+  @State private var opened: [Opened] = []
   @State private var text = ""
   /// What's typed, once the reader pauses: with thousands of them, a search takes a moment.
   @State private var sought = ""
 
   var body: some View {
-    HighlightList(opened: $opened, text: sought)
-      .navigationTitle("Highlights")
-      .navigationBarTitleDisplayMode(.large)
-      .searchable(
-        text: $text, placement: .navigationBarDrawer(displayMode: .always),
-        prompt: "Search highlights and notes"
-      )
-      .task(id: text) {
-        if !text.isEmpty { try? await Task.sleep(for: .seconds(0.15)) }
-        if !Task.isCancelled { sought = text }
-      }
+    NavigationStack(path: $opened) {
+      HighlightList(handle: handle, opened: $opened, text: sought)
+        .leadingTitle("Highlights") { $0 }
+        .searchable(
+          text: $text, placement: .navigationBarDrawer(displayMode: .always),
+          prompt: "Search highlights and notes"
+        )
+        .task(id: text) {
+          if !text.isEmpty { try? await Task.sleep(for: .seconds(0.15)) }
+          if !Task.isCancelled { sought = text }
+        }
+        .opensSaves(of: model, $opened)
+    }
   }
 }
 
 private struct HighlightList: View {
+  let handle: String
   @Binding var opened: [Opened]
   let text: String
   @Environment(LibraryModel.self) private var model
@@ -56,7 +61,7 @@ private struct HighlightList: View {
     ScrollView {
       LazyVStack(alignment: .leading, spacing: 0) {
         if let problem = model.problem {
-          Text(problem).font(.subheadline).foregroundStyle(.secondary)
+          Text(problem).font(.subheadline).foregroundStyle(Color(.groundDim))
             .padding(.horizontal, 20).padding(.bottom, 10)
         }
         if !filters.isEmpty { chips(filters, filter) }
@@ -67,7 +72,7 @@ private struct HighlightList: View {
       .padding(.bottom, 24)
       .buttonStyle(.plain)
     }
-    .background(Color(.systemGroupedBackground))
+    .background(Color(.ground))
     .scrollDismissesKeyboard(.interactively)
     .refreshes(model)
     .overlay {
@@ -82,7 +87,10 @@ private struct HighlightList: View {
       }
     }
     .toolbar {
-      ToolbarItem(placement: .topBarTrailing) { sortMenu }
+      ToolbarItemGroup(placement: .topBarTrailing) {
+        sortMenu
+        AccountMenu(handle: handle)
+      }
       ToolbarItemGroup(placement: .keyboard) {
         if writing != nil {
           Spacer()
@@ -141,9 +149,7 @@ private struct HighlightList: View {
             each.name.font(.subheadline.weight(isOn ? .semibold : .regular))
               .foregroundStyle(isOn ? Color(.systemBackground) : .primary)
               .padding(.horizontal, 14).frame(minHeight: 36)
-              .background(
-                isOn ? Color.accentColor : Color(.secondarySystemGroupedBackground), in: .capsule
-              )
+              .background(isOn ? Color.accentColor : Color(.chip), in: .capsule)
               .padding(.vertical, 4).contentShape(.rect)
           }
           .accessibilityAddTraits(isOn ? .isSelected : [])
@@ -160,7 +166,7 @@ private struct HighlightList: View {
   @ViewBuilder private func top(_ pinned: [KeptHighlight]) -> some View {
     if !model.library.highlightsToLookBackOn(1).isEmpty {
       Button {
-        opened = [.highlights, .lookBack]
+        opened = [.lookBack]
       } label: {
         HStack(spacing: 14) {
           Image(systemName: "rectangle.stack").font(.title3).foregroundStyle(Color(.note))
@@ -209,9 +215,7 @@ private struct HighlightList: View {
       }
       .padding(16)
       .frame(width: min(pinWidth, 320), alignment: .leading).frame(minHeight: 112)
-      .background(
-        Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 22, style: .continuous)
-      )
+      .background(Color(.chip), in: .rect(cornerRadius: 22, style: .continuous))
       .contentShape(.rect)
     }
     .contentShape(.contextMenuPreview, .rect(cornerRadius: 22, style: .continuous))
@@ -285,7 +289,7 @@ private struct HighlightList: View {
         Button {
           write(on: highlight)
         } label: {
-          Text(note).font(.callout).foregroundStyle(Color(.note)).multilineTextAlignment(.leading)
+          Text(note).font(.hand()).foregroundStyle(Color(.note)).multilineTextAlignment(.leading)
             .frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
         }
         .accessibilityHint("Edits the note")
@@ -424,7 +428,7 @@ private struct CardPart: ViewModifier {
       content
       .frame(maxWidth: .infinity, alignment: .leading)
       .padding(16)
-      .background(Color(.secondarySystemGroupedBackground), in: shape)
+      .background(Color(.chip), in: shape)
       .overlay(alignment: .top) { if !isFirst { Divider().padding(.horizontal, 16) } }
       .contentShape(.rect)
       .padding(.horizontal, 16)

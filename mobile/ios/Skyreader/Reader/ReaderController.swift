@@ -527,9 +527,13 @@ final class ReaderController: NSObject {
   private func listen(to narration: Narration) {
     guard isToListen, listening == nil, let save else { return }
     isToListen = false
-    guard narration.length > 0 else { return whyNotRead = "There are no words in it." }
+    guard narration.length > 0 else {
+      whyNotRead = "There are no words in it."
+      return
+    }
     guard let voice = AVSpeechSynthesisVoice.best(for: narration.sample) else {
-      return whyNotRead = "This phone has no voice for its language."
+      whyNotRead = "This phone has no voice for its language."
+      return
     }
     if look != nil {
       look = nil
@@ -670,13 +674,15 @@ final class ReaderController: NSObject {
   }
 
   /// The passages as quotes, each with its note, under where they're from.
-  func copy(_ ids: Set<String>? = nil) {
+  func copy(_ ids: Set<String>? = nil) { UIPasteboard.general.string = quote(ids) }
+
+  func quote(_ ids: Set<String>? = nil) -> String {
     let source = [save?.displayTitle, save?.byline].compactMap { $0 }.joined(separator: ", ")
     let quotes = highlightsInOrder(ids).map { highlight in
       let quote = highlight.words.split(separator: "\n").map { "> " + $0 }.joined(separator: "\n")
       return [quote, highlight.note].compactMap { $0 }.joined(separator: "\n\n")
     }
-    UIPasteboard.general.string = ([source] + quotes).joined(separator: "\n\n")
+    return ([source] + quotes).joined(separator: "\n\n")
   }
 
   private func keep(_ highlight: ReaderHighlight) {

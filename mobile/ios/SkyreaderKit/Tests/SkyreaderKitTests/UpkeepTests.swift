@@ -61,6 +61,79 @@ final class UpkeepTests: XCTestCase {
     XCTAssertEqual(model.unsentCount, 0)
   }
 
+  func testWhatIsDeletedIsHeldUntilItCanNoLongerBeUndone() async throws {
+    server.set(.sample("a"), .sample("b"), .sample("c"))
+    let model = try await open()
+    model.changeDesk {
+      $0.put("a")
+      $0.lay("b")
+    }
+    XCTAssertEqual(model.desk.pieces, ["b", "a"])
+    let first = try XCTUnwrap(model.delete(["b"]))
+    XCTAssertNil(model.library.saves["b"])
+    XCTAssertEqual(model.desk.pieces, ["a"])
+    // What else is done goes on being sent.
+    model.perform(.archive(save: "c", true))
+    await model.sync()
+    XCTAssertNotNil(server.save("b"))
+    XCTAssertTrue(server.save("c")!.isArchived)
+    XCTAssertNil(model.library.saves["b"], "nor does a sync bring it back")
+    XCTAssertEqual(model.unsentCount, 1)
+
+    server.isOffline = true
+    model.undo(first)
+    XCTAssertEqual(model.library.saves["b"], server.save("b"))
+    XCTAssertEqual(model.desk.pieces, ["b", "a"])
+    XCTAssertEqual(model.desk.loose, "b")
+    XCTAssertEqual(model.unsentCount, 0)
+    server.isOffline = false
+
+    let second = try XCTUnwrap(model.delete(["a", "b"]))
+    model.finish(second)
+    await model.sync()
+    XCTAssertNil(server.save("a"))
+    XCTAssertNil(server.save("b"))
+    model.undo(second)
+    XCTAssertNil(model.library.saves["a"], "it’s too late")
+  }
+
+  func testWhatWasHeldWhenTheAppClosedIsSentWhenItOpens() async throws {
+    server.set(.sample("a"))
+    let path = folder.appendingPathComponent("library.sqlite").path
+    func open() async throws -> LibraryModel {
+      let client = SkyreaderClient(
+        baseURL: URL(string: "https://api.test")!, sessionID: "s", transport: server,
+        wait: { _ in })
+      let model = LibraryModel(client: client, store: try LibraryStore.open(path: path))
+      try await model.load()
+      return model
+    }
+    let model = try await open()
+    await model.sync()
+    XCTAssertNotNil(model.delete(["a"]))
+    await model.sync()
+    XCTAssertNotNil(server.save("a"))
+    let again = try await open()
+    XCTAssertNil(again.library.saves["a"])
+    await again.sync()
+    XCTAssertNil(server.save("a"))
+  }
+
+  func testWhatBacksTheSavesIsAskedFor() async throws {
+    let model = try await open()
+    for (body, isBacked) in [
+      (#"{"feedsVisit":{}}"#, nil), (#"{"backing":{"provider":"skyreader"}}"#, false),
+      (#"{"backing":{"provider":"margin","collectionUri":"at://x"}}"#, true),
+    ] as [(String, Bool?)] {
+      server.answers["GET /api/settings"] = (200, body)
+      await model.learnBacking()
+      XCTAssertEqual(model.isBacked, isBacked)
+    }
+    server.isOffline = true
+    await model.learnBacking()
+    XCTAssertEqual(model.isBacked, true, "it stays as it was")
+  }
+
   func testThoseWithNoRoomAreCountedAndTheRestDone() async throws {
     var full = Save.sample("full")
     full.tags = (1...10).map(String.init)

@@ -168,7 +168,7 @@ final class ReaderUITests: XCTestCase {
     XCTAssertTrue(app.buttons["highlight.grow"].waitForNonExistence(timeout: 5))
     stepBack()
     app.buttons["Share"].tap()
-    let recommend = app.switches["Recommend it"]
+    let recommend = app.switches["Recommend"]
     XCTAssertTrue(recommend.waitForExistence(timeout: 5))
     XCTAssertTrue(row("Send to someone or an app").exists)
     XCTAssertEqual(recommend.value as? String, "Off")
@@ -480,11 +480,49 @@ final class ReaderUITests: XCTestCase {
     let delete = app.buttons["Delete"]
     XCTAssertTrue(delete.waitForExistence(timeout: 5))
     delete.tap()
-    let sure = app.sheets.buttons["Delete"].firstMatch
-    XCTAssertTrue(sure.waitForExistence(timeout: 5))
-    sure.tap()
     XCTAssertTrue(self.row("How bark heals").waitForExistence(timeout: 5))
-    XCTAssertFalse(self.row("Walking").exists)
+    XCTAssertTrue(self.row("Walking").waitForNonExistence(timeout: 5))
+    snapshot("deleted")
+    app.buttons["Undo"].tap()
+    XCTAssertTrue(self.row("Walking").waitForExistence(timeout: 5))
+  }
+
+  /// What to do with it, under the text's last line.
+  func testTheEndOfATextHasDoneAndComeBack() {
+    let row = row("How bark heals")
+    XCTAssertTrue(row.waitForExistence(timeout: 20))
+    row.tap()
+    let done = app.buttons["end-done"]
+    XCTAssertTrue(done.waitForExistence(timeout: 120))
+    snapshot("end-buttons")
+    app.buttons["end-come-back"].tap()
+    let month = app.buttons["In a month"]
+    XCTAssertTrue(month.waitForExistence(timeout: 5))
+    snapshot("end-come-back")
+    month.tap()
+    let says = NSPredicate(format: "label BEGINSWITH 'Comes back '")
+    XCTAssertTrue(app.staticTexts.matching(says).firstMatch.waitForExistence(timeout: 5))
+    done.tap()
+    XCTAssertTrue(app.staticTexts["Done. It’s on your Shelf"].waitForExistence(timeout: 5))
+    XCTAssertTrue(self.row("Walking").waitForExistence(timeout: 5))
+    XCTAssertFalse(row.exists)
+  }
+
+  func testAHighlightIsSharedFromBesideIt() {
+    open("Walking")
+    at(0.4, 0.5).press(forDuration: 1, thenDragTo: at(0.7, 0.55))
+    let share = app.buttons["highlight.share"]
+    XCTAssertTrue(share.waitForExistence(timeout: 5))
+    share.tap()
+    XCTAssertTrue(app.buttons["Post to Bluesky"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.buttons["Send to someone or an app"].exists)
+    snapshot("highlight-share")
+    app.buttons["Publish on Margin"].tap()
+    let publish = app.sheets.buttons["Publish on Margin"].firstMatch
+    XCTAssertTrue(publish.waitForExistence(timeout: 5))
+    publish.tap()
+    XCTAssertTrue(app.staticTexts["Public on Margin"].waitForExistence(timeout: 10))
+    snapshot("highlight-public")
   }
 
   func testAppearanceShowsOnTheSmallPage() {

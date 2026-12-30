@@ -52,21 +52,23 @@ struct FeedsPage: View {
               Label("By site", systemImage: "rectangle.grid.1x2").tag(Arrangement.bySite)
               Label("One long list", systemImage: "list.bullet").tag(Arrangement.longList)
             }
+            Button("Arrange sites", systemImage: "slider.horizontal.3") {
+              withAnimation(.snappy) { isFolded = true }
+            }
           }
         }
         .toolbar {
           ToolbarItemGroup(placement: .topBarTrailing) {
-            Button(
-              isFolded ? "Unfold" : "Fold down to sites",
-              systemImage: isFolded ? "rectangle.expand.vertical" : "rectangle.compress.vertical"
-            ) {
-              withAnimation(.snappy) { isFolded.toggle() }
+            if isFolded {
+              Button("Done") { withAnimation(.snappy) { isFolded = false } }
+            } else {
+              SearchButton(opened: $place.path)
+              Button("Find a site", systemImage: "plus") { place.isFinding = true }
+              AccountMenu(handle: handle)
             }
-            Button("Find a site", systemImage: "plus") { place.isFinding = true }
-            AccountMenu(handle: handle)
           }
         }
-        .navigationDestination(for: Site.self) { SitePage(opened: $0, home: home) }
+        .opensSaves(of: feeds.library, $place.path)
     }
     .sheet(item: $place.hiding) { HidePosts(site: $0) }
     .sheet(isPresented: $place.isFinding) { FindSite() }
@@ -117,7 +119,7 @@ struct FeedsPage: View {
     let groups = sites.grouped(since: feeds.visit.marker)
     return List {
       if let problem = feeds.problem {
-        Text(problem).font(.subheadline).foregroundStyle(.secondary)
+        Text(problem).font(.subheadline).foregroundStyle(Color(.groundDim))
           .listRowBackground(Color.clear)
       }
       ForEach(groups) { group in
@@ -127,7 +129,7 @@ struct FeedsPage: View {
           } header: {
             if site.id == group.sites.first?.id {
               Text(group.title).font(.subheadline.weight(.semibold))
-                .foregroundStyle(Color(.secondaryLabel))
+                .foregroundStyle(Color(.groundDim))
                 .textCase(nil)
             }
           }
@@ -135,7 +137,7 @@ struct FeedsPage: View {
       }
       if !groups.isEmpty {
         VStack(spacing: 4) {
-          Text("That’s all of it.").foregroundStyle(.secondary)
+          Text("That’s all of it.").foregroundStyle(Color(.groundDim))
           if let away {
             Button(away) { withAnimation(.snappy) { isFolded = true } }
               .buttonStyle(.plain).foregroundStyle(Color.accentColor)
@@ -148,6 +150,7 @@ struct FeedsPage: View {
       }
     }
     .listStyle(.insetGrouped)
+    .onGround()
     .listSectionSpacing(12)
     .environment(\.defaultMinListRowHeight, 10)
     .contentMargins(.top, 8, for: .scrollContent)
@@ -221,13 +224,16 @@ struct FeedsPage: View {
 /// Where the reader has gone from the page, and what they asked for there.
 @MainActor @Observable
 final class FeedsPlace {
-  /// The site whose own page is open.
-  var path: [Site] = []
+  /// The site whose own page is open, or a search.
+  var path: [Opened] = []
   /// The one that some posts are to be hidden of.
   var hiding: Site?
   var isFinding = false
 
-  func open(_ site: Site) { if path.last?.rkey != site.rkey { path.append(site) } }
+  func open(_ site: Site) {
+    if case .site(let last) = path.last, last.rkey == site.rkey { return }
+    path.append(.site(site))
+  }
 }
 
 /// Where each card's rows are on the screen, to tell which one is pinched.
@@ -308,6 +314,7 @@ private struct CardRow: ViewModifier {
       .onAppear { if let place { places.keep(place, of: row, in: site) } }
       .onDisappear { places.forget(row) }
       .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+      .listRowBackground(Color(.chip))
       .listRowSeparator(.hidden)
   }
 }

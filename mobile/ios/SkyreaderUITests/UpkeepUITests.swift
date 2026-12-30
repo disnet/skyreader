@@ -32,7 +32,7 @@ final class UpkeepUITests: XCTestCase {
     app.launch()
     showQueue()
     XCTAssertTrue(row("Walking").waitForExistence(timeout: 20))
-    app.buttons["list-options"].tap()
+    app.buttons["show"].tap()
     app.buttons["Select"].tap()
     XCTAssertTrue(app.buttons["Select all"].waitForExistence(timeout: 5))
     XCTAssertFalse(app.buttons["Done"].isEnabled)
@@ -62,7 +62,7 @@ final class UpkeepUITests: XCTestCase {
     XCTAssertTrue(row("Walking").waitForExistence(timeout: 5))
 
     XCTAssertTrue(row("A notebook").exists)
-    app.buttons["list-options"].tap()
+    app.buttons["show"].tap()
     app.buttons["Filter by tag"].tap()
     app.buttons["woods"].tap()
     XCTAssertTrue(row("A notebook").waitForNonExistence(timeout: 5))
@@ -70,6 +70,56 @@ final class UpkeepUITests: XCTestCase {
     snapshot("filtered")
     app.buttons["Clear the tag filter"].tap()
     XCTAssertTrue(row("A notebook").waitForExistence(timeout: 5))
+  }
+
+  func testTheQueueIsSortedFromItsNameAndADeleteIsUndone() {
+    app.launchArguments = ["--sample-library"]
+    app.launch()
+    showQueue()
+    let (first, last) = (row("Walking"), row("A notebook"))
+    XCTAssertTrue(first.waitForExistence(timeout: 20))
+    XCTAssertLessThan(first.frame.minY, last.frame.minY)
+    app.buttons["show"].tap()
+    XCTAssertTrue(app.buttons["Oldest first"].waitForExistence(timeout: 5))
+    snapshot("queue-menu")
+    app.buttons["Oldest first"].tap()
+    for _ in 0..<10 where last.frame.minY > first.frame.minY { sleep(1) }
+    XCTAssertLessThan(last.frame.minY, first.frame.minY)
+    snapshot("queue-oldest")
+    app.buttons["show"].tap()
+    app.buttons["Newest first"].tap()
+
+    first.press(forDuration: 1)
+    let delete = app.buttons["Delete"]
+    XCTAssertTrue(delete.waitForExistence(timeout: 5))
+    delete.tap()
+    XCTAssertTrue(app.staticTexts["Deleted"].waitForExistence(timeout: 5))
+    XCTAssertTrue(first.waitForNonExistence(timeout: 5))
+    snapshot("queue-deleted")
+    app.buttons["Undo"].tap()
+    XCTAssertTrue(first.waitForExistence(timeout: 5))
+  }
+
+  func testACollectionIsMadeOnTheShelf() {
+    app.launchArguments = ["--sample-library"]
+    app.launch()
+    let shelf = app.tabBars.buttons["Shelf"]
+    XCTAssertTrue(shelf.waitForExistence(timeout: 20))
+    shelf.tap()
+    XCTAssertTrue(row("Trees").waitForExistence(timeout: 20))
+    let new = app.buttons["new-pile"]
+    for _ in 0..<4 where !(new.exists && new.isHittable) { app.swipeUp() }
+    snapshot("shelf-end")
+    new.tap()
+    let name = app.alerts.textFields.firstMatch
+    XCTAssertTrue(name.waitForExistence(timeout: 5))
+    name.typeText("Rivers")
+    app.alerts.buttons["Create"].tap()
+    XCTAssertTrue(app.navigationBars["Rivers"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.staticTexts["Nothing here yet"].exists)
+    app.navigationBars.buttons.firstMatch.tap()
+    XCTAssertTrue(row("Rivers").waitForExistence(timeout: 5))
+    snapshot("shelf-new")
   }
 
   func testCollectionsAreRenamedAndDeletedAndALinkAdded() {

@@ -57,7 +57,7 @@ struct RoomControl: View {
       .background {
         if isChosen {
           RoundedRectangle(cornerRadius: isLarge ? 12 : 9)
-            .fill(Color(.secondarySystemGroupedBackground))
+            .fill(Color(.chip))
             .shadow(color: .black.opacity(0.15), radius: 1.5, y: 1)
         }
       }

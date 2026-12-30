@@ -285,8 +285,8 @@ final class HomeUITests: XCTestCase {
     expectation(for: NSPredicate(format: "label BEGINSWITH 'The dispersion'"), evaluatedWith: first)
     waitForExpectations(timeout: 5)
     snapshot("home-lane-sorted")
-    // The first is the highlights'.
-    app.buttons.matching(identifier: "See all").element(boundBy: 1).tap()
+    // The first two are the highlights' and what was saved lately.
+    app.buttons.matching(identifier: "See all").element(boundBy: 2).tap()
     XCTAssertTrue(
       app.navigationBars["Articles I keep thinking about"].waitForExistence(timeout: 5))
     app.navigationBars.buttons.firstMatch.tap()

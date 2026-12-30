@@ -77,3 +77,10 @@ extension [Save] {
     return groups
   }
 }
+
+extension [SaveGroup] {
+  /// The same turned about, from newest first.
+  public var oldestFirst: [SaveGroup] {
+    reversed().map { SaveGroup(id: $0.id, saves: $0.saves.reversed()) }
+  }
+}

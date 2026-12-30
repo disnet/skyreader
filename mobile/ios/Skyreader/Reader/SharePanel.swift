@@ -46,12 +46,12 @@ struct SharePanel: View {
 
   private var recommend: some View {
     let isOn = sharing.isRecommended(save.url)
-    return GroundRow("Recommend it", icon: "hand.thumbsup") {
+    return GroundRow("Recommend", icon: "hand.thumbsup") {
       acts.perform(.recommend) { try await library.recommend(save, !isOn) }
     } trailing: {
       // Its look only: the whole row is the switch.
-      Toggle("", isOn: .constant(isOn)).labelsHidden().allowsHitTesting(false)
-        .accessibilityHidden(true)
+      Toggle("", isOn: .constant(isOn)).labelsHidden().tint(.accentColor)
+        .allowsHitTesting(false).accessibilityHidden(true)
     }
     .accessibilityAddTraits(.isToggle)
     .accessibilityValue(isOn ? "On" : "Off")

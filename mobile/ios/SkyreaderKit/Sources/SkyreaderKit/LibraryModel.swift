@@ -49,6 +49,9 @@ public final class LibraryModel {
   /// Goes up when texts have come, for the cards that show how they begin.
   public internal(set) var textRound = 0
   public internal(set) var sharing = PublicSharing()
+  /// Whether Semble or Margin backs the reader's saves, so one that's deleted is gone for good.
+  /// Nil until the server has said.
+  public internal(set) var isBacked: Bool?
   /// The session is over.
   @ObservationIgnored public var onSignedOut: (() -> Void)?
 
@@ -72,6 +75,9 @@ public final class LibraryModel {
   /// its own address, which a shortened link isn't.
   @ObservationIgnored var savedAs: [String: String] = [:]
   @ObservationIgnored private var kept = LibraryStore.Contents()
+  /// Actions that can still be undone, by id, so they aren't sent yet. An app that's closed
+  /// meanwhile sends them when it's next opened.
+  @ObservationIgnored private(set) var held: Set<String> = []
   @ObservationIgnored private var running: Task<Void, Never>?
   @ObservationIgnored private var isWantedAgain = false
 
@@ -95,6 +101,7 @@ public final class LibraryModel {
     (kept, textVersions, desk) = try await Task.detached {
       (try store.load(), try store.textVersions(), try store.desk())
     }.value
+    isBacked = (try? store.kept("isBacked", as: Bool.self)) ?? nil
     show()
     notePostsComing()
     hasSynced = kept.isWhole
@@ -109,20 +116,23 @@ public final class LibraryModel {
 
   /// Answers with how many of them couldn't be done.
   @discardableResult
-  public func perform(_ changes: [Change]) -> Int {
+  public func perform(_ changes: [Change]) -> Int { changes.count - enact(changes).count }
+
+  /// Answers with what it came to. `isHeld` keeps it from the server for now (`held`).
+  func enact(_ changes: [Change], isHeld: Bool = false) -> [Action] {
     let now = Date().milliseconds
     // Never before what it changes, though another device's clock, or the server's, is ahead.
     let actions = library.apply(changes) { max(now, $0) }
-    let refused = changes.count - actions.count
-    guard !actions.isEmpty else { return refused }
+    guard !actions.isEmpty else { return [] }
     do {
       try store.enqueue(actions)
     } catch {
       // Not kept, so it would be gone the next time: better to see that now.
       show()
       refusal = "Your phone couldn’t store that change. It may be out of space."
-      return refused
+      return actions
     }
+    if isHeld { held.formUnion(actions.map(\.id)) }
     kept.queue += actions.map { .init(action: $0) }
     let finished = actions.compactMap { action -> String? in
       switch action.change {
@@ -134,7 +144,7 @@ public final class LibraryModel {
       changeDesk { desk in finished.forEach { desk.take($0) } }
     }
     Task { await sync() }
-    return refused
+    return actions
   }
 
   /// Answers with its id.
@@ -284,10 +294,11 @@ public final class LibraryModel {
 
   private func sendWaiting() async throws {
     // Those that have to wait for another time, and why.
-    var held: Set<String> = []
+    var stuck: Set<String> = []
     var trouble: SkyreaderError?
     while true {
-      var batch = kept.queue.filter { !$0.isSent && !held.contains($0.action.id) }
+      var batch = kept.queue
+        .filter { !$0.isSent && !stuck.contains($0.action.id) && !held.contains($0.action.id) }
         .prefix(Self.batch).map(\.action)
       if batch.isEmpty { break }
       for action in batch {
@@ -302,17 +313,17 @@ public final class LibraryModel {
             ? "That highlight is public on Margin, and Skyreader needs your permission to change it there. Under Highlights, select it and make it private, and you’ll be asked."
             : "That highlight is public on Margin, which wouldn’t take the change."
         } catch let error as SkyreaderError where error != .signedOut {
-          held.insert(action.id)
+          stuck.insert(action.id)
           // Nor what was done to it since, such as undoing this.
           for later in kept.queue where later.action.change.highlight == action.change.highlight {
-            held.insert(later.action.id)
+            stuck.insert(later.action.id)
           }
           trouble = error
         } catch {
           throw error
         }
       }
-      let left = Set(kept.queue.map(\.action.id)).subtracting(held)
+      let left = Set(kept.queue.map(\.action.id)).subtracting(stuck)
       batch.removeAll { !left.contains($0.id) }
       if batch.isEmpty { continue }
       let results = try await client.send(batch, now: Date())
@@ -335,6 +346,26 @@ public final class LibraryModel {
       }
     }
     if let trouble { throw trouble }
+  }
+
+  /// Lets go of what was held, as if it hadn't been done. False if it's too late.
+  func takeBack(_ ids: Set<String>) -> Bool {
+    guard ids.isSubset(of: held) else { return false }
+    held.subtract(ids)
+    do {
+      try drop(ids)
+      return true
+    } catch {
+      // It's still in the store, so it would be done again the next time.
+      refusal = "Your phone couldn’t undo that. It may be out of space."
+      return false
+    }
+  }
+
+  func letGo(_ ids: Set<String>) {
+    guard !held.isDisjoint(with: ids) else { return }
+    held.subtract(ids)
+    Task { await sync() }
   }
 
   /// Things the server won't have.

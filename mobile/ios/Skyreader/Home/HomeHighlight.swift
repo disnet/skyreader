@@ -88,9 +88,7 @@ struct HomeHighlight<Titled: View>: View {
     }
     .buttonStyle(.plain)
     .padding(.horizontal, 16).padding(.top, 18)
-    .background(
-      Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 22, style: .continuous)
-    )
+    .background(Color(.chip), in: .rect(cornerRadius: 22, style: .continuous))
     .spot(.highlight, in: home)
     .onChange(of: writing) { if writing == nil { isWriting = false } }
   }
