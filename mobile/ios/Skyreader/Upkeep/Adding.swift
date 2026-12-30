@@ -128,6 +128,8 @@ struct AddSheet: View {
     // The screen under this can't say it.
     .saysRefusals(of: model)
     .task(id: lookup) { await look() }
+    // Feeds may not have been opened yet, and it knows what's followed already.
+    .task { if feeds.fetchedAt == nil { await feeds.refresh() } }
   }
 
   // MARK: With nothing in the field
