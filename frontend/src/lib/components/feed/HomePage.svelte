@@ -860,6 +860,9 @@
       !highlightReviewStore.hasHighlights
   );
 
+  /** Whether the page goes without its date and greeting, straight to the Desk. */
+  let unsaid = $derived(newDesign.active && !isFirstRun);
+
   // A reader with a library but no timeline permission gets the follows ask in
   // the lane's own slot, so an account from before the feature meets it on Home.
   // (Without any lane, the empty state below asks with HomeFollowsStart.)
@@ -1699,10 +1702,13 @@
   {/if}
 
   <div class="home-body">
-    <div class="masthead">
+    <!-- With room for the Desk to say it, the page's name is only for screen readers. -->
+    <div class="masthead" class:unsaid>
       <div class="masthead-text">
-        {#if dateLabel}<p class="masthead-date">{dateLabel}</p>{/if}
-        <h1 class="masthead-greeting">{isFirstRun ? 'Welcome to Skyreader' : greeting}</h1>
+        {#if dateLabel && !unsaid}<p class="masthead-date">{dateLabel}</p>{/if}
+        <h1 class="masthead-greeting">
+          {isFirstRun ? 'Welcome to Skyreader' : unsaid ? 'Home' : greeting}
+        </h1>
       </div>
 
       {#if !newDesign.on}
@@ -2018,6 +2024,21 @@
   .lies-on-ground .masthead {
     margin-bottom: 0.25rem;
     border-bottom: 0;
+  }
+
+  .lies-on-ground .home-body {
+    position: relative;
+  }
+
+  .lies-on-ground .masthead.unsaid {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   @media (--shell-mobile) {

@@ -77,10 +77,10 @@
 </script>
 
 <section aria-label="Your Desk">
-  <!-- On a phone the pages say it by themselves. -->
+  <!-- Pages lying there say it by themselves. -->
   {#if !swiped}
-    <div class="top">
-      <h2>The Desk</h2>
+    <div class="top" class:bare={pieces.length > 0 && scroll === null}>
+      <h2 class:sr-only={pieces.length > 0}>The Desk</h2>
       {#if scroll !== null}
         <button
           type="button"
@@ -163,7 +163,7 @@
       </li>
     {/if}
     {#if onPick}
-      <li class="end" class:only={pieces.length === 0}>
+      <li class="end" class:only={pieces.length === 0} class:finding>
         <DeskTile
           label="Find something to read"
           dialog="Find something to read"
@@ -229,6 +229,12 @@
     height: var(--page-height);
   }
 
+  /* The search needs more room than a page. */
+  .strip.swiped > .end.finding {
+    width: min(100vw - 1.5rem, 320px);
+    height: 24rem;
+  }
+
   /* A wheel only goes down: a mouse needs the bar. */
   @media (pointer: fine) {
     .swiped {
@@ -247,11 +253,30 @@
   }
 
   .top {
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: space-between;
     min-height: 2rem;
     margin: 0.5rem 0.25rem 0.25rem;
+  }
+
+  .top.bare {
+    min-height: 0;
+    margin-block: 0;
+  }
+
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .top .quiet {
+    margin-left: auto;
   }
 
   h2 {

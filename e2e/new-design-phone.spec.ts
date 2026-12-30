@@ -132,8 +132,17 @@ test('what was read lies on Home, one piece to a swipe, and + has its own place'
 
   await desk.getByRole('button', { name: 'Find something to read' }).scrollIntoViewIfNeeded();
   await desk.getByRole('button', { name: 'Find something to read' }).click();
-  await expect(page.getByRole('searchbox', { name: /^Search your saves/ })).toBeVisible();
-  await noSidewaysScroll(page);
+  const search = page.getByRole('searchbox', { name: /^Search your saves/ });
+  // On the smallest screen too there's room to type, and it's all on the screen.
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 700 });
+    await expect(search).toBeVisible();
+    await expect.poll(async () => (await search.boundingBox())!.width).toBeGreaterThan(110);
+    await expect(page.getByRole('dialog', { name: 'Find something to read' })).toBeInViewport({
+      ratio: 1,
+    });
+    await noSidewaysScroll(page);
+  }
   await page.keyboard.press('Escape');
 
   // Reading takes the whole screen, and going back returns to the Desk.

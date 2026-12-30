@@ -68,7 +68,13 @@ test.describe('Home as the Desk', () => {
     await page.goto('/home');
 
     // Nothing on it: what's half read elsewhere isn't there, nor in a lane of its own.
-    await expect(desk(page).getByRole('heading', { name: 'The Desk' })).toBeVisible();
+    const name = desk(page).getByRole('heading', { name: 'The Desk' });
+    const seen = async () => (await name.boundingBox())!.height > 1;
+    await expect(name).toBeVisible();
+    expect(await seen()).toBe(true);
+    // No greeting: the page's name is for screen readers.
+    const home = page.getByRole('heading', { level: 1, name: 'Home' });
+    expect((await home.locator('..').locator('..').boundingBox())!.height).toBe(1);
     await expect(emptyPlace(page)).toBeVisible();
     await expect(recentLane(page).getByRole('button', { name: /Half Read One/ })).toBeVisible();
     await expect(sheets(page)).toHaveCount(0);
@@ -102,6 +108,9 @@ test.describe('Home as the Desk', () => {
     await page.goBack();
     await expect(reader(page)).toHaveCount(0);
     await expect(sheets(page).first()).toHaveAccessibleName(/Half Read Two/);
+    // With pages there, its name is for screen readers.
+    await expect(name).toHaveCount(1);
+    expect(await seen()).toBe(false);
 
     // Still there on the next start, and when it's left again. Taken off, it's gone.
     await page.reload();
