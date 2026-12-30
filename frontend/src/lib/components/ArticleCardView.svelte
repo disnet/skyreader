@@ -388,7 +388,7 @@
         {/if}
         {#if isLibrarySave}
           <span class="feed-title-label" title="Something you saved"
-            ><Icon name="bookmark" size={12} />From your saves</span
+            ><Icon name="inbox" size={12} />From your saves</span
           >
         {:else if displayFeedTitle && isFollowLink}
           <span class="feed-title-label" title="Shared on Bluesky"
@@ -614,8 +614,8 @@
         {isConnectionSaved}
       />
       <div class="article-actions">
-        <!-- Save button. Label tracks state ("Save" → "Saved") and the bookmark
-             fills green, so the confirmation persists rather than relying on a
+        <!-- Save button. Label tracks state ("Save" → "Saved"), and the tray
+             loses its arrow and turns green, so the confirmation persists rather than relying on a
              subtle color shift the user might miss. Where the container can
              toggle it (`onOpenSaveMenu`), Save splits in two: the button
              toggles the save, and the arrow beside it, shown whenever there's a
@@ -636,9 +636,9 @@
                 onToggleSave?.();
               }}
             >
-              <span class="action-icon"><Icon name="bookmark" size={16} /></span><span
-                class="action-label">{isSaved ? 'Saved' : 'Save'}</span
-              >
+              <span class="action-icon"
+                ><Icon name={isSaved ? 'inbox' : 'inbox-down'} size={16} /></span
+              ><span class="action-label">{isSaved ? 'Saved' : 'Save'}</span>
             </button>
             {#if saveExpanded !== undefined}
               <button
@@ -679,8 +679,9 @@
             }}
             bind:this={saveBtnRef}
           >
-            <span class="action-icon"><Icon name="bookmark" size={16} /></span><span
-              class="action-label">{isSaved ? 'Saved' : 'Save'}</span
+            <span class="action-icon"
+              ><Icon name={isSaved ? 'inbox' : 'inbox-down'} size={16} /></span
+            ><span class="action-label">{isSaved ? 'Saved' : 'Save'}</span
             >{#if saveExpanded !== undefined}<span class="action-caret" aria-hidden="true"
                 ><Icon name="chevron-down" size={12} /></span
               >{/if}
@@ -2267,16 +2268,6 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-  }
-
-  .action-btn.saved .action-icon :global(.icon) {
-    fill: currentColor;
-  }
-
-  /* The Share toggle borrows the saved-state yellow but stays stroke-only — the
-     bookmark fills, the share icon doesn't. */
-  .action-btn.share-btn.saved .action-icon :global(.icon) {
-    fill: none;
   }
 
   /* Shared *with commentary*: a small dot on the share icon. The label already

@@ -178,7 +178,7 @@ test('the article lists all its links, saved ones marked, and saves one from the
   const heading = list.getByRole('heading');
   await expect(heading).toHaveText(/3 · 2 saved/);
 
-  // In the body, a link to a page already saved carries a bookmark; the others don't.
+  // In the body, a link to a page already saved carries a tray; the others don't.
   const body = reader.locator('.reader-body');
   const streetsLink = body.getByRole('link', { name: 'the old street names' });
   const riversLink = body.getByRole('link', { name: 'rivers paved over long ago' });

@@ -111,7 +111,7 @@
     {#if !fit || step === 2}
       <section class="scene" class:on={step === 2}>
         <div class="reader reader--marked">
-          <p class="status status--saved"><Icon name="bookmark" size={12} /> Saved</p>
+          <p class="status status--saved"><Icon name="inbox" size={12} /> Saved</p>
           <p class="byline">{A.site} · {A.author} · {A.minutes} min</p>
           <p class="title">{A.title}</p>
           <p class="prose prose--faint">{A.para1}</p>
@@ -179,7 +179,7 @@
         <p class="list-head">New connections <span>1</span></p>
         <div class="conn">
           <p class="conn-save">
-            <Icon name="bookmark" size={12} /> Your save · <strong>{A.title}</strong>
+            <Icon name="inbox" size={12} /> Your save · <strong>{A.title}</strong>
           </p>
           <div class="conn-edge">
             <span class="avatar avatar--sm">T</span>

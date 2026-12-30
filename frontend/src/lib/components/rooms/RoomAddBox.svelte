@@ -105,7 +105,7 @@
         // Keyed by rkey, not url: the key has to be unique across the list, and
         // the url is the one field a save could conceivably share with another.
         key: item.rkey,
-        icon: 'bookmark',
+        icon: 'inbox',
         title: item.title || item.url,
         meta: item.domain ?? null,
         note: duplicate ? 'Already here' : null,

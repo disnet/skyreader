@@ -134,7 +134,7 @@
         aria-label={saveTitle}
         title={saveTitle}
       >
-        <Icon name="bookmark" size={20} />
+        <Icon name={isSaved ? 'inbox' : 'inbox-down'} size={20} />
       </button>
     {/if}
 

@@ -94,7 +94,7 @@
       class="add-action primary"
       onclick={() => sidebarStore.openAddModal('save')}
     >
-      <Icon name="bookmark" size={18} />
+      <Icon name="inbox-down" size={18} />
       <span class="label">Save something to read</span>
       <Icon name="chevron-right" size={18} />
     </button>

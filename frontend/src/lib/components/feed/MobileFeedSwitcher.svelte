@@ -356,7 +356,7 @@
           ? (unreadCounts.channelCounts.get(v.id) ?? 0)
           : 0,
       icon: isSavesChannel(v)
-        ? ('bookmark' as const)
+        ? ('inbox' as const)
         : channelQuery(v)
           ? ('search' as const)
           : ('newspaper' as const),

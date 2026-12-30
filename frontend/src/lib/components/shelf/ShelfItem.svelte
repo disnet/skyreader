@@ -128,7 +128,7 @@
       if (!done && onSetDone) {
         items.push({ label: 'Done', icon: 'check', onclick: () => onSetDone(true) });
       }
-      if (onSave) items.push({ label: 'Save', icon: 'bookmark', onclick: () => void keep() });
+      if (onSave) items.push({ label: 'Save', icon: 'inbox-down', onclick: () => void keep() });
       items.push({
         label: 'Open original',
         icon: 'external-link',
@@ -210,7 +210,7 @@
 {#snippet saveButton()}
   {#if onSave && !mine && !selecting}
     <button class="save" onclick={keep} disabled={saving} aria-label="Save {title}">
-      <Icon name="bookmark" size={12} />
+      <Icon name="inbox-down" size={12} />
       {saving ? 'Saving…' : 'Save'}
     </button>
   {/if}
