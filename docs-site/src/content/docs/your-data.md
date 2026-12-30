@@ -9,20 +9,20 @@ Most of the public things live in your **PDS**: the part of your Atmosphere acco
 
 ## At a glance
 
-| What                      | Where it lives                                                               | Visibility                                      |
-| ------------------------- | ---------------------------------------------------------------------------- | ----------------------------------------------- |
-| Read state                | Skyreader's servers + your devices                                           | Private                                         |
-| Subscriptions             | Skyreader's servers (+ your PDS: public if you opt in, else a private space) | Private; public if you make it public           |
-| Saved articles            | Skyreader's servers + your devices (+ a private space on your PDS)           | Private; public if backed by Semble or Margin   |
-| PDFs and EPUBs            | Skyreader's servers (+ your private space, unless you turn it off)           | Private, even when your saves are backed        |
-| Newsletters               | Skyreader's servers                                                          | Private                                         |
-| Search and saved searches | Skyreader's servers                                                          | Private                                         |
-| Highlights and notes      | Skyreader's servers + your devices (+ a private space on your PDS)           | Private; a highlight you publish is public      |
-| Shared links (linkblog)   | Your PDS                                                                     | Always public                                   |
-| Recommends                | Your PDS                                                                     | Always public                                   |
-| Reading rooms             | Your PDS (joins); Skyreader's servers (reads)                                | Joining is public; reads are an anonymous count |
-| Links from your follows   | Skyreader's servers, for a week                                              | Private                                         |
-| Bluesky likes/bookmarks   | Skyreader's servers (the links in them)                                      | Private                                         |
+| What                      | Where it lives                                                               | Visibility                                    |
+| ------------------------- | ---------------------------------------------------------------------------- | --------------------------------------------- |
+| Read state                | Skyreader's servers + your devices                                           | Private                                       |
+| Subscriptions             | Skyreader's servers (+ your PDS: public if you opt in, else a private space) | Private; public if you make it public         |
+| Saved articles            | Skyreader's servers + your devices (+ a private space on your PDS)           | Private; public if backed by Semble or Margin |
+| PDFs and EPUBs            | Skyreader's servers (+ your private space, unless you turn it off)           | Private, even when your saves are backed      |
+| Newsletters               | Skyreader's servers                                                          | Private                                       |
+| Search and saved searches | Skyreader's servers                                                          | Private                                       |
+| Highlights and notes      | Skyreader's servers + your devices (+ a private space on your PDS)           | Private; a highlight you publish is public    |
+| Shared links (linkblog)   | Your PDS                                                                     | Always public                                 |
+| Recommends                | Your PDS                                                                     | Always public                                 |
+| Shared collections        | Your PDS (sharing, reading along); Skyreader's servers (reads)               | Public; reads are an anonymous count          |
+| Links from your follows   | Skyreader's servers, for a week                                              | Private                                       |
+| Bluesky likes/bookmarks   | Skyreader's servers (the links in them)                                      | Private                                       |
 
 ## Your private space
 
@@ -98,9 +98,13 @@ Shared links are always public. That's their point: a linkblog is a publication 
 
 Recommending an article writes a public record to your PDS, so anyone can see what you've recommended. Take a recommend back and the record is deleted. See [Recommending](/guide/sharing-and-your-linkblog/#recommending).
 
-## Reading rooms
+## Shared collections
 
-Joining a room writes a public record to your PDS, so anyone can see you're reading along. What you read in a room shows up only as an anonymous count, stored on Skyreader. See [Reading rooms](/guide/reading-rooms/).
+<span id="reading-rooms"></span>
+
+Sharing a collection puts its name, description and links in a public Semble or Margin collection in your PDS. Your uploads, highlights and notes aren't in it. **Stop sharing** ends the connection, but the public collection stays until you delete it in that app.
+
+Reading along with a collection writes a public record to your PDS, so anyone can see you're reading along. **Stop reading along** deletes it. The pieces you add to one are public too. What you read there shows up only as an anonymous count, stored on Skyreader. Which collections you've pinned, and their order on your Shelf, are private. See [Shared collections](/guide/shared-collections/).
 
 ## Links from your follows
 
@@ -130,7 +134,7 @@ You have two accounts in play: your Skyreader account, and the Atmosphere accoun
 
 **What stays, in your Atmosphere account:**
 
-- Anything you made public: the links you shared, your recommends, the rooms you joined, and your feed list if you published it. Other apps can still show these. Your page at linkblogs.skyreader.app closes, but the posts behind it stay on your PDS. To remove them too, use **Settings → Linkblog → Delete linkblog** before you delete your account.
+- Anything you made public: the links you shared, your recommends, the collections you shared or read along with, and your feed list if you published it. Other apps can still show these. Your page at linkblogs.skyreader.app closes, but the posts behind it stay on your PDS. To remove them too, use **Settings → Linkblog → Delete linkblog** before you delete your account.
 - Your [private space](#your-private-space), if you have one: its copy of your saves, feed list and highlights. It's still private to you and the apps you allow.
 - Anything in Semble or Margin, which stays with that app.
 

@@ -52,6 +52,9 @@ Key tables:
   Code that writes the list directly (imports, the highlights space) is folded into the rows the next
   time the item changes, which is also how an item's rows are first made: a missing row means nothing
 - `saved_articles` - Saved/bookmarked articles
+- `shelf_shared` - Where each collection a reader reads along with stands on their Shelf: its pin and
+  its place among their own (`PUT /api/shelf/shared`). Not who reads along, which is the public
+  `readAlong` record on their PDS
 - `site_layouts` - How each followed site stands on the phone app's Feeds page: its room (0-3) and the
   rules that keep posts off it, by the subscription's rkey. The app applies the rules; the web app
   ignores them, and a post hidden by hand (label `hidden`) too. Never written to the PDS

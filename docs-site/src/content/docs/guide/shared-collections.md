@@ -1,0 +1,82 @@
+---
+title: Shared collections
+description: Share a collection from your Shelf, or read along with someone else's. What it shows, and what stays private.
+---
+
+A shared collection is a list of articles that several people read together: a book club's readings, a course, the pieces a friend keeps recommending. Everyone reads in their own time. You can see who's reading along, and how many of them have read each piece.
+
+There are two ways in:
+
+- Someone sent you a link, or you want to find one: [read along](#reading-along).
+- You have a collection others would like: [share it](#sharing-a-collection-of-yours).
+
+Both are on your [Shelf](/guide/your-library/#the-shelf), and both need a Skyreader account. If you open someone's link signed out, sign in and it opens.
+
+:::note[If you used reading rooms]
+These are the same thing with a new home. The rooms you joined are on your Shelf, pinned to the front, and links to rooms still work. **Join room** is now **Read along**, **Start a new room** is **Share** on one of your collections, and **Mark as read** is **Done**.
+:::
+
+## Reading along
+
+![A shared collection on the Shelf: its name, four people reading along, and its pieces, with who added each and how many have read it](../../../assets/screenshots/shared-collection.png)
+
+Open the link and look around. Nobody can see that you did. To join, choose **Read along**. That puts the collection on your Shelf, among your own piles, and gives it a lane on [Home](/guide/reading/#home).
+
+**Reading along is public.** Your name and picture show on the collection, and anyone can see you're reading it, in Skyreader and in other apps.
+
+To leave, choose **Stop reading along**. Your name goes, and so does the pile. Anything you saved from it stays yours.
+
+### Finding one
+
+At the foot of your Shelf is **People you follow are reading**, with the collections that people you follow on Bluesky read along with. **More to read along with** opens the **Read along** page, which has those and a few anyone can join. You can also paste a link there. **New collection → Read along from a link** goes to the same page.
+
+![The Read along page: a box to paste a link, collections people you follow are reading, and a few to read along with](../../../assets/screenshots/read-along.png)
+
+Any public collection on [Semble](https://semble.so) or [Margin](https://margin.at), two apps for collecting links and notes, can be read this way: paste its link.
+
+### Reading its pieces
+
+Open a piece as you would any other. It isn't in your saves, so it doesn't fill your Queue. To keep one, choose **Save**.
+
+When you finish, choose **Done**. That adds one to the number of people who have read it. **The count never says who.** Only **Done** pressed in the collection counts: reading the same article elsewhere tells nobody.
+
+If Skyreader can't fetch a piece, it opens with a link to the page.
+
+### Adding to it
+
+If you're allowed to add, there's a box under the collection's name: paste a link, or search your saves. What you add is public, with your name beside it. Whoever owns the collection decides who can add, and the page says who that is.
+
+Something added in Semble or Margin itself shows up here within a minute or so of someone opening the collection.
+
+## Sharing a collection of yours
+
+Open the collection on your Shelf, and choose **Share** from its **⋯** menu.
+
+![The Share dialog: where the collection is kept, Semble or Margin, and who can add to it](../../../assets/screenshots/share-collection.png)
+
+- **Where it's kept.** Skyreader makes a public collection with the same name in your [Atmosphere account](/words/), in Semble or Margin. You don't need to have used either. If you're not sure, leave it on Semble.
+- **Who can add to it.** On Semble, only you or anyone. On Margin it's always only you.
+
+Then choose **Copy link** and send it to people. You're shown as reading along from the start.
+
+From then on, what you add to the collection or take out of it changes for everyone. Pieces that other people add show here too, marked with who added them. They aren't your saves until you save them.
+
+**What people can see** is the collection's name and description, the web pages in it, and who's reading along. Your highlights, notes and the rest of your Shelf stay private. Uploaded PDFs and books stay with you too, since they have no web address; the page says how many. **Only you see this one** is under each.
+
+If you already keep the collection in Semble or Margin, choose **Link to a collection or bookmark tag you already have** in the same dialog. See [Linking a collection to the Atmosphere](/guide/your-library/#linking-a-collection-to-the-atmosphere). You're not shown as reading along on one you've linked until you choose **Read along** on it.
+
+### Stopping
+
+**Stop sharing**, in the **⋯** menu, makes the collection on your Shelf private again. The public copy on Semble or Margin stays, for the people reading along. To take that away too, delete it there.
+
+## What's public
+
+| What                            | Who can see it                                       |
+| ------------------------------- | ---------------------------------------------------- |
+| A collection you share          | Anyone: its name, description and web pages          |
+| That you're reading along       | Anyone                                               |
+| A piece you add                 | Anyone, with your name                               |
+| A piece you mark **Done** there | Counted, never named. Only Skyreader shows the count |
+| Opening one to look around      | Nobody                                               |
+
+Everything else stays as [Your data](/your-data/) describes it.

@@ -142,6 +142,7 @@ describe('GET /api/rooms — canAdd', () => {
     );
     expect(status).toBe(200);
     expect(body.canAdd).toBe(true);
+    expect(body.open).toBe(false);
   });
 
   it('is true for an OPEN collection someone else owns', async () => {
@@ -151,6 +152,7 @@ describe('GET /api/rooms — canAdd', () => {
       request(`/api/rooms?uri=${encodeURIComponent(OTHER_COLLECTION)}`, undefined, 'GET')
     );
     expect(body.canAdd).toBe(true);
+    expect(body.open).toBe(true);
   });
 
   it('is true for a CLOSED collection that lists you as a collaborator', async () => {
@@ -160,6 +162,7 @@ describe('GET /api/rooms — canAdd', () => {
       request(`/api/rooms?uri=${encodeURIComponent(OTHER_COLLECTION)}`, undefined, 'GET')
     );
     expect(body.canAdd).toBe(true);
+    expect(body.open).toBe(false);
   });
 
   it('is false for a CLOSED collection you are not part of', async () => {
@@ -169,6 +172,7 @@ describe('GET /api/rooms — canAdd', () => {
       request(`/api/rooms?uri=${encodeURIComponent(OTHER_COLLECTION)}`, undefined, 'GET')
     );
     expect(body.canAdd).toBe(false);
+    expect(body.open).toBe(false);
   });
 
   it("is false for someone else's Margin collection (the lexicon has no access field)", async () => {
@@ -178,6 +182,7 @@ describe('GET /api/rooms — canAdd', () => {
       request(`/api/rooms?uri=${encodeURIComponent(MARGIN_COLLECTION)}`, undefined, 'GET')
     );
     expect(body.canAdd).toBe(false);
+    expect(body.open).toBe(false);
   });
 });
 

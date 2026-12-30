@@ -639,7 +639,7 @@ reality (`sampleRate` rides along on every event for exactly this reason). The
 | `uncaught`                | `window.onerror`                     | An exception outside a framework boundary.                                                         |
 | `rejection`               | `unhandledrejection`                 | A promise nobody caught — often a failed API call.                                                 |
 | `preload_recovery_failed` | The stale-chunk guard, tripped twice | **The deploy bricked the PWA.** See below.                                                         |
-| `article_open_failed`     | Opening an unsaved article (rooms)   | `/api/extract` failing for reasons other than a site's block: the proxy, a timeout, a rate limit.  |
+| `article_open_failed`     | Opening an unsaved article (shared)  | `/api/extract` failing for reasons other than a site's block: the proxy, a timeout, a rate limit.  |
 | `delta_page_cap`          | Saved updates                        | A sync used its whole page budget with more to come: a big re-stamp, or a cursor going in circles. |
 | `delta_cursor_stuck`      | Saved updates or the read delta      | **A full page kept its cursor.** Never sampled. See below.                                         |
 

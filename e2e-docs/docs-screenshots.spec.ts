@@ -453,10 +453,17 @@ test.describe('Saving and highlights', () => {
       }
       await seedShelfCollection(testUser, { id: `3docsshelf00${position}`, name, position, items });
     }
+    await stubSharedWorld(authedPage, testUser.did);
     await authedPage.goto('/shelf');
-    await expect(authedPage.locator('.pile')).toHaveCount(5, { timeout: 15_000 });
+    await expect(authedPage.locator('[aria-label="Collections"] .pile')).toHaveCount(6, {
+      timeout: 15_000,
+    });
     // Their covers wait for the saves just seeded.
-    await expect(authedPage.locator('.pile img').first()).toBeVisible({ timeout: 15_000 });
+    await expect(
+      authedPage.getByRole('listitem').filter({ hasText: 'Book club' }).locator('img').first()
+    ).toBeVisible({
+      timeout: 15_000,
+    });
     await authedPage.evaluate(() => document.fonts.ready);
     await authedPage.screenshot({ path: join(OUT_DIR, 'shelf.png'), animations: 'disabled' });
 
@@ -656,11 +663,13 @@ test.describe('Shared collections', () => {
       timeout: 15_000,
     });
     await expect(authedPage.getByRole('link', { name: /The Craft/ })).toBeVisible();
+    // The bar of places floats over the heading once it's scrolled to the top.
+    await authedPage.addStyleTag({ content: '.places-bar { visibility: hidden }' });
     await ready();
     await shootRegion(
       authedPage,
       authedPage.getByRole('heading', { name: 'Read along', exact: true }),
-      authedPage.getByRole('list', { name: 'To read along with' }),
+      authedPage.getByRole('list', { name: 'People you follow are reading' }),
       'read-along.png'
     );
   });
@@ -676,6 +685,6 @@ test.describe('Shared collections', () => {
     const dialog = authedPage.getByRole('dialog', { name: 'Share “Out walking”' });
     await expect(dialog).toBeVisible();
     await authedPage.waitForTimeout(400);
-    await shootElement(authedPage, dialog, 'share-collection.png');
+    await shootElement(authedPage, dialog.locator('.modal'), 'share-collection.png');
   });
 });
