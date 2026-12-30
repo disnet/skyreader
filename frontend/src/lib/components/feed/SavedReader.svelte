@@ -22,6 +22,7 @@
   import { saveCollectionPiece, isCollectionPieceSaved } from '$lib/utils/collectionPiece';
   import { sanitizeHtml } from '$lib/utils/sanitize';
   import { formatRelativeDate } from '$lib/utils/date';
+  import { siteOf, subscriptionIconUrl } from '$lib/utils/subscriptionDisplay';
   import { subscriptionsStore } from '$lib/stores/subscriptions.svelte';
   import { loadStoredBody } from '$lib/services/itemBody';
   import { itemLabelsStore } from '$lib/stores/itemLabels.svelte';
@@ -60,7 +61,10 @@
   import StyleOptions from '$lib/components/feed/StyleOptions.svelte';
   import ReaderEnd from '$lib/components/feed/ReaderEnd.svelte';
   import DeskCards from '$lib/components/feed/DeskCards.svelte';
-  import ReaderLift, { type LiftAction } from '$lib/components/feed/ReaderLift.svelte';
+  import ReaderLift, {
+    type LiftAction,
+    type LiftPlace,
+  } from '$lib/components/feed/ReaderLift.svelte';
   import ReaderGround, {
     type GroundAction,
     type GroundRow,
@@ -768,17 +772,19 @@
     }
   });
 
-  // The bar's subtitle: the most specific source we know — the feed, then the
-  // author, then the bare domain.
-  let sourceLabel = $derived.by(() => {
-    if (feedTitle) return feedTitle;
-    if (authorLabel) return authorLabel.replace(/^by\s+/i, '');
-    if (!itemUrl) return '';
+  let itemHost = $derived.by(() => {
     try {
       return new URL(itemUrl).hostname.replace(/^www\./, '');
     } catch {
       return '';
     }
+  });
+  // The bar's subtitle: the most specific source we know — the feed, then the
+  // author, then the bare domain.
+  let sourceLabel = $derived.by(() => {
+    if (feedTitle) return feedTitle;
+    if (authorLabel) return authorLabel.replace(/^by\s+/i, '');
+    return itemHost;
   });
 
   let isArchived = $derived(isSavedRowArchived(readerItem));
@@ -3047,16 +3053,30 @@
 
   let minutesLeft = $derived.by(() => {
     if (isFailedSaveBody(displayContent) || collection || showOriginalPdf) return '';
-    if (railVisible && railProgress > 0.99) return 'At the end';
+    if (railVisible && railProgress > 0.99) return 'Finished';
     return `${formatReadTime(readTimeMinutes * (1 - railProgress))} left`;
   });
 
-  let liftLabel = $derived.by(() => {
+  // As on the iPhone: a save says where it's filed, except from Feeds, where a piece,
+  // saved or not, says which site it's from.
+  let liftPlace = $derived.by((): LiftPlace => {
     const save = comeBackSave;
-    if (!save) return 'More';
+    if (!save || (onToggleSave && !onArchive)) {
+      const site = siteOf(shownItem, subscriptionsStore.subscriptions);
+      return {
+        label: site?.customTitle || site?.title || itemHost || sourceLabel || 'More',
+        icon: 'globe',
+        image: site ? subscriptionIconUrl(site) : faviconUrl,
+        detail: publishedAt ? formatRelativeDate(publishedAt).replace(/^just | ago$/, '') : '',
+      };
+    }
     const ids = shelfStore.collectionIdsFor(save);
     const names = shelfStore.collections.filter((c) => ids.includes(c.id)).map((c) => c.name);
-    return names.join(', ') || 'Add to a collection';
+    return {
+      label: names.join(', ') || 'Add to a collection',
+      icon: 'folder',
+      detail: minutesLeft,
+    };
   });
 
   /** Done closes the reader; the host says so, with the way back (services/finish.ts). */
@@ -3093,7 +3113,8 @@
     if (onToggleSave) {
       return {
         label: isSaved ? 'Saved' : 'Save',
-        icon: 'bookmark',
+        icon: isSaved ? 'inbox' : 'inbox-down',
+        worded: true,
         active: isSaved,
         onclick: savePanel.toggle,
       };
@@ -4265,8 +4286,7 @@
     {stage}
     {lifted}
     tools={fold.view ? foldStrip : undefined}
-    label={liftLabel}
-    left={minutesLeft}
+    place={liftPlace}
     highlights={articleHighlights.length}
     onHighlights={toggleHighlights}
     action={liftAction}

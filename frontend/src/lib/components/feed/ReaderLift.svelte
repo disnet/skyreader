@@ -5,9 +5,21 @@
   export interface LiftAction {
     label: string;
     icon: IconName;
+    /** Its name is written beside the icon on the strip. */
+    worded?: boolean;
     active?: boolean;
     disabled?: boolean;
     onclick: () => void;
+  }
+
+  /** What the strip leads with: where a saved piece is filed, or the site another is from. */
+  export interface LiftPlace {
+    label: string;
+    icon: IconName;
+    /** The site's own icon, in place of `icon`. */
+    image?: string;
+    /** "6 min left", or how old a site's post is; empty when there's no telling. */
+    detail: string;
   }
 </script>
 
@@ -30,8 +42,7 @@
   let {
     stage,
     lifted,
-    label,
-    left,
+    place,
     highlights,
     onHighlights,
     action,
@@ -47,10 +58,7 @@
   }: {
     stage: ReaderStage;
     lifted: boolean;
-    /** What the strip leads to: the collections it's in, or an offer. */
-    label: string;
-    /** "6 min left"; empty when there's no telling. */
-    left: string;
+    place: LiftPlace;
     highlights: number;
     onHighlights: () => void;
     action?: LiftAction;
@@ -87,6 +95,8 @@
     if (!stripShown || stripHeight === 0) return;
     return bottomBarInset.claim(stripHeight);
   });
+
+  let brokenImage = $state<string>();
 
   let openEl = $state<HTMLButtonElement>();
   // Back from the ground by keyboard: focus was on something that's gone.
@@ -150,13 +160,17 @@
     <button
       type="button"
       class="strip-open"
-      aria-label={`${label}. Actions for this piece`}
+      aria-label={`${place.label}. Actions for this piece`}
       bind:this={openEl}
       onclick={() => stage.settle(1)}
     >
-      <Icon name="chevron-up" size={18} />
-      <span class="strip-label">{label}</span>
-      {#if left}<span class="strip-left">{left}</span>{/if}
+      {#if place.image && place.image !== brokenImage}
+        <img src={place.image} alt="" onerror={() => (brokenImage = place.image)} />
+      {:else}
+        <Icon name={place.icon} size={20} />
+      {/if}
+      <span class="strip-label">{place.label}</span>
+      {#if place.detail}<span class="strip-detail">{place.detail}</span>{/if}
     </button>
     {#if highlights > 0}
       <button
@@ -179,6 +193,7 @@
         onclick={action.onclick}
       >
         <Icon name={action.icon} size={22} />
+        {#if action.worded}<span>{action.label}</span>{/if}
       </button>
     {/if}
     {#if desk.enabled && desk.row.length > 1}
@@ -321,7 +336,7 @@
     display: flex;
     flex: 1;
     align-items: center;
-    gap: 8px;
+    gap: 10px;
     min-width: 0;
     height: 56px;
     padding: 0;
@@ -335,7 +350,14 @@
     white-space: nowrap;
   }
 
-  .strip-left {
+  .strip-open img {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    border-radius: 4px;
+  }
+
+  .strip-detail {
     flex: none;
     color: var(--ground-dim);
   }

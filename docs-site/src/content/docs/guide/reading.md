@@ -125,7 +125,7 @@ leaving content out. Members-only sections stay on their publication.
 
 ### On a phone
 
-At the top of an article, **Back** is above its title. While you read, the page fills the screen. Tap the text, or scroll back up a little, and the page lifts to show **Back** at the top and a strip along the bottom: the collections the article is in, how long is left, your highlights once you have some, and **Done**. Scroll on, or tap again, and it settles back. It also lifts by itself when you scroll to the end of an article.
+At the top of an article, **Back** is above its title. While you read, the page fills the screen. Tap the text, or scroll back up a little, and the page lifts to show **Back** at the top and a strip along the bottom: the collections the article is in, how long is left, your highlights once you have some, and **Done**. In an article from **Feeds**, the strip shows the site it's from, how old it is, and **Save** instead. Scroll on, or tap again, and it settles back. It also lifts by itself when you scroll to the end of an article.
 
 Everything else is under the page. Tap the strip, or pull it up, and the page steps back to make room. You can also pinch the page, or keep pulling up when you're at the end of an article.
 
