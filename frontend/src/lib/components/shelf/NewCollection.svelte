@@ -73,7 +73,7 @@
     </button>
   {/if}
   <button class="import" onclick={onImport} disabled={!shelfStore.canWrite}>
-    Import from the Atmosphere
+    Bring one in from another app
   </button>
   <button class="import" onclick={onReadAlong}>Read along from a link</button>
 </div>

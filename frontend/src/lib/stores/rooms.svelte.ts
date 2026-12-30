@@ -43,7 +43,7 @@ function createRoomsStore() {
   let loading = $state(false);
   // What was cached here has been read, so the Shelf knows whether to expect any.
   let ready = $state(false);
-  let loadedForDid: string | null = null;
+  let loadedForDid = $state<string | null>(null);
   // Joined or left while a load was out: its answer may be from before.
   let changed = new Map<string, JoinedRoom | null>();
 
@@ -199,6 +199,10 @@ function createRoomsStore() {
     },
     get loading() {
       return loading;
+    },
+    /** Their real list has come: until then one may be missing. */
+    get known() {
+      return loadedForDid !== null;
     },
     get ready() {
       return ready;

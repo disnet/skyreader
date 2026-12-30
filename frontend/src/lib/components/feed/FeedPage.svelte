@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { LINK_SAVES_HINT } from '$lib/constants/publicApps';
   import { isArchiveFeedSource } from '$lib/utils/newsletters';
   import { appScrollTo } from '$lib/utils/appScroll';
   import { onMount, onDestroy, tick, untrack } from 'svelte';
@@ -16,7 +15,6 @@
   import { newDesign } from '$lib/stores/newDesign.svelte';
   import { feedViewStore } from '$lib/stores/feedView.svelte';
   import { librarySelection } from '$lib/stores/librarySelection.svelte';
-  import { saveBackingStore } from '$lib/stores/saveBacking.svelte';
   import { savedSearchStore } from '$lib/stores/savedSearch.svelte';
   import { unreadCounts } from '$lib/stores/unreadCounts.svelte';
   import { filteredViewsStore } from '$lib/stores/filteredViews.svelte';
@@ -71,7 +69,6 @@
   import LibraryIntro from '$lib/components/library/LibraryIntro.svelte';
   import QueueControls from '$lib/components/library/QueueControls.svelte';
   import SavedFromBanner from '$lib/components/library/SavedFromBanner.svelte';
-  import QueueBacking from '$lib/components/library/QueueBacking.svelte';
   import LinkblogListView from '$lib/components/feed/LinkblogListView.svelte';
   import { shareDraftsStore } from '$lib/stores/shareDrafts.svelte';
 
@@ -318,7 +315,6 @@
 
   // On a phone the Queue's name is a menu of what its page can show and do, as
   // the iPhone app's is, so nothing else stands above the list.
-  let backingOpen = $state(false);
   let queueChoices = $derived.by(() => {
     if (!mobileStore.isMobile || feedViewStore.isSavedChannel) return undefined;
     const oldest = feedViewStore.currentSortOrder === 'oldest';
@@ -341,17 +337,6 @@
               label: librarySelection.active ? 'Stop selecting' : 'Select',
               onclick: () =>
                 librarySelection.active ? librarySelection.end() : librarySelection.start(),
-            },
-          ]
-        : []),
-      ...(saveBackingStore.backing?.provider === 'skyreader'
-        ? [
-            {
-              icon: 'link',
-              label: 'Link to Semble or Margin',
-              hint: LINK_SAVES_HINT,
-              disabled: !syncStore.isOnline,
-              onclick: () => (backingOpen = true),
             },
           ]
         : []),
@@ -795,10 +780,6 @@
   });
 </script>
 
-{#snippet backing()}
-  <QueueBacking offer={!mobileStore.isMobile} bind:linkOpen={backingOpen} />
-{/snippet}
-
 {#snippet queueTools()}
   <!-- A phone pulls the list down to refresh. -->
   {#if !mobileStore.isMobile || !syncStore.isOnline}
@@ -895,7 +876,6 @@
             <div class="lies-on-ground">
               <PageTitle
                 title={pageTitle}
-                note={feedViewStore.isSavedChannel ? undefined : backing}
                 choices={queueChoices}
                 onopen={feedViewStore.isSavedChannel ? openSwitcher : undefined}
                 >{@render queueTools()}</PageTitle
@@ -907,11 +887,6 @@
             <LibraryIntro mode="queue" />
             <QueueControls />
           </div>
-        {/if}
-        <!-- A saved channel is a slice of the Queue; where the Queue lives is
-             said once, on the Queue itself. -->
-        {#if !feedViewStore.isSavedChannel && !newDesign.on}
-          <div class="library-backing-row"><QueueBacking /></div>
         {/if}
         <SavedFromBanner />
       {/if}
@@ -1233,11 +1208,6 @@
 
   .queue-tools :global(.queue-controls) {
     margin-bottom: 0;
-  }
-
-  /* Inset like the switch above it, so the link lines up under it. */
-  .library-backing-row {
-    padding: 0 1rem;
   }
 
   .library-intro-row > :global(.library-intro) {

@@ -31,13 +31,15 @@
   import BottomSheet from '$lib/components/common/BottomSheet.svelte';
   import NotificationList from '$lib/components/NotificationList.svelte';
   import ShelfItem from './ShelfItem.svelte';
-  import ShelfLinkDialog from './ShelfLinkDialog.svelte';
+  import BringIn from './BringIn.svelte';
+  import EverythingPublic from './EverythingPublic.svelte';
   import ShelfCollectionNav from './ShelfCollectionNav.svelte';
   import ShelfPiles from './ShelfPiles.svelte';
   import NewCollection from './NewCollection.svelte';
   import ReadAlong from './ReadAlong.svelte';
-  import ShareCollection from './ShareCollection.svelte';
   import SharedHead from './SharedHead.svelte';
+  import WhoCanSee from './WhoCanSee.svelte';
+  import { whoCanSee } from './whoCanSee';
   import {
     EVERYTHING,
     KEPT,
@@ -50,26 +52,28 @@
   import PopoverMenu from '$lib/components/PopoverMenu.svelte';
   import { formatRelativeTime } from '$lib/utils/date';
   import LibraryIntro from '$lib/components/library/LibraryIntro.svelte';
-  import QueueBacking from '$lib/components/library/QueueBacking.svelte';
   import NewConnections from '$lib/components/library/NewConnections.svelte';
   import WatchedUpdates from '$lib/components/library/WatchedUpdates.svelte';
   import SelectionBar from '$lib/components/library/SelectionBar.svelte';
   import { librarySelection } from '$lib/stores/librarySelection.svelte';
   import HomeLane from '$lib/components/feed/HomeLane.svelte';
   import { laneOpening, type LaneCardVM } from '$lib/components/feed/homeLane';
-  import { api, savedCoverUrl } from '$lib/services/api';
+  import { savedCoverUrl } from '$lib/services/api';
   import { getFaviconUrl } from '$lib/utils/favicon';
   import { formatTimeLeft } from '$lib/utils/readTime';
   import { shelfStore, uploadsStay } from '$lib/stores/shelf.svelte';
   import { itemLabelsStore } from '$lib/stores/itemLabels.svelte';
+  import { saveBackingStore } from '$lib/stores/saveBacking.svelte';
   import { savesStore } from '$lib/stores/saves.svelte';
   import { savedConnectionsStore } from '$lib/stores/savedConnections.svelte';
   import { savedWatchesStore } from '$lib/stores/savedWatches.svelte';
   import { type FeedDisplayItem } from '$lib/stores/feedView.svelte';
   import { finishShared, setDone, toggleDone } from '$lib/services/finish';
-  import { stopReadingAlong } from '$lib/services/readAlong';
+  import { leaveQuietly, stopReadingAlong } from '$lib/services/readAlong';
   import { roomsStore, type JoinedRoom } from '$lib/stores/rooms.svelte';
   import { auth } from '$lib/stores/auth.svelte';
+  import { syncStore } from '$lib/stores/sync.svelte';
+  import { toastStore } from '$lib/stores/toast.svelte';
   import { sidebarStore } from '$lib/stores/sidebar.svelte';
   import { notificationsStore } from '$lib/stores/notifications.svelte';
   import { mobileStore } from '$lib/stores/mediaQuery.svelte';
@@ -226,8 +230,7 @@
         query = '';
         kind = 'all';
       }
-      linkOpen = false;
-      sharing = null;
+      asking = null;
       loadedCount = PAGE_SIZE;
       librarySelection.end();
     }
@@ -258,9 +261,7 @@
     const url = new URL(page.url);
     url.searchParams.delete('read');
     url.searchParams.delete('show');
-    // One-shot params from a permission grant: already acted on, and carried
-    // into the next URL they'd act again (reopening the backing dialog).
-    url.searchParams.delete('backing');
+    // One-shot params: already acted on, and carried into the next URL they'd act again.
     url.searchParams.delete('spaces');
     url.searchParams.delete('share');
     url.searchParams.delete('shared');
@@ -625,26 +626,13 @@
     // Shared: say the other side keeps its copy, so no one goes looking.
     const kept = gone.link
       ? gone.link.provider === 'bookmarks'
-        ? ' Your bookmarks keep their tags.'
-        : ` The ${shelfLinkLabel(gone.link)} collection stays as it is.`
+        ? ' Your bookmarks stay public.'
+        : ` The collection on ${shelfLinkLabel(gone.link)} stays public.`
       : '';
     const ok = confirm(`Delete the collection “${gone.name}”?\n\nIts items stay saved.${kept}`);
     if (!ok) return;
     if (collectionId === gone.id) void selectCollection(null, true);
     if ((await shelfStore.remove(gone.id)) && gone.link) await leaveQuietly(gone.link.uri);
-  }
-
-  /** No longer shared from here, so its owner isn't shown on it either. */
-  async function leaveQuietly(uri: string) {
-    // Asked, unless it's known here: a list that didn't load would leave them on it.
-    // With no answer it's tried all the same, which says so if it fails.
-    const on =
-      roomsStore.find(uri) ||
-      (await api.getRoomJoined(uri).then(
-        ({ joined }) => joined,
-        () => true
-      ));
-    if (on) await stopReadingAlong(uri);
   }
 
   /** What can be done to a collection, on its pile or on its page. */
@@ -667,16 +655,12 @@
         disabled,
         onclick: () => void shelfStore.setPinned(c.id, !c.pinned),
       },
-      ...(c.link
-        ? [
-            {
-              label: c.link.provider === 'bookmarks' ? 'Unlink' : 'Stop sharing',
-              icon: 'x',
-              disabled,
-              onclick: () => void stopSharing(c),
-            },
-          ]
-        : [{ label: 'Share', icon: 'users', disabled, onclick: () => (sharing = c.id) }]),
+      {
+        label: c.link ? 'Who can see it' : 'Share',
+        icon: c.link ? 'globe' : 'users',
+        disabled,
+        onclick: () => ask(c.id, c.link ? null : 'anyone'),
+      },
       {
         label: 'Delete collection',
         icon: 'trash',
@@ -722,31 +706,47 @@
     ];
   });
 
-  // --- Shared on, or linked to, Semble / Margin ---
-  let sharing = $state<string | null>(null);
-  // What they'd chosen there before they went to allow it.
-  let shareAs = $state<string | null>(null);
-  let sharingCollection = $derived(sharing ? shelfStore.find(sharing) : undefined);
+  // --- Who can see it (WhoCanSee) ---
+  // A collection's id, or Everything; and `start`, as the dialog has it.
+  let asking = $state<{ id: string; start: string | null } | null>(null);
+  let askedOf = $derived(
+    asking && asking.id !== EVERYTHING ? shelfStore.find(asking.id) : undefined
+  );
+  function ask(id: string, start: string | null = null) {
+    asking = { id, start };
+  }
 
-  // Back from allowing Skyreader to write there, to go on sharing it.
+  // Asked from elsewhere (whoCanSeePath), or back from allowing Skyreader to write there.
   $effect(() => {
-    const asked = page.url.searchParams.get('share');
-    if (!asked || !collection) return;
-    const { id, link } = collection;
+    const start = page.url.searchParams.get('share');
+    const id = page.url.searchParams.get('collection');
+    if (start === null || !id || (id !== EVERYTHING && !collection)) return;
     // Once the address is tidied: a dialog closes when the page moves.
-    void selectCollection(id, true).then(() => {
-      if (link) return;
-      shareAs = asked;
-      sharing = id;
-    });
+    void selectCollection(id, true).then(() => ask(id, start || null));
   });
 
-  let linkOpen = $state(false);
-  // Which one: the open one, or a pile's whose menu asked.
-  let linking = $state<string | null>(null);
-  let linkTarget = $derived(collection ?? (linking ? shelfStore.find(linking) : undefined));
-  // Import: one of the reader's Semble/Margin collections, as a new linked one.
-  let importOpen = $state(false);
+  // Everything's, or the open collection's.
+  let seen = $derived(collection || isEverything ? whoCanSee(collection ?? null) : null);
+  let everythingUri = $derived(
+    saveBackingStore.backing && 'collectionUri' in saveBackingStore.backing
+      ? saveBackingStore.backing.collectionUri
+      : null
+  );
+
+  async function shareSome() {
+    asking = null;
+    if (hasPiles) await turnTo(null);
+    toastStore.update(
+      toastStore.add('', 'shelf'),
+      'success',
+      shelfStore.collections.length > 0
+        ? 'Open a collection, and choose Share'
+        : 'Make a collection, and choose Share'
+    );
+  }
+
+  // One they keep in another app, as a new collection here.
+  let bringing = $state(false);
   // Uploads in a linked collection never go over there; say so on the line.
   let linkUploads = $derived(collection?.link ? shelfStore.linkSplit(collection.id).uploads : 0);
 
@@ -763,18 +763,6 @@
     }
   });
 
-  async function stopSharing(c: ShelfCollection) {
-    const { link } = c;
-    if (!link) return;
-    const where = shelfLinkLabel(link);
-    const ok = confirm(
-      link.provider === 'bookmarks'
-        ? `Unlink “${c.name}” from ${where}?\n\nBoth keep what they hold now. Changes stop flowing between them.`
-        : `Stop sharing “${c.name}”?\n\nIt goes back to being private on your Shelf. The collection on ${where} stays public, for whoever reads along: delete it there if you want it gone. What others added and you didn't save goes from here.`
-    );
-    if (ok && (await shelfStore.unlink(c.id))) await leaveQuietly(link.uri);
-  }
-
   // A link to a collection that's gone (deleted on another device) drops back
   // to the whole Shelf once collections have loaded.
   $effect(() => {
@@ -785,6 +773,7 @@
 
   $effect(() => {
     void shelfStore.load();
+    if (auth.user && syncStore.isOnline) untrack(() => void saveBackingStore.load());
     // Once: a load that fails would ask again as soon as it's over, for ever.
     if (auth.user) untrack(() => void roomsStore.load());
     void savedConnectionsStore.load();
@@ -848,9 +837,46 @@
   );
 </script>
 
-{#snippet backing()}
-  <div hidden={Boolean(openId)}>
-    <QueueBacking returnPath="/shelf" />
+<!-- Who can see it, beside its name, and the way to change that. -->
+{#snippet chip(id: string)}
+  {#if seen}
+    <button
+      class="seen"
+      class:open={seen.open}
+      aria-haspopup="dialog"
+      aria-label="Who can see it: {seen.label}"
+      onclick={() => ask(id)}
+      disabled={!shelfStore.canWrite}
+    >
+      <Icon name={seen.open ? 'globe' : 'lock'} size={14} />
+      {seen.label}
+    </button>
+  {/if}
+{/snippet}
+
+{#snippet share(id: string)}
+  <button class="text-btn" onclick={() => ask(id, 'anyone')} disabled={!shelfStore.canWrite}>
+    <Icon name="users" size={14} />
+    Share
+  </button>
+{/snippet}
+
+{#snippet everythingTitle()}
+  <div class="collection-title-row">
+    {#if hasPiles}
+      <h1 class="collection-title" tabindex="-1">Everything</h1>
+    {:else}
+      <h2 class="collection-title">Everything</h2>
+    {/if}
+    {@render chip(EVERYTHING)}
+    {#if everythingUri}
+      <button class="text-btn" onclick={() => void copySharedLink(everythingUri)}>
+        <Icon name="link" size={14} />
+        Copy link
+      </button>
+    {:else if seen}
+      {@render share(EVERYTHING)}
+    {/if}
   </div>
 {/snippet}
 
@@ -990,28 +1016,32 @@
       <ShelfCollectionNav
         collectionId={openId}
         onSelect={selectCollection}
-        onImport={() => (importOpen = true)}
+        onImport={() => (bringing = true)}
       />
     {/if}
 
-    <!-- Where all saves live, as on the Queue: Everything's link, where an
-         opened collection has its own. Hidden, not unmounted, while a
-         collection is open, so going back to Everything doesn't refetch it. -->
     {#if !newDesign.on}
-      {@render backing()}
+      {#if !openId}
+        <div class="everything-head">
+          {@render everythingTitle()}
+          <EverythingPublic />
+        </div>
+      {/if}
     {:else if front}
       {#if !mobileStore.isMobile}<h1 class="sr-only">Shelf</h1>{/if}
     {:else if (isEverything || keptOpen) && !waiting}
       <div class="everything-head">
-        {#if hasPiles}<h1 tabindex="-1">{keptOpen ? 'Kept' : 'Everything'}</h1>{/if}
-        {#if keptOpen}{@render aboutKept()}{/if}
-        {#if isEverything}
-          <QueueBacking returnPath="/shelf?collection={EVERYTHING}" />
+        {#if keptOpen}
+          {#if hasPiles}<h1 tabindex="-1">Kept</h1>{/if}
+          {@render aboutKept()}
+        {:else}
+          {@render everythingTitle()}
+          <EverythingPublic />
         {/if}
         {#if !hasPiles}
           <NewCollection
             onCreated={selectCollection}
-            onImport={() => (importOpen = true)}
+            onImport={() => (bringing = true)}
             onReadAlong={() => selectCollection(READ_ALONG)}
           />
         {/if}
@@ -1070,6 +1100,8 @@
         {:else}
           <div class="collection-title-row">
             <h1 class="collection-title" tabindex="-1">{collection.name}</h1>
+            {@render chip(collection.id)}
+            {#if !collection.link}{@render share(collection.id)}{/if}
             {#if !newDesign.on}
               <button
                 class="text-btn"
@@ -1080,16 +1112,6 @@
                 <Icon name="edit" size={14} />
                 Edit
               </button>
-              {#if !collection.link}
-                <button
-                  class="text-btn"
-                  onclick={() => (sharing = collection.id)}
-                  disabled={!shelfStore.canWrite}
-                >
-                  <Icon name="users" size={14} />
-                  Share
-                </button>
-              {/if}
             {/if}
           </div>
           {#if collection.description}
@@ -1109,15 +1131,15 @@
           {/if}
           {#if collection.link}
             <p class="collection-link">
-              <Icon name="link" size={13} />
+              <Icon name="globe" size={13} />
               <span>
                 {#if !ownUri}
-                  Linked to your {shelfLinkLabel(collection.link)}, public.
+                  Public in {shelfLinkLabel(collection.link)}.
                 {:else if !room}
                   Public on {shelfLinkLabel(collection.link)}.
                 {/if}
                 {#if linkUploads > 0}
-                  {uploadsStay(linkUploads)} in Skyreader.
+                  {uploadsStay(linkUploads)} with you.
                 {/if}
                 {#if shelfStore.isSyncing(collection.id)}
                   Syncing…
@@ -1130,57 +1152,38 @@
                   Synced {formatRelativeTime(collection.link.syncedAt)}.
                 {/if}
               </span>
-              {#if !newDesign.on || !ownUri}
-                <button
-                  class="text-btn"
-                  onclick={() => void stopSharing(collection)}
-                  disabled={!shelfStore.canWrite}
-                >
-                  {ownUri ? 'Stop sharing' : 'Unlink'}
-                </button>
-              {/if}
             </p>
           {/if}
         {/if}
       </section>
     {/if}
-    {#if sharingCollection}
-      <ShareCollection
-        open
-        collection={sharingCollection}
-        start={shareAs}
-        onclose={() => (sharing = shareAs = null)}
-        onShared={() => {
-          const id = sharing;
-          sharing = shareAs = null;
-          if (id && id !== collectionId) void turnTo(id);
-        }}
-        onLink={() => {
-          linking = sharing;
-          sharing = shareAs = null;
-          linkOpen = true;
+    {#if asking && (askedOf || asking.id === EVERYTHING)}
+      {#key asking}
+        <WhoCanSee
+          collection={askedOf ?? null}
+          start={asking.start}
+          onclose={() => (asking = null)}
+          onPublic={() => {
+            const id = asking?.id;
+            asking = null;
+            if (id && id !== EVERYTHING && id !== collectionId) void turnTo(id);
+          }}
+          onEverything={() => ask(EVERYTHING)}
+          onSome={shareSome}
+        />
+      {/key}
+    {/if}
+    {#if bringing}
+      <BringIn
+        onclose={() => (bringing = false)}
+        onBrought={(id) => {
+          bringing = false;
+          // Bringing it in just synced it; opening it needn't ask again.
+          syncedOnOpen = id;
+          selectCollection(id);
         }}
       />
     {/if}
-    {#if linkTarget}
-      <ShelfLinkDialog
-        open={linkOpen}
-        collection={linkTarget}
-        onclose={() => {
-          linkOpen = false;
-          linking = null;
-        }}
-      />
-    {/if}
-    <ShelfLinkDialog
-      open={importOpen}
-      onclose={() => (importOpen = false)}
-      onimported={(id) => {
-        // The import just synced it; opening it needn't ask again.
-        syncedOnOpen = id;
-        selectCollection(id);
-      }}
-    />
 
     <!-- The lanes step aside in select mode: a tap there would open, not select. -->
     {#if continueItems.length > 0 && !selecting && !newDesign.on}
@@ -1274,7 +1277,7 @@
         menu={collectionMenu}
         {sharedMenu}
         onOpen={turnTo}
-        onImport={() => (importOpen = true)}
+        onImport={() => (bringing = true)}
         onReadAlong={() => void turnTo(READ_ALONG)}
       />
     {:else if findingToRead}
@@ -1597,8 +1600,35 @@
     margin-bottom: 1.25rem;
   }
 
-  .everything-head > :global(.queue-backing) {
-    margin: 0;
+  .seen {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 0.3rem 0.75rem;
+    border: 1px solid var(--color-border);
+    border-radius: 999px;
+    background: var(--color-bg);
+    color: var(--color-text-secondary);
+    font: inherit;
+    font-size: var(--text-sm);
+    cursor: pointer;
+  }
+
+  .seen.open {
+    color: var(--color-primary);
+  }
+
+  .seen:hover:not(:disabled) {
+    border-color: currentColor;
+  }
+
+  .seen:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+
+  .seen:disabled {
+    cursor: default;
   }
 
   .up {
@@ -1789,16 +1819,6 @@
     margin: 0.375rem 0 0;
     font-size: var(--text-sm);
     color: var(--color-text-secondary);
-  }
-
-  .collection-link a {
-    color: inherit;
-    text-decoration: underline;
-    text-underline-offset: 2px;
-  }
-
-  .collection-link a.text-btn {
-    text-decoration: none;
   }
 
   .about-kept {

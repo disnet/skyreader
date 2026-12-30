@@ -22,6 +22,7 @@
   import Pile from './Pile.svelte';
   import PileGrid from './PileGrid.svelte';
   import { EVERYTHING, KEPT, sharedPieces, shelfPiles, type ShelfPile } from './pile';
+  import { everythingPublic } from './whoCanSee';
 
   type Menu = Parameters<typeof PopoverMenu>[1]['items'];
 
@@ -167,7 +168,7 @@
     >
       {#snippet line()}{savesStore.loading && shelfStore.items.length === 0
           ? 'Loading…'
-          : saves(shelfStore.items.length)}{/snippet}
+          : `${saves(shelfStore.items.length)}${everythingPublic() ? ' · Public' : ''}`}{/snippet}
     </Pile>
   </li>
   {#each piles as pile, i (pile.id)}
@@ -203,11 +204,9 @@
             >
           {/if}
           {#if own?.link}
-            {@const linked = uri
-              ? `Shared on ${shelfLinkLabel(own.link)}, public`
-              : `Linked to ${shelfLinkLabel(own.link)}, public`}
-            <span class="mark" role="img" aria-label={linked} title={linked}
-              ><Icon name={uri ? 'globe' : 'link'} size={13} /></span
+            {@const seen = `Public ${uri ? 'on' : 'in'} ${shelfLinkLabel(own.link)}`}
+            <span class="mark" role="img" aria-label={seen} title={seen}
+              ><Icon name="globe" size={13} /></span
             >
           {/if}
         {/snippet}

@@ -1,5 +1,6 @@
 import { api } from '$lib/services/api';
 import { db, getMetadata, setMetadata } from '$lib/services/db';
+import { tellIfPublic } from '$lib/services/publicSave';
 import { reportClientError } from '$lib/services/telemetry';
 import { safePut, safeBulkPut } from '$lib/services/safeDb.svelte';
 import {
@@ -1279,12 +1280,14 @@ function createItemLabelsStore() {
     if (saveMeta.type === 'article') {
       if (!wasSaved) {
         await savesStore.saveArticle(saveMeta);
+        void tellIfPublic(saveMeta.url);
       } else {
         await savesStore.unsaveByGuid(saveMeta.guid);
       }
     } else if (saveMeta.type === 'document') {
       if (!wasSaved) {
         await savesStore.saveDocument(saveMeta);
+        void tellIfPublic(saveMeta.url);
       } else {
         await savesStore.unsaveByGuid(saveMeta.recordUri);
       }

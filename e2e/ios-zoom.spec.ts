@@ -64,6 +64,30 @@ test("a folder's rename field on /sources is at least 16px", async ({
   await expectNoZoomingFields(page, '/sources rename');
 });
 
+test('the fields for where a collection is kept are at least 16px', async ({
+  authedPage: page,
+  testUser,
+}) => {
+  await seedShelfCollection(testUser, { id: '3ioszoomkept', name: 'Kept Zoom', position: 0 });
+  await page.route('**/api/integrations/status', (route) =>
+    route.fulfill({ json: { scopeStatus: { semble: false, margin: false, bookmarks: true } } })
+  );
+  await page.route('**/api/shelf/bookmark-tags', (route) =>
+    route.fulfill({
+      json: {
+        tags: Array.from({ length: 12 }, (_, i) => ({ tag: `tag-${i}`, count: 1 })),
+        truncated: false,
+      },
+    })
+  );
+  await page.goto('/shelf?collection=3ioszoomkept&share=pick');
+  await expect(page.getByRole('textbox', { name: 'New tag name' })).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(page.getByRole('searchbox', { name: 'Search yours' })).toBeVisible();
+  await expectNoZoomingFields(page, 'Who can see it');
+});
+
 test('the Come back to this day field is at least 16px', async ({ authedPage: page, testUser }) => {
   await seedSavedArticle(testUser, {
     url: 'https://example.com/ios-zoom/come-back',

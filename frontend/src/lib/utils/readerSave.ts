@@ -12,6 +12,7 @@
 // the save's `at://` record uri (`savedItemDisplayKey`), which the store's
 // lookup maps don't index — asking `savesStore.isSaved` about it answers "not
 // saved" for an item that plainly is.
+import { tellIfPublic } from '$lib/services/publicSave';
 import { savesStore } from '$lib/stores/saves.svelte';
 import type { SavedItem } from '$lib/types';
 
@@ -65,6 +66,7 @@ export async function toggleSavedItemSave(save: SavedItem): Promise<void> {
         save.content ??
         (lastUnsavedBody?.guid === guid ? (lastUnsavedBody.content ?? undefined) : undefined),
     });
+    void tellIfPublic(save.url);
     return;
   }
 
@@ -79,4 +81,5 @@ export async function toggleSavedItemSave(save: SavedItem): Promise<void> {
     imageUrl: save.image ?? undefined,
     publishedAt: save.publishedAt ?? undefined,
   });
+  void tellIfPublic(save.url);
 }

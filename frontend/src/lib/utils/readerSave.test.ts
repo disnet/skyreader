@@ -36,6 +36,8 @@ vi.mock('$lib/stores/saves.svelte', () => ({
   },
 }));
 
+vi.mock('$lib/services/publicSave', () => ({ tellIfPublic: vi.fn(async () => {}) }));
+
 const { savesStore } = await import('$lib/stores/saves.svelte');
 const { isSavedItemSaved, toggleSavedItemSave } = await import('./readerSave');
 

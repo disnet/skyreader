@@ -8,6 +8,7 @@
   // Pinned collections come first, as on the Shelf's row.
   import Modal from '$lib/components/common/Modal.svelte';
   import Icon from '$lib/components/Icon.svelte';
+  import SaveSeen from './SaveSeen.svelte';
   import { MAX_COLLECTION_ITEMS, shelfStore } from '$lib/stores/shelf.svelte';
   import type { ShelfCollection } from '$lib/types';
   import { pinnedFirst } from '$lib/utils/shelf';
@@ -102,6 +103,7 @@
                 onchange={(e) => toggle(collection, e.currentTarget)}
               />
               <span class="name">{collection.name}</span>
+              {#if collection.link}<span class="count">Public</span>{/if}
               {#if note}<span class="count full-note">{note}</span>{/if}
               <span class="count">{collection.items.length.toLocaleString()}</span>
             </label>
@@ -128,6 +130,10 @@
         disabled={busy || tooMany || shelfStore.loading || !newName.trim()}>Add</button
       >
     </form>
+
+    {#if saves.length === 1}
+      <SaveSeen save={saves[0]} />
+    {/if}
 
     {#if tooMany}
       <p class="note">

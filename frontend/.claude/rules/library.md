@@ -5,7 +5,6 @@ paths:
   - 'src/lib/components/feed/{SavedCard,SavedListView}.svelte'
   - 'src/lib/stores/{shelf,saves,saveBacking}.svelte.ts'
   - 'src/lib/utils/{shelf,saveAge,savedPile,spaceBackup}.ts'
-  - 'src/lib/components/settings/SaveBackingPicker.svelte'
   - 'src/routes/{saved,shelf}/**'
 ---
 
@@ -28,18 +27,23 @@ and not searched, it gets a heading where `utils/saveAge.ts` changes its answer 
 `components/library/LibraryIntro.svelte` opens both with a Queue | Shelf switch (the new design's bar does that
 instead). Home's Continue reading shares the Shelf's `isInProgress` rule but leaves out what's done.
 
-**Where saves live** (all of them) is linked from one line, `library/QueueBacking`, with the
-controls a Shelf collection has for its own link: under the switch on the Queue, and on
-the Shelf while Everything is open (under the collection row, where it's hidden, not unmounted, while
-a collection is, which has its own link; `returnPath` per page). Unlinked it's a **Link to Semble or Margin** button
-(saves are private, so nothing more is said); it opens `shelf/ShelfLinkDialog` with `everything`,
-which enables the backing (`POST /api/saved/backing`, default name "Skyreader Queue") and starts
-the background copy. Linked, it names the collection, the copy's progress (Pause / Resume / Copy
-them in) or the last sync, **Who's reading along** (`shared-collections.md`) and **Unlink** (back to private). The private
-Atmospheric backup (`backing.provider` `'skyreader'`) has no off switch; its progress,
-`library/SpaceBackupStatus`, shows in Settings → Saved articles, which links to `/saved?backing`
-(opens the dialog when unlinked). `settings/SaveBackingPicker` is now only the first-run empty
-state's choice.
+**Who can see it** is asked in one place, `shelf/WhoCanSee`, of each collection of theirs and of Everything:
+**Only you** or **Anyone**. The button beside the name and **Share** (Anyone chosen) both open it, and nothing is
+public before **Make public**. Semble, Margin or a bookmark tag comes second, as where it's _kept_
+(`shelf/KeptPicker`, shared with `shelf/BringIn`, **Bring one in from another app**). Don't say link, unlink,
+back or import for any of this. Rules:
+
+- **Never on the Queue.** All the saves are public or private as Everything, on the Shelf.
+- **Never say private before it's known.** `shelf/whoCanSee.ts` answers null until the backing has loaded. While
+  Everything is public, a private collection's articles are too, and it says so (**Articles public**).
+- **A save says when it's public.** Saves the reader makes go through `services/publicSave.ts` once they land, or
+  say it themselves (`/save`). A new way to save has to as well.
+- Making it private leaves the other app's copy public, and the question says so.
+
+Underneath, Everything's is the save backing (`POST /api/saved/backing`, default name "Skyreader Queue", then the
+background copy, whose progress `shelf/EverythingPublic` shows under the name), and a collection's is its `link`. Private is
+`backing.provider` `'skyreader'`: the private space, which has no off switch and whose progress
+(`library/SpaceBackupStatus`) is in Settings → Saved articles. `whoCanSeePath` opens the question from elsewhere.
 
 Collections are private, ordered groups held server-side (`/api/shelf/collections`), keyed by the save's
 **rkey**, fetched whole once per account after boot and cached in Dexie `metadata`. Their writes are optimistic,

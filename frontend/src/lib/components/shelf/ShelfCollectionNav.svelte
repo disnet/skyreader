@@ -213,8 +213,11 @@
         {#if status}<span class="item-status">{status}</span>{/if}
       </span>
       {#if link}
-        <span class="badge" title="Linked to {shelfLinkLabel(link)}">
-          <Icon name="link" size={10} strokeWidth={2.25} />
+        <span
+          class="badge"
+          title="Public {link.provider === 'bookmarks' ? 'in' : 'on'} {shelfLinkLabel(link)}"
+        >
+          <Icon name="globe" size={10} strokeWidth={2.25} />
           {link.provider === 'bookmarks' ? 'Bookmarks' : integrationLabel(link.provider)}
         </span>
       {:else if c.room}
@@ -352,7 +355,7 @@
       disabled={!shelfStore.canWrite}
     >
       <Icon name="link" size={15} />
-      Import from the Atmosphere
+      Bring one in from another app
     </button>
     <button class="action" onclick={() => choose(READ_ALONG)}>
       <Icon name="users" size={15} />
@@ -377,8 +380,13 @@
       <button class="chip" class:active={collectionId === c.id} onclick={() => onSelect(c.id)}>
         {c.name}
         {#if c.own?.link}
-          <span class="chip-link" title="Linked to {shelfLinkLabel(c.own.link)}">
-            <Icon name="link" size={12} strokeWidth={2} />
+          <span
+            class="chip-link"
+            title="Public {c.own.link.provider === 'bookmarks' ? 'in' : 'on'} {shelfLinkLabel(
+              c.own.link
+            )}"
+          >
+            <Icon name="globe" size={12} strokeWidth={2} />
           </span>
         {:else if c.room}
           <span class="chip-link" title="Reading along">
@@ -408,7 +416,7 @@
         </button>
         <button class="chip chip-new" onclick={onImport} disabled={!shelfStore.canWrite}>
           <Icon name="link" size={12} strokeWidth={2} />
-          Import from the Atmosphere
+          Bring one in from another app
         </button>
         <button
           class="chip chip-new"

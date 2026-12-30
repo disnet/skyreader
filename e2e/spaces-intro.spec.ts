@@ -248,7 +248,7 @@ test('back from allowing, a reader with nothing public can make the feed list pu
   const d = authedPage.getByRole('dialog', { name: 'Your private space' });
   await expect(d).toBeVisible({ timeout: 15_000 });
   await d.getByRole('group', { name: 'Your feed list' }).getByText('Make it public').click();
-  await d.getByRole('group', { name: 'Your saves' }).getByText('Link to Semble or Margin').click();
+  await d.getByRole('group', { name: 'Your saves' }).getByText('Make them public').click();
   await d.getByRole('button', { name: 'Save' }).click();
 
   await expect(authedPage.getByText(/Your feed list is public now\./)).toBeVisible({
@@ -256,9 +256,8 @@ test('back from allowing, a reader with nothing public can make the feed list pu
   });
   expect(settingsWrites).toEqual([{ pdsSyncEnabled: true }]);
   expect(starts).toBe(1);
-  // Linking the saves picks the app next, in the Queue's link dialog.
-  await expect(authedPage).toHaveURL(/\/saved/);
-  await expect(authedPage.getByRole('dialog', { name: 'Link to Semble or Margin' })).toBeVisible({
-    timeout: 15_000,
-  });
+  // Making them public is Everything's own question, on the Shelf.
+  await expect(authedPage).toHaveURL(/\/shelf\?collection=everything/);
+  const everything = authedPage.getByRole('dialog', { name: 'Who can see Everything?' });
+  await expect(everything.getByRole('radio', { name: 'Anyone' })).toBeChecked({ timeout: 15_000 });
 });

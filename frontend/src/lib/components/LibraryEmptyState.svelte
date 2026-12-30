@@ -7,7 +7,6 @@
   import { runFullSync } from '$lib/services/fullSync';
   import SourcesDiscovery from '$lib/components/sources/SourcesDiscovery.svelte';
   import ImportOPMLModal from '$lib/components/ImportOPMLModal.svelte';
-  import SaveBackingPicker from '$lib/components/settings/SaveBackingPicker.svelte';
   import Icon from '$lib/components/Icon.svelte';
   import { sidebarStore } from '$lib/stores/sidebar.svelte';
 
@@ -166,16 +165,6 @@
 
           <p class="footnote">You can change this anytime in Settings.</p>
         {/if}
-      </div>
-
-      <div class="portability">
-        <h3>Where your saves live</h3>
-        <p>
-          Your saves are private. To edit them in another app, they can live in a Semble or Margin
-          collection instead, which is public. You can change this anytime from the line under your
-          Queue, or on the Shelf's Everything.
-        </p>
-        <SaveBackingPicker allowExport={false} returnUrl="/" />
       </div>
 
       <div class="discovery-wrap">
