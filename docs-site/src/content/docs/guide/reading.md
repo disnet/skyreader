@@ -119,7 +119,7 @@ leaving content out. Members-only sections stay on their publication.
 - **Light and dark**: Skyreader follows your device's setting. To keep it light or dark regardless, pick a theme in **Settings → Reading → Appearance**, or while you're reading: at the top of the article's **⋯** menu on a computer, or under **Appearance** on a phone.
 - **Highlighting**: double-click a paragraph or select text, then grow it to the whole sentence or paragraph if you like. See [Saving and highlights](/guide/saving-and-highlights/).
 - **Images**: click an image to see it full screen. Click again or press **Esc** to close it.
-- **When you've finished**: under the article on a computer are the things you're likely to want next: **Save** or **Done**, **Share**, **Recommend**, and coming back to it later. On a phone, it's **Done**, if you opened the article from your Library.
+- **When you've finished**: under the article on a computer are the things you're likely to want next: **Save** or **Done**, **Share**, **Recommend**, and coming back to it later. On a phone, it's **Save** for an article in your feeds, and **Done** for one opened from your Queue or Shelf.
 
 ![Paged mode: the same article flowed into two side-by-side columns, turned a page at a time](../../../assets/screenshots/paged-reader.png)
 
