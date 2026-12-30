@@ -651,7 +651,10 @@
   use:swipe.row
 >
   {#if swipe.offset !== 0}
-    <span class="swipe" class:left={swipe.offset < 0} class:ready={swipe.ready}
+    <span
+      class="swipe"
+      class:left={swipe.offset < 0}
+      class:ready={swipe.ready}
       style:width="{Math.abs(swipe.offset)}px"
     >
       <Icon name={swipe.offset > 0 ? 'folder-plus' : isArchived ? 'inbox' : 'check'} size={18} />
@@ -719,27 +722,27 @@
           {/if}
           <div class="bookmark-meta">
             <span class="meta-main">
-            {#if faviconUrl && tile}<img src={faviconUrl} alt="" class="favicon meta-icon" />{/if}
-            {#if kindLabel}<span class="meta-kind">{kindLabel}</span>{/if}
-            {#if source}<span class="meta-source">{source}</span>{/if}
-            {#if author && author !== source && !(tile && source)}<span class="meta-author"
-                >{author}</span
-              >{/if}
-            {#if progress !== null}
-              <span class="meta-progress">
-                <span class="spine" aria-hidden="true">
-                  <span class="spine-fill" style="width: {Math.round(progress * 100)}%"></span>
+              {#if faviconUrl && tile}<img src={faviconUrl} alt="" class="favicon meta-icon" />{/if}
+              {#if kindLabel}<span class="meta-kind">{kindLabel}</span>{/if}
+              {#if source}<span class="meta-source">{source}</span>{/if}
+              {#if author && author !== source && !(tile && source)}<span class="meta-author"
+                  >{author}</span
+                >{/if}
+              {#if progress !== null}
+                <span class="meta-progress">
+                  <span class="spine" aria-hidden="true">
+                    <span class="spine-fill" style="width: {Math.round(progress * 100)}%"></span>
+                  </span>
+                  {readTimeMinutes
+                    ? formatTimeLeft(readTimeMinutes, progress)
+                    : `${Math.round(progress * 100)}% read`}
                 </span>
-                {readTimeMinutes
-                  ? formatTimeLeft(readTimeMinutes, progress)
-                  : `${Math.round(progress * 100)}% read`}
-              </span>
-            {:else if readTimeMinutes}
-              <span class="meta-read-time">
-                <Icon name="clock" size={12} />
-                {formatReadTime(readTimeMinutes)}
-              </span>
-            {/if}
+              {:else if readTimeMinutes}
+                <span class="meta-read-time">
+                  <Icon name="clock" size={12} />
+                  {formatReadTime(readTimeMinutes)}
+                </span>
+              {/if}
             </span>
             <span class="meta-date">{formatRelativeDate(publishedAt)}</span>
             {#if savedFrom && !selecting}
