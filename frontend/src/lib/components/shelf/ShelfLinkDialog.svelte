@@ -353,7 +353,7 @@
     ? 'Import from the Atmosphere'
     : everything
       ? 'Link to Semble or Margin'
-      : 'Link to the Atmosphere'}
+      : 'Link to Semble, Margin or bookmarks'}
   icon="link"
   description={everything
     ? 'Two apps for sharing what you read. Every save goes into a collection there.'

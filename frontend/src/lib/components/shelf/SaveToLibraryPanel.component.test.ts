@@ -29,6 +29,23 @@ vi.mock('$lib/stores/auth.svelte', () => ({
   auth: { user: { did: 'did:plc:reader' } },
 }));
 
+const { shared, addToShared } = vi.hoisted(() => ({
+  shared: [
+    { subject: 'at://open', name: 'Open one', items: [], info: { canAdd: true } },
+    { subject: 'at://closed', name: 'Closed one', items: [], info: { canAdd: false } },
+    {
+      subject: 'at://has',
+      name: 'Has it',
+      items: [{ urlNormalized: 'https://example.com/a' }],
+      info: { canAdd: true },
+    },
+  ],
+  addToShared: vi.fn(async () => null),
+}));
+vi.mock('$lib/services/readAlong', () => ({ addToShared }));
+vi.mock('$lib/stores/rooms.svelte', () => ({
+  roomsStore: { rooms: shared, load: vi.fn(async () => {}), noteAdded: vi.fn() },
+}));
 vi.mock('$lib/stores/shelf.svelte', () => ({
   shelfStore: {
     collections: [
@@ -193,5 +210,22 @@ describe('SaveToLibraryPanel while the save is landing', () => {
     await vi.waitFor(() =>
       expect(shelfStore.addItems).toHaveBeenCalledWith('c3', [{ rkey: 'r1', url: URL_ }])
     );
+  });
+
+  it('offers the shared collections they may add to, once saved', async () => {
+    open();
+    expect(document.body.textContent).not.toContain('Open one');
+    rows.set(URL_, { rkey: 'r1', url: URL_ });
+    flushSync();
+    expect(document.body.textContent).not.toContain('Closed one');
+    // Already there, and there's no taking it out from here.
+    expect([box('Has it').checked, box('Has it').disabled]).toEqual([true, true]);
+
+    box('Open one').click();
+    flushSync();
+    expect(addToShared).toHaveBeenCalledWith('at://open', { rkey: 'r1', url: URL_ });
+    // It didn't land, so it isn't ticked.
+    await vi.waitFor(() => expect(box('Open one').disabled).toBe(false));
+    expect(box('Open one').checked).toBe(false);
   });
 });

@@ -60,28 +60,6 @@ export async function fetchRoomMembers(collectionUri: string): Promise<string[] 
   return [...new Set(dids)];
 }
 
-/** How many DIDs are reading along with this collection.
- *
- *  The count, not the people: the /rooms index shows a presence marker per row
- *  and has no avatars to fill, so this is one request per room instead of paging
- *  the DID list. Null (not 0) when the lookup fails, so a Constellation outage
- *  shows no marker rather than a confident "nobody is here". */
-export async function fetchRoomMemberCount(collectionUri: string): Promise<number | null> {
-  const params = new URLSearchParams({
-    target: collectionUri,
-    collection: READ_ALONG_NSID,
-    path: SUBJECT_PATH,
-  });
-  try {
-    const res = await fetch(`${CONSTELLATION_BASE}/links/count/distinct-dids?${params}`);
-    if (!res.ok) return null;
-    const data = (await res.json()) as { total?: unknown };
-    return typeof data.total === 'number' ? data.total : null;
-  } catch {
-    return null;
-  }
-}
-
 export interface MyRoom {
   /** the readAlong record's at-uri (delete target) */
   recordUri: string;
@@ -100,7 +78,7 @@ export interface MyRoom {
  *
  *  Null (not []) when the lookup fails, so a PDS blip doesn't read as "you left
  *  every room": callers that paint from cache keep the cached list instead of
- *  clearing it. Same stance as fetchRoomMemberCount. */
+ *  clearing it. Same stance as fetchRoomMembers. */
 export async function fetchMyRooms(did: string, pdsUrl: string): Promise<MyRoom[] | null> {
   const params = new URLSearchParams({
     repo: did,
@@ -306,7 +284,7 @@ async function marginCollectionPageToUri(url: URL): Promise<string | null> {
   return `at://${did}/${MARGIN_COLLECTION_NSID}/${parts[2]}`;
 }
 
-/** Accepts a pasted room link (/rooms?uri=…), a semble.so or margin.at
+/** Accepts a link to a shared collection here (/shelf?shared=…, once /rooms?uri=…), a semble.so or margin.at
  *  collection page, or a bare collection at-uri. */
 export async function resolveRoomInput(input: string): Promise<string | null> {
   const trimmed = input.trim();
@@ -314,7 +292,7 @@ export async function resolveRoomInput(input: string): Promise<string | null> {
   if (trimmed.startsWith('at://')) return parseAtUri(trimmed) ? trimmed : null;
   try {
     const url = new URL(trimmed);
-    const uri = url.searchParams.get('uri');
+    const uri = url.searchParams.get('shared') ?? url.searchParams.get('uri');
     if (uri && uri.startsWith('at://') && parseAtUri(uri)) return uri;
     return (await sembleCollectionPageToUri(url)) ?? (await marginCollectionPageToUri(url));
   } catch {

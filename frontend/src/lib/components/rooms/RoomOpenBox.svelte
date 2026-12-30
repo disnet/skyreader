@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Opening a room from the /rooms index. One field does both jobs, because both
-  // are the same intent: paste a room or collection link, or click in and pick
+  // Opening a shared collection to read along with. One field does both jobs, because both
+  // are the same intent: paste its link, or click in and pick
   // one of your own Semble/Margin collections. A collection you already keep IS
   // a room, so the list you curate elsewhere is the shortest way into one — no
   // trip to semble.so to copy a URL back here.
@@ -23,7 +23,7 @@
   import { integrationLabel } from '$lib/types';
 
   interface Props {
-    /** Collection uris already under "Your rooms" — marked, not hidden: picking
+    /** Those already on the Shelf — marked, not hidden: picking
      *  one here is still the quickest way back in. */
     joinedSubjects: Set<string>;
     onOpen: (uri: string) => void;
@@ -148,7 +148,7 @@
         meta:
           integrationLabel(row.provider) +
           (row.entry.description ? ` · ${row.entry.description}` : ''),
-        note: row.joined ? 'Joined' : null,
+        note: row.joined ? 'On your Shelf' : null,
       });
     }
     return list;
@@ -160,7 +160,7 @@
     if (hiddenCount > 0) return `${hiddenCount} more. Keep typing to narrow.`;
     if (loadingCollections) return 'Loading your collections…';
     if (rows.length === 0 && trimmed.length > 0) {
-      return 'No collection matches. Paste a room link to open one.';
+      return 'No collection matches. Paste a link to open one.';
     }
     return null;
   });
@@ -178,7 +178,7 @@
     const parsed = await resolveRoomInput(typedLink ?? '');
     busy = false;
     if (!parsed) {
-      error = 'That does not look like a room link.';
+      error = 'That doesn’t look like a link to a collection.';
       return;
     }
     error = null;
@@ -191,7 +191,7 @@
   // button inert.
   function onSubmit() {
     if (!trimmed) return;
-    error = 'That does not look like a room link.';
+    error = 'That doesn’t look like a link to a collection.';
   }
 </script>
 

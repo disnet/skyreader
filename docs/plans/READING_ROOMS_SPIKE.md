@@ -9,6 +9,10 @@
 > Design discussion that produced this spike (full-feature decomposition, communities-proposal
 > assessment, private-vs-public fork) is summarized in the Appendix.
 
+> **Dec 2026: rooms are shared collections on the Shelf now.** There's no Rooms page and no "room" in the
+> app's words; the records, the counts and the backend routes below are unchanged. How it works today is
+> in `frontend/.claude/rules/shared-collections.md`.
+
 ## The spike in one paragraph
 
 A public reading room **is a Semble collection** — the collection's at-uri is the room's identity,

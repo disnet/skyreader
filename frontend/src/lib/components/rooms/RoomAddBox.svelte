@@ -1,5 +1,5 @@
 <script lang="ts">
-  // "Add an article" for a room whose collection accepts additions (yours, open,
+  // "Add an article" for a shared collection whose rules let this reader add (yours, open,
   // or one you're a collaborator on — the backend decides, `room.canAdd` reports).
   //
   // One input does both jobs, because both are the same intent: paste a link, or
@@ -15,10 +15,9 @@
   // which is what makes co-curation possible at all — see the room read path's
   // `includeForeign`. See docs/plans/READING_ROOMS_SPIKE.md.
   import RoomCombo, { type ComboRow } from './RoomCombo.svelte';
-  import { api } from '$lib/services/api';
+  import { addToShared } from '$lib/services/readAlong';
   import { matchesTerms, normalize, parseQuery } from '$lib/services/savedSearch';
   import { savesStore } from '$lib/stores/saves.svelte';
-  import { toastStore } from '$lib/stores/toast.svelte';
   import { urlKey } from '$lib/utils/urlKey';
   import type { RoomItem, SavedItem } from '$lib/types';
 
@@ -118,7 +117,7 @@
 
   const hint = $derived(
     trimmed.length >= MIN_QUERY && rows.length === 0
-      ? 'Nothing in your library matches. Paste a link to add it.'
+      ? 'None of your saves match. Paste a link to add it.'
       : null
   );
 
@@ -130,39 +129,17 @@
     const url = key === URL_KEY ? typedUrl : saved?.url;
     if (!url) return;
     busy = true;
-    try {
-      const { item } = await api.addRoomItem(
-        collectionUri,
-        saved
-          ? {
-              url: saved.url,
-              title: saved.title,
-              description: saved.description,
-              author: saved.author,
-              publishedAt: saved.publishedAt,
-            }
-          : { url }
-      );
-      onAdded(item);
-      // The row lands at the end of the room's unread pile, which can be below
-      // the fold, so the toast is the confirmation.
-      toastStore.update(toastStore.add('Added to the room'), 'success');
-      query = '';
-    } catch (error) {
-      const message =
-        error instanceof Error && /not open/i.test(error.message)
-          ? 'This room is not open for additions'
-          : 'Could not add the article';
-      toastStore.update(toastStore.add(message), 'error');
-    } finally {
-      busy = false;
-    }
+    const item = await addToShared(collectionUri, saved ?? { url });
+    busy = false;
+    if (!item) return;
+    onAdded(item);
+    query = '';
   }
 </script>
 
 <RoomCombo
   bind:value={query}
-  placeholder="Add an article: paste a link, or search your library"
+  placeholder="Add an article: paste a link, or search your saves"
   icon="plus"
   idPrefix="room-add"
   {rows}

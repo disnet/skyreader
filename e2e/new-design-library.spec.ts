@@ -61,6 +61,9 @@ test('the Queue is cards, each day named over its first', async ({
   await expect(finished).toHaveCount(3);
 });
 
+// Not the ones to read along with, under them.
+const OWN_PILE = '[aria-label="Collections"] .pile';
+
 const pile = (page: Page, name: string) =>
   page.locator('.piles li').filter({ has: page.locator('.name', { hasText: name }) });
 
@@ -106,9 +109,9 @@ test('collections are piles, in an order the reader sets', async ({
     );
   await page.goto('/shelf');
   await onTheGround(page);
-  const names = page.locator('.pile .name');
+  const names = page.locator(`${OWN_PILE} .name`);
   await expect(names).toHaveText(['Everything', 'Birds', 'Rivers', 'Maps', 'Kept']);
-  await expect(page.locator('.pile .count')).toHaveText([
+  await expect(page.locator(`${OWN_PILE} .count`)).toHaveText([
     '3 saves',
     '1 save',
     'Empty',
@@ -163,7 +166,7 @@ test('a pile opens into its pieces, and Shelf goes back', async ({
   await page.goto('/shelf');
   const cards = page.locator('.shelf-card');
   const title = page.getByRole('heading', { level: 1 });
-  await expect(page.locator('.pile')).toHaveCount(5);
+  await expect(page.locator(OWN_PILE)).toHaveCount(5);
   await expect(cards).toHaveCount(0);
 
   await pile(page, 'Kept').locator('.pile').click();
@@ -199,7 +202,7 @@ test('a pile opens into its pieces, and Shelf goes back', async ({
   await expect(title).toHaveText('Everything');
   await expect(cards).toHaveCount(3);
   await page.goto('/shelf?collection=3kshelfgone00');
-  await expect(page.locator('.pile')).toHaveCount(5);
+  await expect(page.locator(OWN_PILE)).toHaveCount(5);
   await expect(page).toHaveURL(/\/shelf$/);
 });
 
@@ -211,7 +214,7 @@ test('Find on the Shelf looks through collections and pieces', async ({
   await page.goto('/shelf');
   const find = page.getByRole('searchbox', { name: 'Find on your Shelf' });
   await find.fill('mo');
-  await expect(page.locator('.pile')).toHaveCount(0);
+  await expect(page.locator(OWN_PILE)).toHaveCount(0);
   await expect(page.locator('.shelf-card')).toHaveText([/Moss/]);
 
   await find.fill('riv');
@@ -222,7 +225,7 @@ test('Find on the Shelf looks through collections and pieces', async ({
   // Back at the piles, not at what was looked for.
   await page.locator('.up').click();
   await expect(find).toHaveValue('');
-  await expect(page.locator('.pile')).toHaveCount(5);
+  await expect(page.locator(OWN_PILE)).toHaveCount(5);
 });
 
 test('a pile’s menu edits and deletes its collection', async ({ authedPage: page, testUser }) => {
@@ -248,7 +251,7 @@ test('a pile’s menu edits and deletes its collection', async ({ authedPage: pa
   await page.getByRole('menuitem', { name: 'Delete collection' }).click();
   await expect(pile(page, 'Rivers')).toHaveCount(0);
   expect(asked).toContain('“Rivers”');
-  await expect(page.locator('.pile')).toHaveCount(4);
+  await expect(page.locator(OWN_PILE)).toHaveCount(4);
 });
 
 test('the piles are there in a narrow window too, and what is typed goes with it', async ({
@@ -258,18 +261,18 @@ test('the piles are there in a narrow window too, and what is typed goes with it
   await seedPiles(testUser);
   await page.setViewportSize({ width: 800, height: 900 });
   await page.goto('/shelf');
-  await expect(page.locator('.pile')).toHaveCount(5);
+  await expect(page.locator(OWN_PILE)).toHaveCount(5);
   // Both widths show what was found, and then the piles again.
   const find = page.getByRole('searchbox', { name: 'Find on your Shelf' });
   await find.fill('riv');
   const found = page.getByRole('button', { name: /^Rivers/ });
   await expect(found).toBeVisible();
-  await expect(page.locator('.pile')).toHaveCount(0);
+  await expect(page.locator(OWN_PILE)).toHaveCount(0);
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect(found).toBeVisible();
-  await expect(page.locator('.pile')).toHaveCount(0);
+  await expect(page.locator(OWN_PILE)).toHaveCount(0);
   await find.fill('');
-  await expect(page.locator('.pile')).toHaveCount(5);
+  await expect(page.locator(OWN_PILE)).toHaveCount(5);
 });
 
 test('the piles wait for the first load, rather than say there are none', async ({
@@ -290,7 +293,7 @@ test('the piles wait for the first load, rather than say there are none', async 
   await expect(page.getByRole('button', { name: 'New collection' })).toHaveCount(0);
   await expect(page.locator('.shelf-card')).toHaveCount(0);
   answer();
-  await expect(page.locator('.pile')).toHaveCount(5);
+  await expect(page.locator(OWN_PILE)).toHaveCount(5);
 });
 
 test('with no collections yet, the Shelf is what’s on it', async ({
@@ -304,7 +307,7 @@ test('with no collections yet, the Shelf is what’s on it', async ({
   });
   await page.goto('/shelf');
   await expect(page.locator('.shelf-card')).toHaveCount(1);
-  await expect(page.locator('.pile')).toHaveCount(0);
+  await expect(page.locator(OWN_PILE)).toHaveCount(0);
   await page.getByRole('button', { name: 'New collection' }).click();
   await page.getByPlaceholder('Collection name').fill('Birds');
   // Twice is once.
@@ -316,7 +319,7 @@ test('with no collections yet, the Shelf is what’s on it', async ({
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Birds');
   await page.locator('.up').click();
-  await expect(page.locator('.pile .name')).toHaveText(['Everything', 'Birds']);
+  await expect(page.locator(`${OWN_PILE} .name`)).toHaveText(['Everything', 'Birds']);
   expect(made).toBe(1);
 });
 

@@ -5,7 +5,6 @@ import {
   collectionPageLink,
   ownCollectionHref,
   fetchMyRooms,
-  fetchRoomMemberCount,
   fetchRoomMembers,
   resolveRoomInput,
   scanReadAlongs,
@@ -45,7 +44,7 @@ describe('resolveRoomInput', () => {
   });
 
   it('extracts the uri param from a room link', async () => {
-    const link = `https://skyreader.app/rooms?uri=${encodeURIComponent(COLLECTION_URI)}`;
+    const link = `https://skyreader.app/shelf?shared=${encodeURIComponent(COLLECTION_URI)}`;
     expect(await resolveRoomInput(link)).toBe(COLLECTION_URI);
   });
 
@@ -156,44 +155,6 @@ describe('fetchRoomMembers', () => {
       .mockResolvedValueOnce(new Response('nope', { status: 503 }));
     vi.stubGlobal('fetch', fetchMock);
     expect(await fetchRoomMembers(COLLECTION_URI)).toEqual(['did:plc:a']);
-  });
-});
-
-describe('fetchRoomMemberCount', () => {
-  it('asks Constellation for distinct joiners of this collection', async () => {
-    const fetchMock = vi.fn(
-      async (_input: string) => new Response(JSON.stringify({ total: 4 }), { status: 200 })
-    );
-    vi.stubGlobal('fetch', fetchMock);
-    expect(await fetchRoomMemberCount(COLLECTION_URI)).toBe(4);
-    const url = new URL(fetchMock.mock.calls[0]![0]);
-    expect(url.pathname).toBe('/links/count/distinct-dids');
-    expect(url.searchParams.get('target')).toBe(COLLECTION_URI);
-    expect(url.searchParams.get('collection')).toBe('app.skyreader.reading.readAlong');
-    expect(url.searchParams.get('path')).toBe('.subject');
-  });
-
-  it('reports null, not zero, when the lookup fails', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => new Response('nope', { status: 500 }))
-    );
-    expect(await fetchRoomMemberCount(COLLECTION_URI)).toBeNull();
-
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => {
-        throw new Error('offline');
-      })
-    );
-    expect(await fetchRoomMemberCount(COLLECTION_URI)).toBeNull();
-
-    // A well-formed response with no usable total is the same non-answer.
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => new Response(JSON.stringify({}), { status: 200 }))
-    );
-    expect(await fetchRoomMemberCount(COLLECTION_URI)).toBeNull();
   });
 });
 

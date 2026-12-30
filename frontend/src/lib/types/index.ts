@@ -1512,6 +1512,15 @@ export interface ShelfCollectionItem {
   addedAt: number;
 }
 
+/** Where a collection someone reads along with lies on their Shelf (`shelfStore.shared`). */
+export interface ShelfSharedPlace {
+  /** the Semble/Margin collection's at-uri */
+  uri: string;
+  /** on the same scale as a collection's; null goes last */
+  position: number | null;
+  pinned: boolean;
+}
+
 export interface ShelfCollection {
   id: string;
   name: string;
@@ -1636,8 +1645,9 @@ export interface FollowLinksResponse {
   } | null;
 }
 
-// Reading Rooms (spike): a room IS a Semble/Margin collection, resolved by the
-// backend's backing read path. See docs/plans/READING_ROOMS_SPIKE.md.
+// Shared collections. The code calls one a room, as it was once called in the app: a
+// Semble/Margin collection, resolved by the backend's backing read path. See
+// docs/plans/READING_ROOMS_SPIKE.md.
 export interface RoomItem {
   url: string;
   urlNormalized: string;
@@ -1649,6 +1659,8 @@ export interface RoomItem {
   /** when this article joined the collection (ISO), off its membership record;
    *  absent on a record that carries no timestamp */
   addedAt?: string;
+  /** the DID that added it; absent on a copy cached before it was sent */
+  addedBy?: string;
   /** COUNT(DISTINCT reader) of reads made through this room's surface */
   readCount: number;
   readByMe: boolean;
@@ -1663,6 +1675,8 @@ export interface RoomInfo {
   /** whether this reader may add articles: the collection is theirs, open, or
    *  lists them as a collaborator (the backend enforces it too) */
   canAdd: boolean;
+  /** whether anyone may; absent on a copy cached before it was sent */
+  open?: boolean;
   /** false = the stored list is not yet the whole collection (a big room still
    *  filling in, or a member that failed transiently); it fills in on later opens */
   complete: boolean;

@@ -35,7 +35,7 @@ a collection is, which has its own link; `returnPath` per page). Unlinked it's a
 (saves are private, so nothing more is said); it opens `shelf/ShelfLinkDialog` with `everything`,
 which enables the backing (`POST /api/saved/backing`, default name "Skyreader Queue") and starts
 the background copy. Linked, it names the collection, the copy's progress (Pause / Resume / Copy
-them in) or the last sync, **Open as room** and **Unlink** (back to private). The private
+them in) or the last sync, **Who's reading along** (`shared-collections.md`) and **Unlink** (back to private). The private
 Atmospheric backup (`backing.provider` `'skyreader'`) has no off switch; its progress,
 `library/SpaceBackupStatus`, shows in Settings → Saved articles, which links to `/saved?backing`
 (opens the dialog when unlinked). `settings/SaveBackingPicker` is now only the first-run empty

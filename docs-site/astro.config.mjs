@@ -5,6 +5,8 @@ import starlight from '@astrojs/starlight';
 // https://astro.build/config
 export default defineConfig({
   site: 'https://docs.skyreader.app',
+  // Pages that have moved, for links already out there.
+  redirects: { '/guide/reading-rooms/': '/guide/shared-collections/' },
   integrations: [
     starlight({
       title: 'Skyreader',
@@ -45,7 +47,7 @@ export default defineConfig({
             { slug: 'guide/search' },
             { slug: 'guide/saved-searches' },
             { slug: 'guide/sharing-and-your-linkblog' },
-            { slug: 'guide/reading-rooms' },
+            { slug: 'guide/shared-collections' },
             { slug: 'guide/from-your-follows' },
             { slug: 'guide/other-reader-apps' },
             { slug: 'guide/keyboard-shortcuts' },

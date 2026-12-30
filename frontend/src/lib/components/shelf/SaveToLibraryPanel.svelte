@@ -83,7 +83,11 @@
   import { newDesign } from '$lib/stores/newDesign.svelte';
   import { shelfStore } from '$lib/stores/shelf.svelte';
   import { savedWatchesStore } from '$lib/stores/savedWatches.svelte';
+  import { roomsStore, type JoinedRoom } from '$lib/stores/rooms.svelte';
+  import { addToShared } from '$lib/services/readAlong';
+  import { urlKey } from '$lib/utils/urlKey';
   import type { SavedItem, ShelfCollection } from '$lib/types';
+  import { sharedByOthers } from './pile';
   import { pinnedFirst } from '$lib/utils/shelf';
 
   interface Props {
@@ -166,6 +170,28 @@
       : shelfStore.collections;
     return pinnedFirst(matching);
   });
+  // Others' that this reader may add to. It's public, and there's no taking it out here.
+  let pageKey = $derived(save?.url && save.source !== 'upload' ? urlKey(save.url) : null);
+  let open = $derived.by(() => {
+    if (!pageKey) return [];
+    const q = filter.trim().toLowerCase();
+    return sharedByOthers(roomsStore.rooms, shelfStore.collections).filter(
+      (r) => r.info.canAdd && (r.name ?? '').toLowerCase().includes(q)
+    );
+  });
+  const inShared = (r: JoinedRoom) => r.items.some((i) => i.urlNormalized === pageKey);
+
+  async function share(r: JoinedRoom, input: HTMLInputElement) {
+    if (busy || !save) return;
+    working++;
+    try {
+      const item = await addToShared(r.subject, save);
+      if (item) roomsStore.noteAdded(r.subject, item);
+    } finally {
+      working--;
+      input.checked = roomsStore.rooms.some((now) => now.subject === r.subject && inShared(now));
+    }
+  }
   let canFile = $derived(canPick && shelfStore.canWrite && !busy);
 
   // The save landed: file it as ticked.
@@ -356,6 +382,7 @@
 
   onMount(() => {
     void shelfStore.load();
+    void roomsStore.load();
     // Into the panel, so the keyboard starts where the choices are.
     void tick().then(() => panelEl?.focus({ preventScroll: true }));
     if (inline) return;
@@ -460,7 +487,7 @@
           bind:value={filter}
         />
       {/if}
-      {#if collections.length > 0}
+      {#if collections.length > 0 || open.length > 0}
         <ul class="list">
           {#each collections as collection (collection.id)}
             {@const held = holds(collection)}
@@ -481,6 +508,22 @@
                 {/if}
                 {#if full}<span class="hint">Full</span>{/if}
                 <span class="count">{collection.items.length.toLocaleString()}</span>
+              </label>
+            </li>
+          {/each}
+          {#each open as r (r.subject)}
+            {@const held = inShared(r)}
+            <li>
+              <label class="row">
+                <input
+                  type="checkbox"
+                  checked={held}
+                  disabled={!canFile || held}
+                  onchange={(e) => share(r, e.currentTarget)}
+                />
+                <span class="name">{r.name ?? 'Untitled'}</span>
+                <span class="hint">Public</span>
+                <span class="count">{r.items.length.toLocaleString()}</span>
               </label>
             </li>
           {/each}

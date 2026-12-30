@@ -132,7 +132,7 @@ test.describe('Queue backing line', () => {
     await expect(line).toContainText('Linked to Semble · Reading queue, public.');
     await expect(line).toContainText('Synced 4m ago.');
     await expect(line.getByRole('button', { name: 'Unlink' })).toBeVisible();
-    await expect(line.getByRole('link', { name: 'Open as room' })).toBeVisible();
+    await expect(line.getByRole('link', { name: 'Who’s reading along' })).toBeVisible();
   });
 
   test('reopens the dialog on return from granting a permission', async ({ authedPage: page }) => {

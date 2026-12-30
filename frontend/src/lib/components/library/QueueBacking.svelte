@@ -45,6 +45,7 @@
   import { formatResumeAt } from '$lib/utils/backingExport';
   import { formatRelativeTime } from '$lib/utils/date';
   import { integrationLabel } from '$lib/types';
+  import { sharedPath } from '$lib/utils/viewNav';
   import { LINK_SAVES_HINT } from '$lib/constants/publicApps';
 
   // The page this line is on, where a provider's grant comes back to (with
@@ -237,9 +238,7 @@
           onclick={() => refreshCopy('copyLibrary')}>Copy them in</button
         >
       {/if}
-      <a class="text-btn" href={`/rooms?uri=${encodeURIComponent(linked.collectionUri)}`}>
-        Open as room
-      </a>
+      <a class="text-btn" href={sharedPath(linked.collectionUri)}> Who’s reading along </a>
       <button class="text-btn" onclick={unlink} disabled={busy || !syncStore.isOnline}
         >Unlink</button
       >

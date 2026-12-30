@@ -17,7 +17,7 @@ Yes. Skyreader can sync NetNewsWire, Reeder, ReadKit, Unread and other apps that
 
 ## Is my reading public?
 
-No. Read state, saves, highlights, and notes are private to you. A few things are public by your choice: your linkblog (that's its point), recommends, the reading rooms you join, and anything you publish, sync or back externally. [Your data](/your-data/) has the complete list.
+No. Read state, saves, highlights, and notes are private to you. A few things are public by your choice: your linkblog (that's its point), recommends, the collections you share or read along with, and anything you publish, sync or back externally. [Your data](/your-data/) has the complete list.
 
 ## Why does Skyreader ask for permission when I turn something on?
 

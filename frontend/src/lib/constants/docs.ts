@@ -21,7 +21,7 @@ export const docsPages = {
   shelfCollections: '/guide/your-library/#linking-to-an-atmospheric-collection',
   shelfBookmarks: '/guide/your-library/#linking-to-your-atmospheric-bookmarks',
   sharingAndLinkblog: '/guide/sharing-and-your-linkblog/',
-  readingRooms: '/guide/reading-rooms/',
+  sharedCollections: '/guide/shared-collections/',
   otherApps: '/guide/other-reader-apps/',
   notesApps: '/guide/notes-and-reference-managers/',
   aiApps: '/guide/ai-apps/',

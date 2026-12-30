@@ -76,6 +76,7 @@ describe('/api/shelf/collections', () => {
   beforeEach(async () => {
     await env.DB.prepare('DELETE FROM shelf_collection_items').run();
     await env.DB.prepare('DELETE FROM shelf_collections').run();
+    await env.DB.prepare('DELETE FROM shelf_shared').run();
     await env.DB.prepare('DELETE FROM saved_articles').run();
     await env.DB.prepare('DELETE FROM sessions').run();
     await env.DB.prepare('DELETE FROM users').run();
@@ -452,5 +453,55 @@ describe('/api/shelf/collections', () => {
 
     expect((await call('DELETE', `/api/saved/${R1}`)).status).toBe(200);
     expect((await list())[0].items.map((i) => i.rkey)).toEqual([R2]);
+  });
+
+  describe('collections read along with', () => {
+    const URI = 'at://did:plc:priya/network.cosmik.collection/3kshared00001';
+    const places = async () => (await call('GET', '/api/shelf/collections')).body.shared;
+
+    it('keeps one in its place among the reader’s own, and its pin', async () => {
+      await call('POST', '/api/shelf/collections', { id: C1, name: 'One' });
+      await call('POST', '/api/shelf/collections', { id: C2, name: 'Two' });
+      expect(await places()).toEqual([]);
+
+      expect((await call('PUT', '/api/shelf/collections', { ids: [C2, URI, C1] })).status).toBe(
+        200
+      );
+      expect((await list()).map((c) => c.id)).toEqual([C2, C1]);
+      expect(await places()).toEqual([{ uri: URI, position: 1, pinned: true }]);
+
+      await call('PUT', '/api/shelf/shared', { uri: URI, pinned: false });
+      expect(await places()).toEqual([{ uri: URI, position: 1, pinned: false }]);
+    });
+
+    it('puts a new collection after them', async () => {
+      await call('POST', '/api/shelf/collections', { id: C1, name: 'One' });
+      await call('PUT', '/api/shelf/collections', { ids: [C1, URI] });
+      await call('POST', '/api/shelf/collections', { id: C2, name: 'Two' });
+      expect((await list()).map((c) => c.position)).toEqual([0, 2]);
+    });
+
+    it('pins one with no place yet, and nobody else sees it', async () => {
+      await call('PUT', '/api/shelf/shared', { uri: URI, pinned: false });
+      expect(await places()).toEqual([{ uri: URI, position: null, pinned: false }]);
+      const others = await env.DB.prepare(
+        'SELECT COUNT(*) AS n FROM shelf_shared WHERE user_did = ?'
+      )
+        .bind(OTHER_DID)
+        .first<{ n: number }>();
+      expect(others?.n).toBe(0);
+    });
+
+    it('takes only a Semble or Margin collection, and a session', async () => {
+      const post = `at://did:plc:priya/app.bsky.feed.post/3kshared00001`;
+      expect((await call('PUT', '/api/shelf/shared', { uri: post, pinned: true })).status).toBe(
+        400
+      );
+      expect((await call('PUT', '/api/shelf/shared', { uri: URI })).status).toBe(400);
+      expect((await call('PUT', '/api/shelf/collections', { ids: [post] })).status).toBe(400);
+      expect(
+        (await call('PUT', '/api/shelf/shared', { uri: URI, pinned: true }, { auth: false })).status
+      ).toBe(401);
+    });
   });
 });

@@ -40,12 +40,9 @@ const {
   readRoomSnapshot,
   readRoomSnapshots,
   writeRoomSnapshot,
-  readMyRoomsCache,
-  writeMyRoomsCache,
   readFeaturedCache,
   writeFeaturedCache,
   readPresenceCache,
-  readRoomPresence,
   writeRoomPresence,
 } = await import('./roomCache');
 const { FEATURED_ROOM_URIS } = await import('./rooms');
@@ -120,20 +117,6 @@ describe('room snapshots', () => {
 });
 
 describe('index caches', () => {
-  it('keeps your rooms to your account', async () => {
-    await writeMyRoomsCache(ME, [
-      {
-        recordUri: 'at://did:plc:me/x/1',
-        subject: ROOM_A,
-        name: 'A',
-        description: null,
-        link: null,
-      },
-    ]);
-    expect(await readMyRoomsCache(ME)).toHaveLength(1);
-    expect(await readMyRoomsCache('did:plc:someone-else')).toBeNull();
-  });
-
   it('drops cached featured rooms that are no longer featured', async () => {
     await writeFeaturedCache([
       { subject: FEATURED_ROOM_URIS[0], name: 'Still featured', description: null, link: null },
@@ -151,15 +134,15 @@ describe('index caches', () => {
 describe('presence cache', () => {
   it('caches counts but not failed lookups', async () => {
     await writeRoomPresence({ [ROOM_A]: { total: 4 }, [ROOM_B]: { total: null } });
-    expect((await readRoomPresence(ROOM_A))?.total).toBe(4);
-    expect(await readRoomPresence(ROOM_B)).toBeNull();
+    expect((await readPresenceCache())[ROOM_A]?.total).toBe(4);
+    expect((await readPresenceCache())[ROOM_B]).toBeUndefined();
   });
 
   it('keeps the readers a room-page visit stored when the index refreshes the count', async () => {
     await writeRoomPresence({ [ROOM_A]: { total: 2, readers: [reader('a'), reader('b')] } });
     // The index asks for the count alone; that must not wipe the avatar row.
     await writeRoomPresence({ [ROOM_A]: { total: 3 } });
-    const cached = await readRoomPresence(ROOM_A);
+    const cached = (await readPresenceCache())[ROOM_A];
     expect(cached?.total).toBe(3);
     expect(cached?.readers?.map((r) => r.did)).toEqual(['did:plc:a', 'did:plc:b']);
   });
@@ -167,13 +150,13 @@ describe('presence cache', () => {
   it('empties the avatar row for a room that really has nobody', async () => {
     await writeRoomPresence({ [ROOM_A]: { total: 2, readers: [reader('a'), reader('b')] } });
     await writeRoomPresence({ [ROOM_A]: { total: 0, readers: [] } });
-    expect((await readRoomPresence(ROOM_A))?.readers).toEqual([]);
+    expect((await readPresenceCache())[ROOM_A]?.readers).toEqual([]);
   });
 
   it('stores the readers as drawn, only as many as the row shows', async () => {
     const many = Array.from({ length: 40 }, (_, i) => reader(`r${i}`));
     await writeRoomPresence({ [ROOM_A]: { total: many.length, readers: many } });
-    const cached = await readRoomPresence(ROOM_A);
+    const cached = (await readPresenceCache())[ROOM_A];
     expect(cached?.total).toBe(40);
     expect(cached?.readers).toHaveLength(12);
     expect(cached?.readers?.[0]).toEqual({ did: 'did:plc:r0', handle: 'r0.bsky.social' });
@@ -183,7 +166,7 @@ describe('presence cache', () => {
     await writeRoomPresence({ [ROOM_A]: { total: 4 } });
     const stored = metadata.get('rooms.index.presence') as Record<string, { cachedAt: number }>;
     stored[ROOM_A].cachedAt = Date.now() - 8 * 24 * 60 * 60 * 1000;
-    expect(await readRoomPresence(ROOM_A)).toBeNull();
+    expect((await readPresenceCache())[ROOM_A]).toBeUndefined();
   });
 
   it('keeps the blob bounded, newest readings first', async () => {

@@ -84,7 +84,7 @@ What's true, to get right every time:
   their public bookmarks with one tag. Never say that saves are public on the PDS.
 - A highlight is private until the reader publishes it to Margin, or quotes it in something public: a
   Bluesky post, a linkblog post or a Semble connection.
-- Linkblog posts, recommends and joining a reading room are always public.
+- Linkblog posts, recommends, a collection the reader shares, and reading along with one are always public.
 
 The details and limits are in `docs-site/src/content/docs/your-data.md`, which has to stay true as well.
 

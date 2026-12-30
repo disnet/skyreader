@@ -180,4 +180,31 @@ describe('roomsStore caching', () => {
       expect(cached.readCount).toBe(1);
     });
   });
+
+  it('keeps a collection joined while the list was loading, and drops one left', async () => {
+    joinedCache = [ROOM_A];
+    seedSnapshot(ROOM_A, 'Cached A');
+    let release: (rooms: Array<{ subject: string }>) => void = () => {};
+    fetchMyRooms.mockReturnValue(new Promise((resolve) => (release = resolve)));
+    api.getRoom.mockImplementation(async (uri: string) => room(uri, 'Fresh'));
+
+    const store = await freshStore();
+    const loading = store.load();
+    await vi.waitFor(() => expect(store.ready).toBe(true));
+    store.noteLeft(ROOM_A);
+    store.noteJoined(room(ROOM_B, 'Just joined'));
+    release([{ subject: ROOM_A }]);
+    await loading;
+    expect(store.rooms.map((r) => r.name)).toEqual(['Just joined']);
+    expect(joinedCache).toEqual([ROOM_B]);
+  });
+
+  it('is ready without a local store', async () => {
+    roomCache.readJoinedRoomsCache.mockRejectedValueOnce(new Error('no IndexedDB'));
+    fetchMyRooms.mockResolvedValue([{ subject: ROOM_A }]);
+    api.getRoom.mockImplementation(async (uri: string) => room(uri, 'Fresh'));
+    const store = await freshStore();
+    await store.load();
+    expect(store.rooms.map((r) => r.name)).toEqual(['Fresh']);
+  });
 });

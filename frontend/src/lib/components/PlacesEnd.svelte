@@ -15,7 +15,6 @@
   import { canUseSearch } from '$lib/utils/search';
 
   let menuLinks = $derived<{ label: string; href: string; icon: IconName }[]>([
-    { label: 'Rooms', href: '/rooms', icon: 'book-open' },
     ...(preferences.linkblogDisabled
       ? []
       : [{ label: 'Linkblog', href: '/linkblog', icon: 'share' as const }]),

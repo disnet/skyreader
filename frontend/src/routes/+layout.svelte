@@ -86,10 +86,10 @@
       goto('/', { replaceState: true });
       return;
     }
-    // The query string rides along: a room link is /rooms?uri=…, and the point
-    // of sending someone through sign-in is to land them back in that room.
+    // The query string rides along: a shared collection's link is
+    // /shelf?shared=…, and sign-in has to land whoever was sent it back there.
     // Re-serialized so every value is percent-encoded: the backend refuses a
-    // returnUrl with a raw `//` in it (a hand-typed ?uri=at://…).
+    // returnUrl with a raw `//` in it (a hand-typed ?shared=at://…).
     const query = new URLSearchParams($page.url.search).toString();
     const returnUrl = query ? `${pathname}?${query}` : pathname;
     goto(`/auth/login?returnUrl=${encodeURIComponent(returnUrl)}`, { replaceState: true });

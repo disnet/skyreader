@@ -132,10 +132,10 @@ export const harnesses: HarnessEntry[] = [
   },
   {
     slug: 'rooms',
-    title: 'Rooms',
+    title: 'Shared collections',
     description:
-      'The search-and-pick field shared by the room opener and the article adder, plus the thumbnail fronting every row — a cover, a mosaic of what a room holds, and every rung of the fallback.',
-    components: ['RoomCombo', 'RoomCover'],
+      'The search-and-pick field that opens a shared collection, and adds to one, and the faces of who reads along.',
+    components: ['RoomCombo', 'Faces'],
   },
   {
     slug: 'feed',

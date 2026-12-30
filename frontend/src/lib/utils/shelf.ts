@@ -1,4 +1,4 @@
-import type { SavedItem } from '$lib/types';
+import type { RoomItem, SavedItem } from '$lib/types';
 import { decodeEntities } from './entities';
 import { savedAtMs } from './savedPile';
 
@@ -69,6 +69,9 @@ export interface ShelfEntry {
   progress: number | null;
   /** epoch ms of the newest Semble connection someone drew off it, 0 when none */
   connectedAt?: number;
+  /** The piece as a shared collection holds it. Its `save` has no rkey unless it's
+   *  this reader's too. */
+  shared?: RoomItem;
 }
 
 /** Title (else URL/domain), lowercased and stripped of a leading article. */

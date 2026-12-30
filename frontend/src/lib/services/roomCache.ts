@@ -16,7 +16,7 @@
 
 import { db, getMetadata, setMetadata, type RoomSnapshotEntry } from '$lib/services/db';
 import { safePut } from '$lib/services/safeDb.svelte';
-import { FEATURED_ROOM_URIS, type MyRoom, type RoomListing } from '$lib/services/rooms';
+import { FEATURED_ROOM_URIS, type RoomListing } from '$lib/services/rooms';
 import type { BlueskyProfile, RoomInfo } from '$lib/types';
 
 /** Cache owner when no account DID is known. Rooms is an account surface, so
@@ -31,7 +31,6 @@ export const ANON_ROOM_DID = 'anon';
 const MAX_SNAPSHOT_AGE = 30 * 24 * 60 * 60 * 1000;
 
 const JOINED_KEY = 'rooms.joined';
-const MINE_KEY = 'rooms.index.mine';
 const FEATURED_KEY = 'rooms.index.featured';
 const PRESENCE_KEY = 'rooms.index.presence';
 
@@ -110,30 +109,10 @@ export async function writeJoinedRoomsCache(did: string, subjects: string[]): Pr
   await setMetadata<JoinedCache>(JOINED_KEY, { did, subjects });
 }
 
-// --- /rooms index lists ---------------------------------------------------
-
-/** A row of the "Your rooms" list, as the index renders it. */
-export type MyRoomListing = MyRoom & RoomListing;
-
-interface MineCache {
-  did: string;
-  rooms: MyRoomListing[];
-}
+// --- collections to suggest ---------------------------------------------------
 
 interface FeaturedCache {
   rooms: RoomListing[];
-}
-
-/** The rooms this reader had joined at last look, described. Null for another
- *  account's cache — your rooms are never someone else's. */
-export async function readMyRoomsCache(did: string): Promise<MyRoomListing[] | null> {
-  const cached = await getMetadata<MineCache>(MINE_KEY);
-  if (!cached || cached.did !== did || !Array.isArray(cached.rooms)) return null;
-  return cached.rooms;
-}
-
-export async function writeMyRoomsCache(did: string, rooms: MyRoomListing[]): Promise<void> {
-  await setMetadata<MineCache>(MINE_KEY, { did, rooms });
 }
 
 /** The featured listings, filtered to what's featured *now*: the list is a
@@ -191,10 +170,6 @@ function freshEntries(cache: PresenceCache | null): PresenceCache {
 /** Every room we hold a live presence reading for. */
 export async function readPresenceCache(): Promise<PresenceCache> {
   return freshEntries(await getMetadata<PresenceCache>(PRESENCE_KEY));
-}
-
-export async function readRoomPresence(subject: string): Promise<RoomPresence | null> {
-  return (await readPresenceCache())[subject] ?? null;
 }
 
 /** Merge readings into the cache. A reading with no `readers` (the index's
