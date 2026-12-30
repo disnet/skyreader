@@ -588,9 +588,8 @@ test.describe('Adding sources', () => {
     await authedPage.locator('button.add-trigger').first().click();
     const modal = authedPage.locator('.modal');
     await expect(modal).toBeVisible({ timeout: 5_000 });
-    await modal.getByRole('tab', { name: /Website/ }).click();
-    await modal.getByLabel('Website or feed URL').fill('commonplace.example.com');
-    await modal.locator('button.add-btn', { hasText: 'Add' }).click();
+    await modal.getByLabel('A link, a website or an @name').fill('commonplace.example.com');
+    await modal.getByRole('button', { name: 'Follow', exact: true }).click();
     await expect(modal.getByText('Multiple feeds found')).toBeVisible();
     await authedPage.evaluate(() => document.fonts.ready);
     await shootElement(authedPage, modal, 'add-feed.png');

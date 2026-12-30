@@ -9,7 +9,7 @@ No. You need an Atmosphere account, from any provider. If you use Bluesky, you a
 
 ## Is Skyreader free?
 
-Yes, while Skyreader is in beta. The free plan is meant to be genuinely usable: up to 100 feeds, 100 saved links a month, highlights, the daily magazine, the linkblog and offline reading. The [Supporter plan](/supporter/) raises the limits and adds newsletters by email, search, and PDFs and books.
+Yes, while Skyreader is in beta. The free plan is meant to be genuinely usable: up to 100 feeds, 100 saved links a month, highlights, the daily magazine, the linkblog and offline reading. The [Supporter plan](/supporter/) raises the limits and adds newsletters by email, search across everything you've read, and PDFs and books.
 
 ## Can I keep using my RSS app?
 

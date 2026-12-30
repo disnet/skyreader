@@ -45,7 +45,7 @@
   <section class="save-first" aria-labelledby="first-run-save-title">
     <h2 id="first-run-save-title">Save something to read</h2>
     <p class="lede">Paste a link to any article to read it later.</p>
-    <SaveLinkPanel inline />
+    <SaveLinkPanel />
     <p class="save-anywhere">
       {#if saveAnywhereIsExtension}
         Easily save from anywhere with the

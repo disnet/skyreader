@@ -359,7 +359,7 @@ test.describe('highlight review', () => {
       )
       .toBeGreaterThan(0);
 
-    await bar.getByRole('link', { name: 'Highlights' }).click();
+    await bar.getByRole('link', { name: 'Shelf' }).click();
     await expect(authedPage).toHaveURL(/\/highlights$/);
   });
 

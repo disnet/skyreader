@@ -17,6 +17,7 @@
   import { subscriptionsStore } from '$lib/stores/subscriptions.svelte';
   import { itemLabelsStore } from '$lib/stores/itemLabels.svelte';
   import { savesStore } from '$lib/stores/saves.svelte';
+  import { resolveReaderItem } from '$lib/utils/readerLink';
   import { savedConnectionsStore } from '$lib/stores/savedConnections.svelte';
   import { savedWatchesStore } from '$lib/stores/savedWatches.svelte';
   import { savedSearchStore } from '$lib/stores/savedSearch.svelte';
@@ -90,10 +91,17 @@
   $effect(() => {
     const key = savesStore.pendingOpenKey;
     if (!key) return;
-    const item = feedViewStore.savedItems.find((i) => i.key === key);
+    // One that's done, or further down than what's loaded, isn't in the list.
+    const item =
+      feedViewStore.savedItems.find((i) => i.key === key) ??
+      resolveReaderItem(key, {
+        saves: savesStore.articles,
+        getArticle: () => undefined,
+        documents: [],
+      });
     if (item) {
       savesStore.pendingOpenKey = null;
-      if (readerItem?.key !== key) openReader(item);
+      if (readerItem?.key !== item.key) openReader(item);
     }
   });
 
@@ -253,7 +261,7 @@
       />
       {#if auth.isAuthenticated}
         <div class="queue-paste">
-          <SaveLinkPanel inline />
+          <SaveLinkPanel />
         </div>
       {/if}
     {:else}

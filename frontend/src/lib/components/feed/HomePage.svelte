@@ -1176,6 +1176,19 @@
     if (!deskStore.holds(entry)) deskStore.place(entry, deskStore.entries.length);
     openingDeskKey = entry.key;
   }
+  let homeDesk = $state<ReturnType<typeof HomeDesk>>();
+  /** A link pasted on the page itself, with nothing open, goes to Find. */
+  function pasteLink(e: ClipboardEvent) {
+    if (!newDesign.on || !auth.isAuthenticated || isFirstRun || readerItem) return;
+    const at = e.target as HTMLElement | null;
+    if (at?.closest?.('input, textarea, select, [contenteditable], [role="dialog"]')) return;
+    if (document.querySelector('[role="dialog"]')) return;
+    const text = e.clipboardData?.getData('text/plain').trim() ?? '';
+    if (!/^https?:\/\/\S+$/i.test(text)) return;
+    e.preventDefault();
+    if (homeDesk) homeDesk.find(text);
+    else sidebarStore.openAddModal('start', text);
+  }
   async function openDeskKey(key: string) {
     const item = itemByKey(key) ?? (await fetchReaderDocument(key, fetchCollectionDoc));
     if (openingDeskKey !== key) return;
@@ -1673,6 +1686,8 @@
   {/if}
 {/snippet}
 
+<svelte:window onpaste={pasteLink} />
+
 <div class="home-page" class:lies-on-ground={newDesign.on}>
   {#if !newDesign.on}
     <header class="home-header" use:shellToolbar>
@@ -1690,36 +1705,39 @@
         <h1 class="masthead-greeting">{isFirstRun ? 'Welcome to Skyreader' : greeting}</h1>
       </div>
 
-      <!-- The new design has it at the foot of a phone's page.
-           In the phone layout the toolbar strip is gone (mobile uses the bottom bar), so
-           the button rides in the masthead there instead. -->
-      {#if !(newDesign.on && mobileStore.isMobile)}
+      {#if !newDesign.on}
+        <!-- In the phone layout the toolbar strip is gone (mobile uses the bottom bar), so
+             the button rides in the masthead there instead. -->
         <div class="masthead-customize">{@render customizeButton()}</div>
-      {/if}
 
-      <!-- Saving stays one paste away after the first run's box is gone; + opens
-           the Add dialog for everything else (follow, import, upload). The first
-           run has its own, larger box, so not twice, and not before Home knows
-           which it is (a new account's would show, then give way to the first
-           run's). -->
-      {#if auth.isAuthenticated && !isFirstRun && !(newDesign.on && mobileStore.isMobile) && (libraryKnown || hasAnyLane || showSnapshot)}
-        <div class="masthead-add">
-          <SaveLinkPanel compact placeholder="Paste a link to save it" />
-          <button
-            type="button"
-            class="masthead-add-more"
-            onclick={() => sidebarStore.openAddModal()}
-            aria-label="Add a source, import, or upload"
-            title="Add a source, import, or upload"
-          >
-            <Icon name="plus" size={16} />
-          </button>
-        </div>
+        <!-- Saving stays one paste away after the first run's box is gone (in the new
+             design Find takes links); + opens the Add dialog for everything else. The
+             first run has its own, larger box, so not twice, and not before Home knows
+             which it is (a new account's would show, then give way to the first run's). -->
+        {#if auth.isAuthenticated && !isFirstRun && (libraryKnown || hasAnyLane || showSnapshot)}
+          <div class="masthead-add">
+            <SaveLinkPanel compact placeholder="Paste a link to save it" />
+            <button
+              type="button"
+              class="masthead-add-more"
+              onclick={() => sidebarStore.openAddModal()}
+              aria-label="Add a source, import, or upload"
+              title="Add a source, import, or upload"
+            >
+              <Icon name="plus" size={16} />
+            </button>
+          </div>
+        {/if}
       {/if}
     </div>
 
-    {#if deskPieces.length > 0 || (newDesign.on && (savesStore.articles.length > 0 || snapshotSections.some((section) => section.lane)))}
-      <HomeDesk pieces={deskPieces} onOpen={(key) => (openingDeskKey = key)} onPick={pickForDesk} />
+    {#if deskPieces.length > 0 || (newDesign.on && !isFirstRun && (libraryKnown || savesStore.articles.length > 0 || snapshotSections.some((section) => section.lane)))}
+      <HomeDesk
+        bind:this={homeDesk}
+        pieces={deskPieces}
+        onOpen={(key) => (openingDeskKey = key)}
+        onPick={pickForDesk}
+      />
     {/if}
 
     {#if showSnapshot}
@@ -1888,7 +1906,8 @@
       )}
   />
 
-  {#if newDesign.on && mobileStore.isMobile && !isFirstRun}
+  <!-- In the first run once something is put away, for the way back to it. -->
+  {#if newDesign.on && (!isFirstRun || hiddenSections.size > 0)}
     <div class="foot-customize">{@render customizeButton()}</div>
   {/if}
 
@@ -2001,20 +2020,6 @@
     border-bottom: 0;
   }
 
-  .lies-on-ground .masthead-customize {
-    display: block;
-    order: 1;
-  }
-
-  .lies-on-ground .masthead-add {
-    margin-left: auto;
-  }
-
-  /* The bar's Add is right above. */
-  .lies-on-ground .masthead-add-more {
-    display: none;
-  }
-
   @media (--shell-mobile) {
     .home-header {
       display: none;
@@ -2033,8 +2038,23 @@
   }
 
   @media (--shell-mobile) {
+    .home-page.lies-on-ground,
+    .lies-on-ground .home-body {
+      padding-top: 0;
+    }
+
     .lies-on-ground .masthead {
-      padding-right: calc(var(--places-end-width) - 0.25rem);
+      padding-top: 0.375rem;
+      padding-right: calc(var(--places-end-width) + 0.25rem);
+    }
+
+    /* The date and greeting, a line each, are level with the buttons beside them, as a page's
+       name is: both are centred 2.1875rem down (AppShell's .shell-end). */
+    .lies-on-ground .masthead-text {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      min-height: 3.625rem;
     }
 
     .lies-on-ground .masthead-greeting {

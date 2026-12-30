@@ -1,6 +1,7 @@
 <script lang="ts">
   // The bar at the bottom of a phone's page. In the new design it's the places in
-  // a pill, and the rest is at the top right (PlacesEnd) and beside the page's name.
+  // a pill with search beside it, and the rest is at the top right (PlacesEnd) and
+  // beside the page's name.
   import { page } from '$app/stores';
   import Icon from '$lib/components/Icon.svelte';
   import { sidebarStore } from '$lib/stores/sidebar.svelte';
@@ -13,6 +14,7 @@
   import { newDesign } from '$lib/stores/newDesign.svelte';
   import { useNewInFeeds } from '$lib/hooks/useNewInFeeds.svelte';
   import { PLACES, placeFor } from '$lib/utils/newDesign';
+  import { shelfSide } from '$lib/stores/shelfSide.svelte';
   import { bottomRail } from '$lib/stores/bottomRail.svelte';
   import { bottomBarInset } from '$lib/stores/bottomBarInset.svelte';
 
@@ -111,7 +113,8 @@
     bind:clientHeight={barHeight}
   >
     <nav class="places" aria-label="Places">
-      {#each PLACES as { place, label, href, icon } (place)}
+      {#each PLACES as { place, label, href: front, icon } (place)}
+        {@const href = place === 'shelf' ? shelfSide.href : front}
         <a
           {href}
           class:lit={toastStore.hangsFrom === place}
@@ -127,6 +130,14 @@
         </a>
       {/each}
     </nav>
+    <button
+      class="search"
+      aria-label="Search"
+      aria-haspopup="dialog"
+      onclick={() => searchStore.open()}
+    >
+      <Icon name="search" size={22} />
+    </button>
   </div>
   <div class="screen-edge" aria-hidden="true"></div>
 {:else}
@@ -146,7 +157,7 @@
            once for the whole app. -->
         <button
           class="bar-btn"
-          class:active={sidebarStore.addModalTab !== null}
+          class:active={sidebarStore.addModalView !== null}
           onclick={() => sidebarStore.openAddModal()}
           aria-haspopup="dialog"
           aria-label="Add"
@@ -242,6 +253,9 @@
 
   /* The new design's: a pill over the page, which shows on either side of it. */
   .mobile-bottom-bar.floats {
+    flex-direction: row;
+    justify-content: center;
+    gap: 0.625rem;
     padding: 0 0.75rem calc(0.5rem + env(safe-area-inset-bottom, 0px));
     background: none;
     pointer-events: none;
@@ -249,9 +263,9 @@
 
   .places {
     display: flex;
-    width: 100%;
-    max-width: 26rem;
-    margin: 0 auto;
+    flex: 0 1 22rem;
+    min-width: 0;
+    height: 3.625rem;
     padding: 4px;
     border-radius: 999px;
     background: var(--ground-card);
@@ -261,6 +275,31 @@
     pointer-events: auto;
   }
 
+  /* The same height as the pill, and what the search field grows out of (SearchOverlay). */
+  .search {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 3.625rem;
+    height: 3.625rem;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: var(--ground-card);
+    box-shadow:
+      0 8px 28px rgba(15, 31, 46, 0.18),
+      0 0 0 1px color-mix(in srgb, var(--ground-dim) 25%, transparent);
+    color: var(--color-text);
+    pointer-events: auto;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .search:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+
+  .hidden .search,
   .hidden .places {
     pointer-events: none;
   }
@@ -271,6 +310,7 @@
     display: flex;
     flex-direction: column;
     align-items: center;
+    justify-content: center;
     gap: 2px;
     min-width: 0;
     padding: 0.375rem 0 0.3125rem;

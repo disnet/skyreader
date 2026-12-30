@@ -17,7 +17,7 @@
           {
             category: 'Navigation',
             key: '/',
-            description: newDesign.on ? 'Search saved' : 'Search saved / open switcher',
+            description: newDesign.on ? 'Search' : 'Search saved / open switcher',
           },
         ]),
     ...(newDesign.on ? [] : [{ category: 'Navigation', key: 'g', description: 'Open switcher' }]),

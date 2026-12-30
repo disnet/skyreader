@@ -54,6 +54,9 @@ function createSavedSearchStore() {
   // means no active search. Always reassigned so the pipeline re-derives.
   let bodyMatchTerms = $state<Map<string, Set<string>> | null>(null);
 
+  // Bumped as articles' text comes and goes, for a search that isn't this store's own.
+  let textsVersion = $state(0);
+
   let terms = $derived(parseQuery(appliedQuery));
   let active = $derived(terms.length > 0);
 
@@ -148,7 +151,12 @@ function createSavedSearchStore() {
         return;
       }
     }
-    if (repaired && active) void recomputeMatches();
+    if (repaired) textsChanged();
+  }
+
+  function textsChanged() {
+    textsVersion++;
+    if (active) void recomputeMatches();
   }
 
   async function recomputeMatches(): Promise<void> {
@@ -158,9 +166,15 @@ function createSavedSearchStore() {
       bodyMatchTerms = null;
       return;
     }
-    await ensureCorpus();
+    const matches = await matchBodies(forTerms);
     // A later keystroke already superseded this pass.
     if (appliedQuery !== forQuery) return;
+    bodyMatchTerms = matches;
+  }
+
+  /** Which of these terms each cached article's text has. */
+  async function matchBodies(forTerms: string[]): Promise<Map<string, Set<string>>> {
+    await ensureCorpus();
     const matches = new Map<string, Set<string>>();
     if (corpus) {
       for (const [key, text] of corpus) {
@@ -168,7 +182,7 @@ function createSavedSearchStore() {
         if (matchedTerms.length > 0) matches.set(key, new Set(matchedTerms));
       }
     }
-    bodyMatchTerms = matches;
+    return matches;
   }
 
   function apply(value: string) {
@@ -230,6 +244,9 @@ function createSavedSearchStore() {
     get active() {
       return active;
     },
+    get textsVersion() {
+      return textsVersion;
+    },
     get bodyMatchTerms() {
       return bodyMatchTerms;
     },
@@ -246,6 +263,7 @@ function createSavedSearchStore() {
       return focusRequest;
     },
     setQuery,
+    matchBodies,
     clear,
     openSearch,
     close: closeSearch,
@@ -262,19 +280,19 @@ function createSavedSearchStore() {
     upsert(item: SavedItem) {
       if (!corpus) return;
       indexItem(corpus, item);
-      if (active) void recomputeMatches();
+      textsChanged();
     },
     remove(rkey: string, itemGuid?: string | null) {
       if (!corpus) return;
       corpus.delete(rkey);
       if (itemGuid) corpus.delete(itemGuid);
-      if (active) void recomputeMatches();
+      textsChanged();
     },
     /** Drop the corpus wholesale; the next search rebuilds it. */
     invalidate() {
       corpus = null;
       generation++;
-      if (active) void recomputeMatches();
+      textsChanged();
     },
   };
 }

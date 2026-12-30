@@ -33,21 +33,21 @@ New here? **Home** opens with **Start with a two-minute tour**, a short piece on
 
 A new account starts nearly empty. Start with what you already do on the web, saving things to read, and let following grow from there:
 
-1. **Save something.** On **Home**, paste a link to any article into **Save something to read**, or use the **+** button's **Link** tab. Skyreader keeps a clean copy with its full text, ready to read and highlight. [Saving](/guide/saving-and-highlights/#saving)
+1. **Save something.** On **Home**, paste a link to any article into **Save something to read**, or choose **+** and paste it there. Skyreader keeps a clean copy with its full text, ready to read and highlight. [Saving](/guide/saving-and-highlights/#saving)
 2. **Make saving one tap.** Install the browser extension, or add Skyreader to your phone's share sheet, so you can save what you find anywhere. [Save and subscribe from anywhere](/guide/adding-sources/#save-and-subscribe-from-anywhere)
 3. **Follow the sites you keep saving from.** In an article you saved, **Follow** under its title brings that site's new posts to you in **Feeds**, so you don't have to go back and check. Home suggests the sites you save from most. You don't need to know what RSS is. [Follow a site from an article you saved](/guide/adding-sources/#follow-a-site-from-an-article-you-saved)
-4. **Bring what you already have.** Coming from Pocket, Instapaper, Readwise Reader, Omnivore, Matter or Wallabag, or have highlights on a Kindle, import your export file in **Settings → Library & privacy → Saved articles**. [Importing your library](/guide/importing-your-library/) Coming from another feed reader, open **Coming from another feed reader?** on Home, or choose **Import OPML** on the **+** button's **Website** tab. [Adding sources](/guide/adding-sources/)
+4. **Bring what you already have.** Coming from Pocket, Instapaper, Readwise Reader, Omnivore, Matter or Wallabag, or have highlights on a Kindle, import your export file in **Settings → Library & privacy → Saved articles**. [Importing your library](/guide/importing-your-library/) Coming from another feed reader, open **Coming from another feed reader?** on Home, or choose **+**, then **Bring your feeds over**. [Adding sources](/guide/adding-sources/)
 5. **See what people you follow share.** On **Home**, **Allow access** brings in the links people you follow on Bluesky are sharing. [From your follows](/guide/from-your-follows/)
 
 ## Finding your way around
 
-Your places are in a bar, across the top on a computer and along the bottom on a phone: **Home**, **Feeds**, **Queue**, **Shelf** and **Highlights**. At the top right is **+**, to save a link or follow something new, and [**Search**](/guide/search/) is up there too with the Supporter plan. Choose your picture for the rest, like your **Linkblog** and **Settings**. On a phone, the bar steps out of the way as you scroll down; scroll up a little and it's back.
+Your places are in a bar, across the top on a computer and along the bottom on a phone: **Home**, **Feeds**, **Queue** and **Shelf**. [**Search**](/guide/search/) is at the end of the bar, and on a phone it's the magnifying glass beside it. Before you type, it also lists what isn't in the bar, like **Look back** and **Discover**. At the top right is **+**, to save a link or follow something new. Choose your picture for the rest, like your **Linkblog** and **Settings**. On a phone, the bar steps out of the way as you scroll down; scroll up a little and it's back.
 
-- **Home** is the front page: your reading, resumable where you left off. On a new account, it starts with a box to paste a link to save, then the links people you follow are sharing. After that, the box stays at the top of Home on a computer; on a phone, use **+**.
+- **Home** is the front page: your reading, resumable where you left off. On a new account, it starts with a box to paste a link to save, then the links people you follow are sharing. After that, **Find something to read**, on your Desk at the top of Home, takes a link too.
 - **Feeds** is everything you follow: each site with its latest posts, or all of them in one list.
 - **Library** holds everything you've saved, from your feeds or from anywhere on the web. It's all on your **Shelf**, and the **Queue** is the part you still have to read. See [Your Library](/guide/your-library/). You can also [share a collection](/guide/shared-collections/) from your Shelf, or read along with someone else's.
 - **Daily** is your magazine, built from your saves. See [The daily magazine](/guide/reading/#the-daily-magazine).
-- **Highlights** collects every passage you've highlighted, and **Look back** brings you a few old ones at a time. See [Saving and highlights](/guide/saving-and-highlights/#the-highlights-page).
+- **Highlights**, on your Shelf, collects every passage you've highlighted, and **Look back** brings you a few old ones at a time. See [Saving and highlights](/guide/saving-and-highlights/#your-highlights).
 - **Linkblog** is where your shared links live. See [Sharing](/guide/sharing-and-your-linkblog/).
 - **The bell** gathers what's new for you: @mentions in shared articles, news about feedback you've filed, and new posts on the [Skyreader Dev Log](https://skyreader-dev.leaflet.pub). Once you've seen something, it stays seen on all your devices.
 
