@@ -194,7 +194,7 @@ test("the reader's tag and collection fields are at least 16px", async ({
   await expectNoZoomingFields(page, "the reader's tags");
 });
 
-test("the Shelf's search and new collection fields are at least 16px", async ({
+test("the Shelf's new collection field is at least 16px", async ({
   authedPage: page,
   testUser,
 }) => {
@@ -202,8 +202,14 @@ test("the Shelf's search and new collection fields are at least 16px", async ({
   await page.goto('/shelf');
   await page.getByRole('button', { name: 'New collection' }).click({ timeout: 15_000 });
   await expect(page.getByPlaceholder('Collection name')).toBeVisible();
-  await expect(page.getByRole('searchbox').first()).toBeVisible();
   await expectNoZoomingFields(page, 'the Shelf');
+});
+
+test('the search field beside the bar is at least 16px', async ({ authedPage: page }) => {
+  await page.goto('/shelf');
+  await page.getByRole('button', { name: 'Search', exact: true }).tap({ timeout: 15_000 });
+  await expect(page.getByTestId('search-input')).toBeVisible();
+  await expectNoZoomingFields(page, 'search');
 });
 
 test('the Desk’s find field is at least 16px', async ({ authedPage: page, testUser }) => {

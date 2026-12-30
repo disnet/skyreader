@@ -1,26 +1,31 @@
 <script lang="ts">
   // Full-text search as an overlay over whatever page is up — mounted by
   // AppShell while `searchStore.isOpen`. A centered panel on wide screens, the
-  // whole screen on a phone. A hit opens in this overlay's own reader stack, so
+  // whole screen on a phone, where the new design has the field at the foot, in the
+  // bar's own place. A hit opens in this overlay's own reader stack, so
   // closing the reader lands back on the results, scrolled where they were.
-  import { onMount } from 'svelte';
-  import { goto } from '$app/navigation';
+  import { onMount, untrack } from 'svelte';
+  import { page } from '$app/state';
   import Icon from '$lib/components/Icon.svelte';
+  import LookAround from './LookAround.svelte';
   import ReaderPages from '$lib/components/feed/ReaderPages.svelte';
   import SavedReader from '$lib/components/feed/SavedReader.svelte';
   import { searchStore } from '$lib/stores/search.svelte';
+  import { itemLabelsStore } from '$lib/stores/itemLabels.svelte';
+  import { mobileStore } from '$lib/stores/mediaQuery.svelte';
+  import { newDesign } from '$lib/stores/newDesign.svelte';
   import { savedSearchStore } from '$lib/stores/savedSearch.svelte';
   import { savesStore } from '$lib/stores/saves.svelte';
   import { articlesStore } from '$lib/stores/articles.svelte';
   import { socialStore } from '$lib/stores/social.svelte';
   import { subscriptionsStore } from '$lib/stores/subscriptions.svelte';
-  import { syncStore } from '$lib/stores/sync.svelte';
   import { auth } from '$lib/stores/auth.svelte';
   import { keyboardStore } from '$lib/stores/keyboard.svelte';
+  import { useKeyboardInset } from '$lib/hooks/useKeyboardInset.svelte';
   import { useReaderStack } from '$lib/hooks/useReaderStack.svelte';
   import { formatRelativeTime } from '$lib/utils/date';
   import { domainFromUrl } from '$lib/utils/highlightSource';
-  import { SAVED_PATH } from '$lib/utils/viewNav';
+  import { PLACES, placeFor } from '$lib/utils/newDesign';
   import {
     canUseSearch,
     formatResultCount,
@@ -41,7 +46,30 @@
   ];
 
   let available = $derived(canUseSearch(auth.user));
-  let online = $derived(syncStore.isOnline);
+  let onDevice = $derived(searchStore.onDevice);
+  // What was read and not saved is only in the server's index.
+  let kinds = $derived(onDevice ? KINDS.filter((k) => k.value !== 'read') : KINDS);
+  let typed = $derived(Boolean(searchStore.query.trim()));
+
+  // A phone in the new design: search takes the bar's place, and the page it's over
+  // is one round button beside the field.
+  let atFoot = $derived(newDesign.on && mobileStore.isMobile);
+  let under = $derived(PLACES.find((p) => p.place === placeFor(page.url)));
+  const keyboard = useKeyboardInset(() => atFoot);
+
+  // On this device the answer changes as its saves, their text and the highlights come
+  // in, and either way when the connection goes or comes back.
+  let asked = untrack(() => onDevice);
+  $effect(() => {
+    void [savesStore.loading, itemLabelsStore.isLoading, savedSearchStore.textsVersion];
+    if (!onDevice && !asked) return;
+    asked = onDevice;
+    const timer = setTimeout(() => {
+      if (onDevice && searchStore.kind === 'read') searchStore.setKind(null);
+      if (searchStore.query.trim()) searchStore.submit();
+    }, 100);
+    return () => clearTimeout(timer);
+  });
 
   let inputEl = $state<HTMLInputElement | null>(null);
   let listEl = $state<HTMLOListElement | null>(null);
@@ -87,25 +115,17 @@
   }
 
   function openHit(hit: SearchHit) {
+    searchStore.remember();
     const item = resolveSearchHit(hit, hitSources());
     if (item) reader.openReader(item);
     else if (hit.url) window.open(hit.url, '_blank', 'noopener,noreferrer');
-  }
-
-  // Offline the server index is out of reach; Saved search runs on this device.
-  // A real navigation drops the overlay's state, so replacing its entry closes it
-  // and Back from Saved returns to the page search was opened over.
-  async function searchSavedOnDevice() {
-    const q = searchStore.query;
-    await goto(SAVED_PATH, { replaceState: true });
-    savedSearchStore.setQuery(q);
-    savedSearchStore.openSearch();
   }
 
   function handleInputKeydown(e: KeyboardEvent) {
     if (e.key === 'Enter') {
       e.preventDefault();
       searchStore.submit();
+      searchStore.remember();
     } else if (e.key === 'ArrowDown' && searchStore.results.length > 0) {
       e.preventDefault();
       listEl?.querySelector<HTMLElement>('.hit-open')?.focus();
@@ -156,9 +176,7 @@
     return parts.join(' · ');
   }
 
-  let showResults = $derived(
-    available && online && Boolean(searchStore.query.trim()) && !searchStore.error
-  );
+  let showResults = $derived(typed && !searchStore.error);
   let noHits = $derived(
     showResults &&
       !searchStore.loading &&
@@ -169,57 +187,86 @@
 
 <svelte:window onkeydown={handleWindowKeydown} />
 
+{#snippet field()}
+  <div class="search-field">
+    <Icon name="search" size={18} />
+    <input
+      bind:this={inputEl}
+      type="search"
+      class="search-input"
+      value={searchStore.query}
+      oninput={(e) => searchStore.setQuery(e.currentTarget.value)}
+      onkeydown={handleInputKeydown}
+      placeholder={onDevice ? 'Search saves and highlights' : 'Search everything you’ve read'}
+      aria-label={onDevice
+        ? 'Search the saves and highlights on this device'
+        : 'Search everything you’ve read, saved and highlighted'}
+      autocomplete="off"
+      spellcheck="false"
+      enterkeyhint="search"
+      data-testid="search-input"
+    />
+    {#if searchStore.query}
+      <button
+        class="clear-btn"
+        onclick={() => {
+          searchStore.clear();
+          inputEl?.focus();
+        }}
+        aria-label="Clear search"
+        title="Clear search"
+      >
+        <Icon name="x" size={14} />
+      </button>
+    {/if}
+  </div>
+{/snippet}
+
+<!-- What isn't being searched, where that isn't plain from the field. -->
+{#snippet reach()}
+  {#if onDevice && available}
+    <p class="status">You’re offline, so this searches the saves and highlights on this device.</p>
+  {:else if auth.user?.searchEnabled && !available}
+    <p class="status">
+      <a class="text-link" href="/supporter">Supporter</a> also searches what you’ve read and didn’t save.
+    </p>
+  {/if}
+{/snippet}
+
 <!-- Kept rendered (not unmounted) under an open reader so the results keep
      their scroll position for the trip back. -->
-<div class="search-overlay" class:behind={readerItem} data-testid="search-overlay">
+<div
+  class="search-overlay"
+  class:behind={readerItem}
+  class:at-foot={atFoot}
+  style:bottom={keyboard.px ? `${keyboard.px}px` : undefined}
+  data-testid="search-overlay"
+>
   <button class="scrim" tabindex="-1" aria-label="Close search" onclick={() => searchStore.close()}
   ></button>
 
-  <div class="panel" role="dialog" aria-modal="true" aria-label="Search">
-    <div class="panel-head">
-      <div class="search-field">
-        <Icon name="search" size={18} />
-        {#if available}
-          <input
-            bind:this={inputEl}
-            type="search"
-            class="search-input"
-            value={searchStore.query}
-            oninput={(e) => searchStore.setQuery(e.currentTarget.value)}
-            onkeydown={handleInputKeydown}
-            placeholder="Search everything you’ve read"
-            aria-label="Search everything you’ve read, saved and highlighted"
-            autocomplete="off"
-            spellcheck="false"
-            enterkeyhint="search"
-            data-testid="search-input"
-          />
-          {#if searchStore.query}
-            <button
-              class="clear-btn"
-              onclick={() => {
-                searchStore.clear();
-                inputEl?.focus();
-              }}
-              aria-label="Clear search"
-              title="Clear search"
-            >
-              <Icon name="x" size={14} />
-            </button>
-          {/if}
-        {:else}
-          <span class="search-title">Search</span>
-        {/if}
+  <div
+    class="panel"
+    class:lies-on-ground={atFoot}
+    role="dialog"
+    aria-modal="true"
+    aria-label="Search"
+  >
+    {#if atFoot}
+      <h1>Search</h1>
+    {:else}
+      <div class="panel-head">
+        {@render field()}
+        <button class="close-btn" onclick={() => searchStore.close()}>
+          <span class="close-label">Cancel</span>
+          <kbd class="close-key" aria-label="Close search">Esc</kbd>
+        </button>
       </div>
-      <button class="close-btn" onclick={() => searchStore.close()}>
-        <span class="close-label">Cancel</span>
-        <kbd class="close-key" aria-label="Close search">Esc</kbd>
-      </button>
-    </div>
+    {/if}
 
-    {#if available}
+    {#if typed || searchStore.kind || !newDesign.on}
       <div class="kinds" role="radiogroup" aria-label="Search in">
-        {#each KINDS as k (k.label)}
+        {#each kinds as k (k.label)}
           <button
             class="kind"
             class:active={searchStore.kind === k.value}
@@ -234,30 +281,19 @@
     {/if}
 
     <div class="panel-body">
-      {#if !available}
-        <section class="notice">
-          <h2>Find anything you’ve read</h2>
-          <p>
-            Search everything you’ve read, saved and highlighted, and your notes. It’s part of
-            Supporter.
-          </p>
-          <p class="notice-actions">
-            <a class="text-link" href="/supporter">About Supporter</a>
-            <span class="dot">·</span>
-            <button class="text-link" onclick={searchSavedOnDevice}>Search your saved items</button>
-          </p>
-        </section>
-      {:else}
-        {#if !online}
-          <p class="status">
-            Search needs a connection.
-            <button class="text-link" onclick={searchSavedOnDevice}>
-              Search saved items on this device
-            </button>
-          </p>
-        {:else if searchStore.error}
-          <p class="status">{searchStore.error}</p>
-        {:else if !searchStore.query.trim()}
+      {#if searchStore.error && typed}
+        <p class="status">{searchStore.error}</p>
+      {:else if !typed}
+        {#if newDesign.on}
+          <LookAround
+            onsearch={(query) => {
+              searchStore.setQuery(query);
+              searchStore.submit();
+            }}
+          />
+        {/if}
+        {@render reach()}
+        {#if !onDevice}
           <div class="hint">
             <p>Everything you’ve read, saved or highlighted, and your notes.</p>
             <ul>
@@ -267,64 +303,78 @@
             </ul>
           </div>
         {/if}
+      {/if}
 
-        {#if showResults}
-          <p class="status" aria-live="polite">
-            {#if searchStore.loading && searchStore.answeredQuery !== searchStore.query.trim()}
-              Searching…
-            {:else if searchStore.answeredQuery}
-              {formatResultCount(searchStore.total, searchStore.totalCapped)}
-            {/if}
-            {#if searchStore.building}
-              <span class="building">· Still indexing your history. Results will fill in.</span>
-            {/if}
+      {#if showResults}
+        <p class="status" aria-live="polite">
+          {#if searchStore.loading && searchStore.answeredQuery !== searchStore.query.trim()}
+            Searching…
+          {:else if searchStore.answeredQuery}
+            {formatResultCount(searchStore.total, searchStore.totalCapped)}
+          {/if}
+          {#if searchStore.building}
+            <span class="building">· Still indexing your history. Results will fill in.</span>
+          {/if}
+        </p>
+
+        {#if noHits}
+          <p class="empty">
+            Nothing matches “{searchStore.answeredQuery}”{searchStore.kind
+              ? ` in ${KINDS.find((k) => k.value === searchStore.kind)?.label.toLowerCase()}`
+              : ''}.
           </p>
-
-          {#if noHits}
-            <p class="empty">
-              Nothing matches “{searchStore.answeredQuery}”{searchStore.kind
-                ? ` in ${KINDS.find((k) => k.value === searchStore.kind)?.label.toLowerCase()}`
-                : ''}.
-            </p>
-          {:else}
-            <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-            <ol class="hits" bind:this={listEl} onkeydown={handleListKeydown}>
-              {#each searchStore.results as hit (hit.itemKey)}
-                <li class="hit">
-                  <button class="hit-open" onclick={() => openHit(hit)}>
-                    <span class="hit-title">{searchHitTitle(hit, hitSources())}</span>
-                    {#if showSnippet(hit)}
-                      <span class="hit-snippet"
-                        >{#each hit.snippet as seg, i (i)}{#if seg.match}<mark>{seg.text}</mark
-                            >{:else}{seg.text}{/if}{/each}</span
-                      >
+          {@render reach()}
+        {:else}
+          <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+          <ol class="hits" bind:this={listEl} onkeydown={handleListKeydown}>
+            {#each searchStore.results as hit (hit.itemKey)}
+              <li class="hit">
+                <button class="hit-open" onclick={() => openHit(hit)}>
+                  <span class="hit-title">{searchHitTitle(hit, hitSources())}</span>
+                  {#if showSnippet(hit)}
+                    <span class="hit-snippet"
+                      >{#each hit.snippet as seg, i (i)}{#if seg.match}<mark>{seg.text}</mark
+                          >{:else}{seg.text}{/if}{/each}</span
+                    >
+                  {/if}
+                  <span class="hit-meta">
+                    <span class="meta-text">{hitMeta(hit)}</span>
+                    {#if hit.highlighted}
+                      <span class="tag"><Icon name="highlighter" size={12} />Highlighted</span>
+                    {:else if hit.saved}
+                      <span class="tag"><Icon name="inbox" size={12} />Saved</span>
                     {/if}
-                    <span class="hit-meta">
-                      <span class="meta-text">{hitMeta(hit)}</span>
-                      {#if hit.highlighted}
-                        <span class="tag"><Icon name="highlighter" size={12} />Highlighted</span>
-                      {:else if hit.saved}
-                        <span class="tag"><Icon name="inbox" size={12} />Saved</span>
-                      {/if}
-                    </span>
-                  </button>
-                </li>
-              {/each}
-            </ol>
+                  </span>
+                </button>
+              </li>
+            {/each}
+          </ol>
 
-            {#if searchStore.hasMore}
-              <button
-                class="more-btn"
-                onclick={() => searchStore.loadMore()}
-                disabled={searchStore.loadingMore}
-              >
-                {searchStore.loadingMore ? 'Loading…' : 'More results'}
-              </button>
-            {/if}
+          {#if searchStore.hasMore}
+            <button
+              class="more-btn"
+              onclick={() => searchStore.loadMore()}
+              disabled={searchStore.loadingMore}
+            >
+              {searchStore.loadingMore ? 'Loading…' : 'More results'}
+            </button>
           {/if}
         {/if}
       {/if}
     </div>
+
+    {#if atFoot}
+      <div class="foot">
+        <button
+          class="back"
+          aria-label={under ? `Back to ${under.label}` : 'Back'}
+          onclick={() => searchStore.close()}
+        >
+          <Icon name={under?.icon ?? 'arrow-left'} size={22} />
+        </button>
+        {@render field()}
+      </div>
+    {/if}
   </div>
 </div>
 
@@ -388,14 +438,6 @@
   .panel-head .search-field {
     flex: 1;
     min-width: 0;
-  }
-
-  .search-title {
-    flex: 1;
-    padding: 0.75rem 0;
-    color: var(--color-text);
-    font-size: var(--text-md);
-    font-weight: var(--weight-medium);
   }
 
   .close-btn {
@@ -523,6 +565,10 @@
     font-size: var(--text-md);
   }
 
+  .search-input::placeholder {
+    text-overflow: ellipsis;
+  }
+
   .search-input::-webkit-search-cancel-button {
     display: none;
   }
@@ -616,30 +662,6 @@
     color: var(--color-text);
   }
 
-  .notice {
-    margin: 2rem 0.25rem;
-    color: var(--color-text-secondary);
-    line-height: var(--leading-relaxed, 1.6);
-  }
-
-  .notice h2 {
-    margin: 0 0 0.5rem;
-    font-size: var(--text-lg);
-    font-weight: var(--weight-semibold);
-    color: var(--color-text);
-  }
-
-  .notice p {
-    margin: 0 0 0.75rem;
-  }
-
-  .notice-actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.375rem;
-  }
-
   .text-link {
     padding: 0;
     border: none;
@@ -652,10 +674,6 @@
 
   .text-link:hover {
     text-decoration: underline;
-  }
-
-  .dot {
-    opacity: 0.6;
   }
 
   .hits {
@@ -762,6 +780,107 @@
   .more-btn:hover:not(:disabled) {
     color: var(--color-primary);
     border-color: var(--color-primary);
+  }
+
+  /* A phone in the new design: the page's name at the top as on any other, and the
+     field at the foot where the bar was (MobileBottomBar, whose sizes these are). */
+  .at-foot .panel {
+    background: var(--ground);
+  }
+
+  .at-foot h1 {
+    margin: 0;
+    padding: calc(0.75rem + env(safe-area-inset-top, 0px)) 1rem 0;
+    font-size: var(--phone-title);
+    font-weight: var(--weight-bold);
+    line-height: 2.875rem;
+    letter-spacing: var(--tracking-tight);
+  }
+
+  .at-foot .kinds {
+    padding: 0.5rem 1rem 0.25rem;
+  }
+
+  .at-foot .kind:not(.active) {
+    background: var(--color-bg);
+  }
+
+  .at-foot .panel-body {
+    padding: 0 1rem 1rem;
+  }
+
+  .at-foot .hits {
+    gap: 0.625rem;
+  }
+
+  .at-foot .hit-open {
+    background: var(--color-bg);
+  }
+
+  .foot {
+    display: flex;
+    flex: none;
+    justify-content: center;
+    gap: 0.625rem;
+    padding: 0.5rem 0.75rem calc(0.5rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  .foot .back,
+  .foot .search-field {
+    height: 3.625rem;
+    border: none;
+    background: var(--ground-card);
+    box-shadow:
+      0 8px 28px rgba(15, 31, 46, 0.18),
+      0 0 0 1px color-mix(in srgb, var(--ground-dim) 25%, transparent);
+  }
+
+  .foot .back {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 3.625rem;
+    padding: 0;
+    border-radius: 50%;
+    color: var(--color-primary);
+    cursor: pointer;
+  }
+
+  .foot .back:focus-visible,
+  .foot .search-field:focus-within {
+    outline: 2px solid var(--color-primary);
+  }
+
+  .foot .search-field {
+    flex: 0 1 22rem;
+    min-width: 0;
+    padding: 0 0.75rem 0 1.125rem;
+    border-radius: 999px;
+    animation: grow 0.22s cubic-bezier(0.2, 0.8, 0.3, 1);
+  }
+
+  .foot .clear-btn {
+    flex: none;
+    width: 2.75rem;
+    height: 2.75rem;
+    margin-right: -0.5rem;
+    border-radius: 50%;
+  }
+
+  /* Out of the round button at the right. */
+  @keyframes grow {
+    from {
+      clip-path: inset(0 0 0 calc(100% - 3.625rem) round 999px);
+    }
+    to {
+      clip-path: inset(0 0 0 0 round 999px);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .foot .search-field {
+      animation: none;
+    }
   }
 
   @media (prefers-color-scheme: dark) {

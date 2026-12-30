@@ -45,7 +45,6 @@ for (const width of [320, 390, 820]) {
       ['Feeds', '/feeds'],
       ['Queue', '/saved'],
       ['Shelf', '/shelf'],
-      ['Highlights', '/highlights'],
       ['Home', '/home'],
     ]) {
       const link = places(page).getByRole('link', { name });
@@ -142,7 +141,7 @@ test.describe("the Queue's name", () => {
     await expect(cards.nth(0)).toContainText('Newer Piece');
     await expect(cards).toHaveCount(2);
 
-    // One search, at the top right.
+    // One search, beside the bar.
     await expect(page.getByRole('button', { name: /^Search/ })).toHaveCount(1);
     const name = page.locator('h1').getByRole('button').first();
     await expect(name).toHaveText('Queue');

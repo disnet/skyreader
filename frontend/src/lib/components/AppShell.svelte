@@ -343,8 +343,8 @@
 
     // `/` is search. With full-text search (utils/search.ts) it opens the search
     // overlay from anywhere, focused — or refocuses it if it's already open. Without
-    // it, `/` keeps its older meaning: search the saved list when the saved page
-    // is mounted, else the navigation switcher. Registered once here rather than
+    // it, `/` searches the saved list when the saved page is mounted, else it opens
+    // the overlay over what's on this device, or the old design's switcher. Registered once here rather than
     // re-registered per page, because the store keys shortcuts by key: a second
     // '/' registration would clobber this one and take the fallbacks with it.
     // Gated on `available` (the saved page is mounted *now*) rather than on the
@@ -358,7 +358,9 @@
           searchStore.open();
         } else if (savedSearchStore.available) {
           savedSearchStore.openSearch();
-        } else if (!newDesign.on) {
+        } else if (newDesign.on) {
+          searchStore.open();
+        } else {
           sidebarStore.toggleNavigationDropdown();
         }
       },

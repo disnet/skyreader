@@ -14,7 +14,7 @@
   // also shows who reads along with it, and what others added. `?shared=` is one by
   // its at-uri: someone else's, whether this reader is on it or only looking.
   import { newDesign } from '$lib/stores/newDesign.svelte';
-  import { tick, untrack } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import ViewSwitch from '$lib/components/common/ViewSwitch.svelte';
@@ -35,6 +35,8 @@
   import EverythingPublic from './EverythingPublic.svelte';
   import ShelfCollectionNav from './ShelfCollectionNav.svelte';
   import ShelfPiles from './ShelfPiles.svelte';
+  import ShelfSwitch from './ShelfSwitch.svelte';
+  import { shelfSide } from '$lib/stores/shelfSide.svelte';
   import NewCollection from './NewCollection.svelte';
   import ReadAlong from './ReadAlong.svelte';
   import SharedHead from './SharedHead.svelte';
@@ -252,6 +254,8 @@
     sortChoice = null;
     untrack(() => librarySelection.end());
   });
+
+  onMount(() => shelfSide.set('collections'));
 
   // Leaving the Shelf ends the selection, so the Queue doesn't open in it.
   $effect(() => () => librarySelection.end());
@@ -891,8 +895,13 @@
 {#snippet bar()}
   <div class="bar">
     {#if front}
-      {#if mobileStore.isMobile}<h1>Shelf</h1>{/if}
-      {@render find('Find on your Shelf')}
+      <h1>Shelf</h1>
+      <ShelfSwitch side="collections" />
+      <!-- A phone has Search in reach instead. What a wider window looked for stays
+           until it's cleared. -->
+      {#if !mobileStore.isMobile || query}
+        {@render find('Find on your Shelf')}
+      {/if}
     {:else}
       {#if hasPiles}
         <a
@@ -909,6 +918,7 @@
         </a>
       {:else}
         <h1>Shelf</h1>
+        <ShelfSwitch side="collections" />
       {/if}
       <div class="tools">
         {#if allEntries.length > 0 && !waiting}
@@ -1027,8 +1037,6 @@
           <EverythingPublic />
         </div>
       {/if}
-    {:else if front}
-      {#if !mobileStore.isMobile}<h1 class="sr-only">Shelf</h1>{/if}
     {:else if (isEverything || keptOpen) && !waiting}
       <div class="everything-head">
         {#if keptOpen}
@@ -1536,7 +1544,8 @@
     display: flex;
     align-items: center;
     gap: 1rem;
-    min-height: 2.5rem;
+    /* As tall as PageTitle, which the Shelf's highlights have. */
+    min-height: 3.75rem;
     padding: 0.75rem 0;
     margin-bottom: 0.5rem;
   }
@@ -1548,6 +1557,10 @@
     font-weight: var(--weight-semibold);
     line-height: var(--leading-tight);
     letter-spacing: var(--tracking-tight);
+  }
+
+  .bar > .find {
+    margin-left: auto;
   }
 
   /* The name, or the way back, has the first row with the buttons at the end of it
@@ -1756,15 +1769,6 @@
     font-size: var(--text-sm);
     font-weight: var(--weight-normal);
     color: var(--ground-dim);
-  }
-
-  .sr-only {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    margin: 0;
-    overflow: hidden;
-    clip-path: inset(50%);
   }
 
   /* Cards as wide as the Queue's. */

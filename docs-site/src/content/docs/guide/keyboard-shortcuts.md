@@ -16,7 +16,7 @@ On a computer, most of Skyreader works from the keyboard. Press `?` anywhere to 
 | `o`     | open the original in a new tab                                                             |
 | `[`     | previous feed                                                                              |
 | `]`     | next feed                                                                                  |
-| `/`     | open [search](/guide/search/) (Supporter); without it, on the Queue, search what you saved |
+| `/`     | open [search](/guide/search/); on the Queue without the Supporter plan, search just the Queue |
 
 ## Going to a view
 

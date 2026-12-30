@@ -3,6 +3,8 @@
   import { packCards } from '$lib/actions/pack-cards';
   import { newDesign } from '$lib/stores/newDesign.svelte';
   import PageTitle from '$lib/components/common/PageTitle.svelte';
+  import ShelfSwitch from '$lib/components/shelf/ShelfSwitch.svelte';
+  import { shelfSide } from '$lib/stores/shelfSide.svelte';
   import { shellToolbar } from '$lib/actions/shell-toolbar';
   import { appScrollTo } from '$lib/utils/appScroll';
   import NavigationDropdown from '$lib/components/NavigationDropdown.svelte';
@@ -46,7 +48,7 @@
   import { REVIEW_INTENT_DEFAULT } from '$lib/utils/highlightReview';
   import { maybeImportMarginHighlights } from '$lib/services/marginHighlightImport';
   import MarginSyncControl from '$lib/components/settings/MarginSyncControl.svelte';
-  import { tick } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';
   import PopoverMenu from '$lib/components/PopoverMenu.svelte';
   import HighlightTagPicker from '$lib/components/feed/HighlightTagPicker.svelte';
@@ -72,6 +74,8 @@
     viewTitleStore.set('Highlights');
     return () => viewTitleStore.set('');
   });
+
+  onMount(() => shelfSide.set('highlights'));
 
   // Opening the list is one of the two moments we poll Margin for highlights the
   // reader made elsewhere. Minute-gated; silent when off or offline.
@@ -610,10 +614,19 @@
   {/if}
 {/snippet}
 
+{#snippet sides()}
+  <div class="sides"><ShelfSwitch side="highlights" /></div>
+{/snippet}
+
 <div class="highlights-page" class:lies-on-ground={newDesign.on}>
   {#if newDesign.on}
     <div class="title-row">
-      <PageTitle title="Highlights">{@render review()}</PageTitle>
+      <!-- The Shelf's other side. On a phone Look back is with the chips. -->
+      {#if mobileStore.isMobile}
+        <PageTitle title="Shelf">{@render sides()}</PageTitle>
+      {:else}
+        <PageTitle title="Shelf" menu={sides}>{@render review()}</PageTitle>
+      {/if}
     </div>
   {:else}
     <header class="highlights-header" use:shellToolbar>
@@ -709,17 +722,27 @@
         <!-- Below the rail breakpoint the same controls fold into a search field
              and one row of chips. -->
         <div class="compact-controls">
-          <label class="search-field">
-            <Icon name="search" size={15} />
-            <input
-              bind:value={filter.query}
-              onkeydown={onSearchKeydown}
-              type="search"
-              placeholder="Search highlights"
-              aria-label="Search highlights"
-            />
-          </label>
+          <!-- The new design has Search in reach on every phone page. What a wider
+               window looked for stays until it's cleared. -->
+          {#if !newDesign.on || filter.query}
+            <label class="search-field">
+              <Icon name="search" size={15} />
+              <input
+                bind:value={filter.query}
+                onkeydown={onSearchKeydown}
+                type="search"
+                placeholder="Search highlights"
+                aria-label="Search highlights"
+              />
+            </label>
+          {/if}
           <div class="chip-row" role="group" aria-label="Filter highlights">
+            {#if newDesign.on && highlightReviewStore.hasHighlights}
+              <a class="chip" href="/highlights/review">
+                <Icon name="quote" size={13} />
+                Look back
+              </a>
+            {/if}
             {#each visibleViews.filter((v) => v.id !== 'all') as view (view.id)}
               <button
                 class="chip"
@@ -1032,11 +1055,18 @@
     border-color: var(--color-primary);
   }
 
-  /* In line with .library under it. */
+  /* Where the Shelf's own page has its name (.shelf-body), so the switch stays put
+     when you flip. */
   .title-row {
-    max-width: 1440px;
+    max-width: 1240px;
     margin: 0 auto;
-    padding: 0.5rem 0.5rem 0;
+    padding-top: 0.5rem;
+  }
+
+  .sides {
+    display: flex;
+    flex: none;
+    margin-left: 0.75rem;
   }
 
   .empty-wrap {
@@ -1400,7 +1430,8 @@
   /* On the ground, as many columns of cards as fit, and a passage starts with a
      few lines rather than one. */
   :global(html.new-design) .library {
-    max-width: 1440px;
+    max-width: 1240px;
+    padding-inline: 1rem;
   }
 
   :global(html.new-design) .source-card,
@@ -1770,6 +1801,11 @@
       padding: 0;
     }
 
+    .sides {
+      flex: 1 0 100%;
+      margin: 0;
+    }
+
     /* The page itself scrolls here, up under the status bar. */
     .source-header {
       top: var(--safe-area-top);
@@ -1817,6 +1853,7 @@
       color: var(--color-text-secondary);
       font-size: var(--text-sm);
       white-space: nowrap;
+      text-decoration: none;
       cursor: pointer;
     }
 

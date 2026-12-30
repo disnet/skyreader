@@ -13,7 +13,7 @@ import {
 
 /**
  * A place beside the page (the new desktop design): while reading, the bar opens
- * Feeds, Queue, Shelf or Highlights as a narrow list, and what's chosen there
+ * Feeds, Queue or Shelf as a narrow list, and what's chosen there
  * takes the page's place.
  */
 const FEED = 'https://beside.example/feed.xml';
@@ -94,8 +94,8 @@ test.describe('A place beside the page', () => {
     await page.keyboard.press('Escape');
     await expect(reader(page)).toHaveCount(0);
     // With no page open, the bar goes to places again.
-    await place(page, 'Highlights').click();
-    await expect(page).toHaveURL(/\/highlights/);
+    await place(page, 'Shelf').click();
+    await expect(page).toHaveURL(/\/shelf/);
   });
 
   test('a collection opens in the list, and a highlight opens its piece there', async ({
@@ -134,7 +134,7 @@ test.describe('A place beside the page', () => {
     await page.keyboard.press('Escape');
     await expect(row(page, /^Rivers/)).toBeFocused();
 
-    await place(page, 'Highlights').click();
+    await beside(page).getByRole('link', { name: 'Highlights' }).click();
     await row(page, /Paragraph 30 of/).click();
     await expect(title(page)).toHaveText('Other Piece');
     await expect(
@@ -260,8 +260,8 @@ test.describe('A place beside the page', () => {
     await seedPiece(testUser, 'Lone Piece');
     await goto(page, '/saved');
     await openCard(page, 'Lone Piece');
-    await place(page, 'Highlights').click();
-    await expect(page).toHaveURL(/\/highlights/);
+    await place(page, 'Shelf').click();
+    await expect(page).toHaveURL(/\/shelf/);
     await expect(reader(page)).toHaveCount(0);
   });
 });

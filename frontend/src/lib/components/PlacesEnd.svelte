@@ -1,18 +1,13 @@
 <script lang="ts">
-  // The new design's buttons at the top right: search (phones, where the bar of
-  // places has no room for it), add, notifications, and the account menu with
-  // what else the sidebar held.
+  // The new design's buttons at the top right: add, notifications, and the account
+  // menu with what else the sidebar held.
   import { afterNavigate } from '$app/navigation';
   import { page } from '$app/stores';
   import Icon, { type IconName } from './Icon.svelte';
   import AddButton from './AddButton.svelte';
   import NotificationBell from './NotificationBell.svelte';
   import { auth } from '$lib/stores/auth.svelte';
-  import { mobileStore } from '$lib/stores/mediaQuery.svelte';
   import { preferences } from '$lib/stores/preferences.svelte';
-  import { savedSearchStore } from '$lib/stores/savedSearch.svelte';
-  import { searchStore } from '$lib/stores/search.svelte';
-  import { canUseSearch } from '$lib/utils/search';
 
   let menuLinks = $derived<{ label: string; href: string; icon: IconName }[]>([
     ...(preferences.linkblogDisabled
@@ -55,21 +50,6 @@
 <svelte:window onpointerdown={onPointerDown} onkeydowncapture={onKeydown} />
 
 <div class="bar-end">
-  <!-- Offline, full search hands over to saved search, which this then closes. -->
-  {#if mobileStore.isMobile && canUseSearch(auth.user) && !savedSearchStore.open}
-    <button class="search" aria-label="Search" onclick={() => searchStore.open()}>
-      <Icon name="search" size={18} />
-    </button>
-  {:else if mobileStore.isMobile && savedSearchStore.available}
-    <button
-      class="search"
-      aria-label="Search saved items"
-      aria-pressed={savedSearchStore.open}
-      onclick={() => savedSearchStore.toggle()}
-    >
-      <Icon name="search" size={18} />
-    </button>
-  {/if}
   <AddButton />
   <NotificationBell />
   <div class="account" bind:this={accountEl} onfocusout={onFocusOut}>
@@ -203,7 +183,6 @@
       gap: 0;
     }
 
-    .search,
     .bar-end :global(:is(.add-trigger, .notif-btn)) {
       display: grid;
       place-items: center;
@@ -214,10 +193,6 @@
       border-radius: 50%;
       background: none;
       color: var(--color-text);
-    }
-
-    .search[aria-pressed='true'] {
-      color: var(--color-primary);
     }
 
     .account {
