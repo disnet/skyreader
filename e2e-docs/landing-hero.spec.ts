@@ -11,7 +11,10 @@ import {
   cleanupFeedItems,
   seedChannel,
   seedSavedArticle,
+  seedItemLabel,
+  type TestUser,
 } from '../e2e/seed';
+import { BACON, JAMES, THOREAU } from './public-domain';
 
 const OUT_DIR = join(import.meta.dirname, '../frontend/static/landing');
 mkdirSync(OUT_DIR, { recursive: true });
@@ -148,8 +151,8 @@ const CHANNELS = [
 ];
 
 // What the reader has saved: real pieces, the kind a reader saves from a link a
-// friend posted. Newest first, so the Marginalian piece the walkthrough follows
-// tops the Queue. Description and length only; the Queue shows no body.
+// friend posted, the one the walkthrough follows first. Description and length only:
+// Home shows none of their text.
 const SAVES = [
   {
     url: 'https://www.themarginalian.org/2026/11/14/susan-orlean-orchid-thief/',
@@ -201,49 +204,125 @@ const SAVES = [
     description: 'Formats over apps.',
     wordCount: 7000,
   },
+];
+
+// What's open on the Desk, as pages at the place each was left. A page shows its text,
+// so these are in the public domain; the two the reader has further back are spines.
+const DESK = [
   {
-    url: 'https://publicdomainreview.org/essay/wonderful-weather',
-    title: 'Wonderful Weather: Floods and Foreboding in 17th-Century Britain',
-    author: 'Erik Crnkovich',
-    domain: 'publicdomainreview.org',
-    description:
-      'When the Bristol Channel flooded in 1607, it was not just one of the worst natural disasters in British history, it was also a sign, for many, that they had strayed from the path of God.',
-    wordCount: 2200,
+    url: 'https://www.gutenberg.org/files/205/205-h/205-h.htm',
+    title: 'Reading, from Walden',
+    author: 'Henry David Thoreau',
+    domain: 'gutenberg.org',
+    text: THOREAU,
+    at: 1,
+    daysAgo: 4,
   },
   {
-    url: 'https://aeon.co/essays/a-new-answer-to-why-there-is-something-rather-than-nothing',
-    title: 'Why anything exists',
-    domain: 'aeon.co',
-    description:
-      'Here’s a new answer to the old question ‘why is there something rather than nothing?’ (It’s neither simple nor easy)',
-    wordCount: 3700,
+    url: 'https://psychclassics.yorku.ca/James/Principles/prin11.htm',
+    title: 'Attention',
+    author: 'William James',
+    domain: 'psychclassics.yorku.ca',
+    text: JAMES,
+    at: 2,
+    daysAgo: 6,
   },
   {
-    url: 'https://maggieappleton.com/fortune-telling',
-    title: 'Fortune Telling and Speculative Design',
-    author: 'Maggie Appleton',
-    domain: 'maggieappleton.com',
-    description:
-      'Practical tools for design engineers to explore possible futures through speculative design',
-    wordCount: 3800,
+    url: 'https://www.gutenberg.org/files/575/575-h/575-h.htm',
+    title: 'Of Studies',
+    author: 'Francis Bacon',
+    domain: 'gutenberg.org',
+    text: BACON,
+    at: 0,
+    daysAgo: 9,
+  },
+];
+const SPINES = ['A Social Filesystem', 'A Brief History & Ethos of the Digital Garden'];
+
+// Highlights from weeks ago, for the row under the Desk. The first is the one the
+// walkthrough below the picture follows.
+const HIGHLIGHTS = [
+  {
+    url: SAVES[0].url,
+    exact:
+      'And every answer given, however faintly whispered, points to one thing only: the quality of attention we pay to those lives.',
+    note: 'This is the opening for my talk.',
+    daysAgo: 21,
   },
   {
-    url: 'https://blogs.loc.gov/thesignal/2026/10/preserving-more-than-the-web-building-an-archive-of-online-resources-for-preservation-and-conservation/',
-    title:
-      'Preserving More Than the Web: Building an Archive of Online Resources for Preservation and Conservation',
-    domain: 'blogs.loc.gov',
-    description:
-      'In this interview, Jon Sweitzer-Lamme explains how web archiving is supporting the work of conservators and preservation scientists at the Library.',
-    wordCount: 950,
+    url: DESK[0].url,
+    exact: 'It is the work of art nearest to life itself.',
+    daysAgo: 12,
+  },
+  {
+    url: DESK[2].url,
+    exact: 'Read not to contradict and confute; nor to believe and take for granted',
+    note: 'Next to Thoreau on tip-toe.',
+    daysAgo: 9,
   },
 ];
 
-// Hours since each was saved. Shot at five in the afternoon, three fall today, three
-// yesterday and four the day before, and each card's own "2d ago" agrees with its heading.
-const SAVED_HOURS_AGO = [1, 8, 15, 22, 29, 36, 49, 54, 59, 64];
+const DAY = 24 * 3_600_000;
 
-// The Queue is divided by the reader's own calendar days, so shoot from wherever
-// it's five in the afternoon: the saves then fall the same way whatever hour this runs.
+/** Home as a reader a few weeks in has it. */
+async function seedHome(user: TestUser) {
+  const uris = new Map<string, string>();
+  const uriOf = (rkey: string) => `at://${user.did}/app.skyreader.feed.saved/${rkey}`;
+  for (const [i, save] of SAVES.entries()) {
+    const rkey = await seedSavedArticle(user, {
+      ...save,
+      savedAt: Date.now() - (i * 7 + 1) * 3_600_000,
+    });
+    uris.set(save.url, uriOf(rkey));
+  }
+  for (const { text, at, daysAgo, ...piece } of DESK) {
+    const rkey = await seedSavedArticle(user, {
+      ...piece,
+      contentType: 'article',
+      content: text.map((p) => `<p>${p}</p>`).join(''),
+      wordCount: text.join(' ').split(' ').length,
+      savedAt: Date.now() - daysAgo * DAY,
+    });
+    uris.set(piece.url, uriOf(rkey));
+    await seedItemLabel(user, {
+      itemKey: uriOf(rkey),
+      itemType: 'saved',
+      label: 'readProgress',
+      props: JSON.stringify({
+        paragraphIndex: at,
+        totalParagraphs: text.length,
+        lastReadAt: Date.now(),
+      }),
+    });
+  }
+  for (const [i, { url, exact, note, daysAgo }] of HIGHLIGHTS.entries()) {
+    await seedItemLabel(user, {
+      itemKey: uris.get(url)!,
+      itemType: 'saved',
+      label: 'highlights',
+      props: JSON.stringify({
+        highlights: [
+          {
+            id: `landing-${i}`,
+            createdAt: Date.now() - daysAgo * DAY,
+            selector: { type: 'TextQuoteSelector', exact },
+            ...(note ? { note } : {}),
+          },
+        ],
+      }),
+    });
+  }
+  const spines = SPINES.map((title) => SAVES.find((s) => s.title === title)!);
+  return [...DESK, ...spines].map(({ url, title, domain }) => ({
+    key: uris.get(url)!,
+    title,
+    source: domain,
+    progressKeys: [uris.get(url)!, url],
+  }));
+}
+
+// Home greets the reader by the hour, so shoot from wherever it's five in the afternoon,
+// and it says the same whenever this runs.
 const afternoon = (() => {
   const offset = 17 - new Date().getUTCHours();
   const east = offset > 14 ? offset - 24 : offset;
@@ -252,7 +331,7 @@ const afternoon = (() => {
 })();
 
 const SHOTS = [
-  { name: 'desktop', viewport: { width: 1440, height: 880 }, scale: 2 },
+  { name: 'desktop', viewport: { width: 1440, height: 984 }, scale: 2 },
   { name: 'phone', viewport: { width: 390, height: 760 }, scale: 3 },
 ] as const;
 
@@ -285,12 +364,7 @@ for (const shot of SHOTS) {
             position: i,
           });
         }
-        for (const [i, save] of SAVES.entries()) {
-          await seedSavedArticle(testUser, {
-            ...save,
-            savedAt: Date.now() - SAVED_HOURS_AGO[i] * 3_600_000,
-          });
-        }
+        const desk = await seedHome(testUser);
         try {
           await authedPage.emulateMedia({ colorScheme: scheme });
           await authedPage.evaluate(() => {
@@ -301,9 +375,10 @@ for (const shot of SHOTS) {
             parsed.user.displayName = 'A. Reader';
             localStorage.setItem('skyreader-auth', JSON.stringify(parsed));
           });
-          // A new account starts with unread counts off; the seeded user has them on.
+          // A new account starts with unread counts off; the seeded user has them on. The
+          // welcome tour is behind this reader.
           const res = await authedPage.request.put('/api/settings', {
-            data: { unreadCounts: false },
+            data: { unreadCounts: false, welcomeDismissed: true },
           });
           expect(res.ok()).toBeTruthy();
           // The fixture's first load may have cached counts on; drop that copy too.
@@ -315,8 +390,13 @@ for (const shot of SHOTS) {
               JSON.stringify({ ...prefs, unreadCounts: false })
             );
           });
-          await authedPage.goto('/saved');
-          await expect(authedPage.getByText(SAVES[0].title).first()).toBeVisible({
+          await authedPage.evaluate(
+            ([key, entries]) =>
+              localStorage.setItem(key as string, JSON.stringify({ entries, recent: [] })),
+            [`skyreader-desk:${testUser.did}`, desk] as const
+          );
+          await authedPage.goto('/home');
+          await expect(authedPage.getByText('A written word is the choicest').first()).toBeVisible({
             timeout: 15_000,
           });
           // The one-time "links from people you follow" offer isn't the app.
@@ -333,11 +413,11 @@ for (const shot of SHOTS) {
             }
           });
           await authedPage.evaluate(() => document.fonts.ready);
-          await authedPage.waitForTimeout(500);
+          await authedPage.waitForTimeout(1_500);
           await authedPage.screenshot({
             path: join(OUT_DIR, `app-${shot.name}-${scheme}.jpg`),
             type: 'jpeg',
-            quality: 82,
+            quality: 72,
             animations: 'disabled',
           });
         } finally {
