@@ -311,10 +311,13 @@ async function rememberedFeatures(env: Env, did: string): Promise<Set<ScopeFeatu
 }
 
 interface AuthorizationParams {
-  // Empty in server-first sign-up: the account doesn't exist yet.
+  // Empty when server-first: the callback learns which account it is.
   did: string;
   handle: string;
   loginHint?: string;
+  // Opens the provider's sign-up form instead of its "sign in or create" page.
+  // A provider that doesn't know it (Blacksky) ignores it.
+  prompt?: 'create';
   pdsUrl: string;
   authMeta: Awaited<ReturnType<typeof fetchAuthServerMetadata>>;
   // Optional features to ask for on top of the base scopes.
@@ -398,6 +401,7 @@ async function buildAuthorizationUrl(
     did,
     handle,
     loginHint,
+    prompt,
     pdsUrl,
     authMeta,
     features,
@@ -459,6 +463,7 @@ async function buildAuthorizationUrl(
             code_challenge: codeChallenge,
             code_challenge_method: 'S256',
             ...(loginHint ? { login_hint: loginHint } : {}),
+            ...(prompt ? { prompt } : {}),
             ...(isPublicClient
               ? {}
               : {
@@ -572,6 +577,7 @@ async function buildAuthorizationUrl(
       code_challenge: codeChallenge,
       code_challenge_method: 'S256',
       ...(loginHint ? { login_hint: loginHint } : {}),
+      ...(prompt ? { prompt } : {}),
     });
     authUrl = `${authMeta.authorization_endpoint}?${params}`;
   }
@@ -602,9 +608,10 @@ async function buildAuthorizationUrl(
 export async function handleAuthLogin(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
   const handle = url.searchParams.get('handle');
-  // Server-first sign-up: start the OAuth flow against a PDS/entryway host with no
-  // account yet. The auth server offers account creation, then redirects back via
-  // our redirect_uri (the "link-back"). See docs.bsky.app/blog/account-management.
+  // Server-first: start the OAuth flow against a PDS/entryway host without knowing
+  // the account. To create one, unless `mode=signin` says the reader has one and
+  // will name it on the provider's own page. Either way the auth server redirects
+  // back via our redirect_uri. See docs.bsky.app/blog/account-management.
   const pdsParam = url.searchParams.get('pds');
   const rawReturnUrl = url.searchParams.get('returnUrl') || '/';
 
@@ -667,8 +674,8 @@ export async function handleAuthLogin(request: Request, env: Env): Promise<Respo
     });
   }
 
-  // Sign-up mode carries no account identifier; login_hint is the handle otherwise.
-  const isSignup = !handle && !!pdsParam;
+  const serverFirst = !handle;
+  const isSignup = serverFirst && url.searchParams.get('mode') !== 'signin';
   const restricted = () =>
     new Response(JSON.stringify({ error: SIGNIN_RESTRICTED_MESSAGE }), {
       status: 403,
@@ -680,16 +687,16 @@ export async function handleAuthLogin(request: Request, env: Env): Promise<Respo
   const normalizedHandle = handle ? normalizeHandleInput(handle) : '';
 
   try {
-    // In sign-up mode we have no account yet: the DID is learned in the callback,
-    // and the PDS host comes straight from the chosen provider.
+    // Server-first, the DID is learned in the callback, and the PDS host comes
+    // straight from the chosen provider.
     let did = '';
     let pdsUrl: string;
 
     let authMeta;
-    if (isSignup) {
+    if (serverFirst) {
       const normalized = normalizePdsHost(pdsParam!);
       if (!normalized) {
-        return new Response(JSON.stringify({ error: 'Unsupported sign-up provider' }), {
+        return new Response(JSON.stringify({ error: 'Unsupported provider' }), {
           status: 400,
           headers: { 'Content-Type': 'application/json' },
         });
@@ -730,8 +737,8 @@ export async function handleAuthLogin(request: Request, env: Env): Promise<Respo
     if (did) {
       for (const feature of await rememberedFeatures(env, did)) features.add(feature);
     }
-    // login_hint pre-fills the account on the auth screen; omitted when signing up.
-    const loginHint = isSignup ? undefined : normalizedHandle;
+    // login_hint pre-fills the account on the auth screen, when we know it.
+    const loginHint = normalizedHandle || undefined;
 
     const frameBinding = frameRelayHash ? await newFrameBinding() : undefined;
 
@@ -739,6 +746,7 @@ export async function handleAuthLogin(request: Request, env: Env): Promise<Respo
       did,
       handle: normalizedHandle,
       loginHint,
+      prompt: isSignup ? 'create' : undefined,
       pdsUrl,
       authMeta,
       features,
@@ -963,9 +971,9 @@ export async function handleAuthCallback(
       return Response.redirect(`${oauthState.frontendUrl}/auth/error?error=frame_unbound`);
     }
 
-    // Server-first sign-up has no DID/handle yet; both are learned from the token
-    // response and the freshly created account below.
-    const isSignup = !oauthState.did;
+    // Server-first (a new account, or a sign-in without a handle) has no DID/handle
+    // yet; both are learned from the token response and the account below.
+    const serverFirst = !oauthState.did;
 
     // Fetch auth server metadata again
     const authMeta = await fetchAuthServerMetadata(oauthState.pdsUrl);
@@ -1134,13 +1142,13 @@ export async function handleAuthCallback(
       scope?: string;
     };
 
-    // In sign-up mode the account is whatever the user just created, so the token
-    // `sub` IS the DID. In login mode it must match the DID we resolved up front.
+    // Server-first, the account is whichever the user created or signed in to, so
+    // the token `sub` IS the DID. In login mode it must match the DID we resolved up front.
     let did = oauthState.did;
     let pdsUrl = oauthState.pdsUrl;
-    if (isSignup) {
+    if (serverFirst) {
       did = tokenData.sub;
-      // The chosen host may be an entryway (e.g. bsky.social); resolve the new
+      // The chosen host may be an entryway (e.g. bsky.social); resolve the
       // account's actual PDS so authenticated calls hit the right resource server.
       pdsUrl = (await getPdsFromDid(did, env)).pdsUrl;
     } else if (tokenData.sub !== oauthState.did) {
@@ -1164,7 +1172,7 @@ export async function handleAuthCallback(
 
     // A brand-new account may not be indexed by the AppView yet, so take the
     // canonical handle straight from its PDS first.
-    if (isSignup) {
+    if (serverFirst) {
       try {
         const descRes = await fetch(
           `${pdsUrl}/xrpc/com.atproto.repo.describeRepo?repo=${encodeURIComponent(did)}`
@@ -1173,7 +1181,7 @@ export async function handleAuthCallback(
           handle = ((await descRes.json()) as { handle?: string }).handle || handle;
         }
       } catch (err) {
-        console.warn('describeRepo handle lookup failed during sign-up:', err);
+        console.warn('describeRepo handle lookup failed:', err);
       }
     }
 
@@ -1190,7 +1198,7 @@ export async function handleAuthCallback(
       if (profile.handle) handle = profile.handle;
       displayName = profile.displayName;
       avatarUrl = profile.avatar;
-    } else if (!isSignup) {
+    } else if (!serverFirst) {
       console.error(
         'Profile fetch failed:',
         profileResponse.status,
@@ -1238,6 +1246,18 @@ export async function handleAuthCallback(
       }
     }
 
+    // What the reader actually granted (they can untick scopes on the consent
+    // screen), so the next sign-in asks for the same set.
+    const features = new Set(grantedFeatures(grantedScopes));
+    // Server-first, login couldn't ask for what this account granted before, so
+    // its absence here isn't the reader's doing: keep remembering it.
+    if (serverFirst) {
+      const asked = grantedFeatures(oauthState.scope);
+      for (const feature of await rememberedFeatures(env, did)) {
+        if (!asked.includes(feature)) features.add(feature);
+      }
+    }
+
     // Store/update user in D1 BEFORE storing session (sessions table has FK to users)
     await env.DB.prepare(
       `
@@ -1253,16 +1273,7 @@ export async function handleAuthCallback(
         oauth_features = excluded.oauth_features
     `
     )
-      .bind(
-        did,
-        handle,
-        displayName || null,
-        avatarUrl || null,
-        pdsUrl,
-        // What the reader actually granted (they can untick scopes on the consent
-        // screen), so the next sign-in asks for the same set.
-        grantedFeatures(grantedScopes).join(' ')
-      )
+      .bind(did, handle, displayName || null, avatarUrl || null, pdsUrl, [...features].join(' '))
       .run();
 
     // Now store session (after user exists in DB due to FK constraint)

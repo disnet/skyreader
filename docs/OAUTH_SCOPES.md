@@ -56,7 +56,9 @@ upgrade started from (same DID only). The reader stays signed in throughout.
 granted (they can untick scopes on the consent screen) to `users.oauth_features`, and the next
 sign-in asks for them again. It also unions in whatever the account's live sessions hold, which
 is what carries sessions from before progressive scopes (granted everything) through their first
-sign-in without losing an integration.
+sign-in without losing an integration. A sign-in without a handle ("I have a Bluesky account")
+can't look them up beforehand, so it asks for the base only and the callback keeps the remembered
+ones: the next "Allow access", or the next sign-in with a handle, asks for them all.
 
 **Scope checks are semantic.** A PDS returns a permission set expanded, as
 `repo?collection=a&collection=b`, not `repo:a repo:b`. Every gate goes through `grantsScopes()`

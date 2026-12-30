@@ -1,6 +1,6 @@
 ---
 title: Getting started
-description: Sign in with your Atmosphere account or make one, find your way around, and install the app.
+description: Make an account or sign in with Bluesky, find your way around, and install the app.
 ---
 
 ## Signing in
@@ -9,13 +9,17 @@ On [skyreader.app](https://skyreader.app), **Start Reading** takes you to sign-i
 
 ![The Skyreader start page, with a Start Reading button that leads to sign-in](../../assets/screenshots/welcome.png)
 
-You sign in with an **Atmosphere account**: one account for Skyreader, Bluesky and other apps on the same open network.
+**If you're new, choose Create an account.** It opens a sign-up form at Bluesky, which keeps the account for you. Pick a username, an email and a password, allow Skyreader to use the account, and you're back here, signed in. It's free, and you never have to post or use Bluesky itself.
 
-**If you use Bluesky, you already have one.** Sign in with your Bluesky handle (like `you.bsky.social`).
+**If you use Bluesky, choose I have a Bluesky account.** Sign in on Bluesky's page with your username or email, the way you usually do. You don't need to make anything new.
 
-**If you don't have an account, make one from the sign-in page.** Choose **Create an Atmosphere account**, then pick a provider. Bluesky is the most popular and the easiest start, and you never have to post or use Bluesky itself. It's free, and it brings you back to Skyreader when you're done.
+**If your account is with another provider,** or you run your own, choose **Use another Atmosphere account** and type your handle.
 
-Your account lives with the provider you choose, not locked inside one app, so you can take it with you. If you already have an account with another provider, that works too.
+**If you'd rather not have your account with Bluesky,** choose **Choose a different provider**. Eurosky is hosted in the EU, and Blacksky is run by its community.
+
+Whichever you choose, what you have is an **Atmosphere account**: one account for Skyreader, Bluesky and other apps on the same open network. It lives with its provider, not locked inside one app, so you can take it with you.
+
+On a browser you've signed in with before, the page starts with your account, so it's one tap. **Use a different account** brings back the choices above.
 
 There is no separate Skyreader password. Sign-in happens on your provider's page, and Skyreader never sees your credentials.
 

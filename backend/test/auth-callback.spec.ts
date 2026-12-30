@@ -2,7 +2,7 @@ import { env, createExecutionContext, waitOnExecutionContext } from 'cloudflare:
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import worker from '../src/index';
 import { storeOAuthState } from '../src/services/oauth';
-import { SAVED_SPACE_SCOPE, SPACE_SCOPES } from '../src/config/scopes';
+import { buildRequestedScopes, SAVED_SPACE_SCOPE, SPACE_SCOPES } from '../src/config/scopes';
 
 const IncomingRequest = Request<unknown, IncomingRequestCfProperties>;
 
@@ -386,6 +386,58 @@ describe('auth callback after a permission upgrade', () => {
       .bind(TEST_DID)
       .first<{ oauth_features: string }>();
     expect(user?.oauth_features).toBe('semble');
+  });
+
+  it('keeps remembering features a sign-in without a handle could not ask for', async () => {
+    await env.DB.prepare("UPDATE users SET oauth_features = 'margin linkblog' WHERE did = ?")
+      .bind(TEST_DID)
+      .run();
+    // Asked for linkblog by name; the reader didn't grant it.
+    await storeOAuthState(env, 'no-handle-state-token-123', {
+      codeVerifier: 'test-code-verifier-value',
+      did: '',
+      handle: '',
+      pdsUrl: 'https://bsky.social',
+      authServer: 'https://bsky.social',
+      returnUrl: '/',
+      frontendUrl: env.FRONTEND_URL,
+      scope: buildRequestedScopes(env, ['linkblog']),
+    });
+    const fetchMock = globalThis.fetch;
+    globalThis.fetch = vi.fn().mockImplementation(async (url: string | URL) => {
+      const urlStr = url.toString();
+      if (urlStr.includes('plc.directory')) {
+        const service = [
+          {
+            id: '#atproto_pds',
+            type: 'AtprotoPersonalDataServer',
+            serviceEndpoint: 'https://pds.example.com',
+          },
+        ];
+        return { ok: true, status: 200, json: async () => ({ id: TEST_DID, service }) };
+      }
+      if (urlStr.includes('describeRepo')) {
+        return { ok: true, status: 200, json: async () => ({ handle: TEST_HANDLE }) };
+      }
+      return fetchMock(url);
+    });
+
+    const ctx = createExecutionContext();
+    const response = await worker.fetch(
+      new IncomingRequest(
+        'http://localhost/api/auth/callback?code=test-auth-code&state=no-handle-state-token-123&iss=https%3A%2F%2Fbsky.social'
+      ),
+      env,
+      ctx
+    );
+    await waitOnExecutionContext(ctx);
+    expect(response.headers.get('Location')).toContain('/auth/callback');
+
+    const user = await env.DB.prepare('SELECT handle, oauth_features FROM users WHERE did = ?')
+      .bind(TEST_DID)
+      .first<{ handle: string; oauth_features: string }>();
+    expect(user?.handle).toBe(TEST_HANDLE);
+    expect(user?.oauth_features.split(' ').sort()).toEqual(['margin', 'semble']);
   });
 
   it('counts a sign-in without a space, or a new account, as the private-backups dialog answered', async () => {
