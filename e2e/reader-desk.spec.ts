@@ -89,6 +89,21 @@ async function choose(page: Page, name: string) {
   await reading(page);
 }
 
+test('the open piece’s own link, pasted in the picker, goes back to it', async ({
+  authedPage: page,
+  testUser,
+}) => {
+  await seed(testUser);
+  await open(page, NAMES[0]);
+  await stepBack(page);
+  await slot(page).tap({ position: { x: 20, y: 200 } });
+  await picker(page).getByRole('searchbox').fill(URLS[0]);
+  await picker(page).getByRole('button', { name: 'Read now' }).tap();
+  await expect(picker(page)).toHaveCount(0, { timeout: 3000 });
+  await reading(page);
+  await expect(title(page)).toHaveText(NAMES[0]);
+});
+
 test('the empty place opens a picker; choosing puts both on the Desk, and each keeps its place', async ({
   authedPage: page,
   testUser,

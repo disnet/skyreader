@@ -213,12 +213,19 @@ test('the search field beside the bar is at least 16px', async ({ authedPage: pa
 });
 
 test('the Desk’s find field is at least 16px', async ({ authedPage: page, testUser }) => {
-  // With nothing saved, Home has no Desk.
+  // So that Home isn’t the first run’s, which has no Desk.
   await seedSavedArticle(testUser, { url: 'https://example.com/ios-zoom/desk', title: 'A Save' });
   await page.goto('/home');
   await page.getByRole('button', { name: 'Find something to read' }).tap({ timeout: 15_000 });
-  await expect(page.getByRole('searchbox', { name: 'Search your saves' })).toBeVisible();
+  await expect(page.getByRole('searchbox', { name: /^Search your saves/ })).toBeVisible();
   await expectNoZoomingFields(page, 'the Desk’s find field');
+});
+
+test('the Add dialog’s field is at least 16px', async ({ authedPage: page }) => {
+  await page.goto('/home');
+  await page.getByRole('button', { name: 'Add', exact: true }).first().tap({ timeout: 15_000 });
+  await expect(page.getByRole('textbox', { name: 'A link, a website or an @name' })).toBeVisible();
+  await expectNoZoomingFields(page, 'the Add dialog');
 });
 
 test("the filter in an article's link list is at least 16px", async ({

@@ -35,6 +35,24 @@ export function saveAnywhereLabel(userAgent: string): string {
   return SAVE_ANYWHERE_LABEL;
 }
 
+export interface SaveAnywhereOffer {
+  /** What fits here: the extension, a bookmarks-bar button, or the phone's share menu. */
+  way: 'extension' | 'bookmark' | 'share';
+  /** The button's words. */
+  action: string;
+  href: string;
+}
+
+/** The quicker way to save, where a reader is pasting a link (add/ExtensionOffer). */
+export function saveAnywhereOffer(userAgent: string, touchPoints = 0): SaveAnywhereOffer {
+  // An iPad says it's a Mac, and no Mac has a touch screen.
+  const mobile = isMobile(userAgent) || (/Macintosh/.test(userAgent) && touchPoints > 1);
+  const href = mobile ? SAVE_ANYWHERE_SETTINGS_URL : saveAnywhereUrl(userAgent);
+  if (href === CHROME_EXTENSION_URL) return { way: 'extension', action: 'Add to Chrome', href };
+  if (href === FIREFOX_EXTENSION_URL) return { way: 'extension', action: 'Add to Firefox', href };
+  return { way: mobile ? 'share' : 'bookmark', action: 'Set it up', href };
+}
+
 export function openSaveAnywhere(): void {
   const url = saveAnywhereUrl(window.navigator.userAgent);
   // Extension listings leave the app, so keep the reader open behind them.

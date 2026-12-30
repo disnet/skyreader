@@ -157,7 +157,7 @@
            once for the whole app. -->
         <button
           class="bar-btn"
-          class:active={sidebarStore.addModalTab !== null}
+          class:active={sidebarStore.addModalView !== null}
           onclick={() => sidebarStore.openAddModal()}
           aria-haspopup="dialog"
           aria-label="Add"

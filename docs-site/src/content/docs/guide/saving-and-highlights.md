@@ -7,7 +7,14 @@ Saving keeps an article, with its full text, in your [Library](/guide/your-libra
 
 ## Saving
 
-Choose **Save** on an article's card or in the reader. To save a page you found outside Skyreader, use the [Chrome](https://chromewebstore.google.com/detail/skyreader/kdefpnnpmajcclfepekgdkcdiklfooed) or [Firefox](https://addons.mozilla.org/firefox/addon/skyreader/) extension, the bookmarklet, the iOS shortcut, or the Android share sheet (see [Save and subscribe from anywhere](/guide/adding-sources/#save-and-subscribe-from-anywhere)). Or paste a link into the box at the top of **Home**, or the **+** button's **Link** tab.
+Choose **Save** on an article's card or in the reader. To save a page you found outside Skyreader, use the [Chrome](https://chromewebstore.google.com/detail/skyreader/kdefpnnpmajcclfepekgdkcdiklfooed) or [Firefox](https://addons.mozilla.org/firefox/addon/skyreader/) extension, the bookmarklet, the iOS shortcut, or the Android share sheet (see [Save and subscribe from anywhere](/guide/adding-sources/#save-and-subscribe-from-anywhere)).
+
+Or paste a link:
+
+- **On Home**, choose **Find something to read** on your Desk and paste it there. With a keyboard, you can paste right onto the page (**⌘V**, or **Ctrl+V** on Windows and Linux).
+- **Anywhere else**, choose **+** at the top right.
+
+**Read now** saves the page and opens it. **Save to Queue** keeps it for later.
 
 Everything you save goes to the top of your **Queue**, and is on your **Shelf** too, where it stays once you've read it. Saves keep the full article text, so they read fine offline. In a very large library, your device keeps the text of your newest and most recently opened saves, and an older one loads its text the first time you open it (see [Offline](/guide/reading/#offline)).
 
@@ -33,7 +40,7 @@ Some pages load their text only once they're open in a browser, so Skyreader's s
 
 ### Saving a Bluesky thread
 
-When someone writes a long thread on Bluesky, you can save it and read it as one article. Copy the link to any post in the thread (from the post's share menu in Bluesky) and paste it into the **+** button's **Link** tab, share it to Skyreader from your phone, or save the post's page with the extension.
+When someone writes a long thread on Bluesky, you can save it and read it as one article. Copy the link to any post in the thread (from the post's share menu in Bluesky) and paste it into **+**, share it to Skyreader from your phone, or save the post's page with the extension.
 
 You get the author's posts in order, from the first to the last, as one article you can highlight and search like any other. Pictures come along, a quoted post shows as a quotation, and a video shows as a still with a link to watch it on Bluesky. Replies from other people are left out. If the thread was itself a reply to someone, the article says who it was replying to.
 

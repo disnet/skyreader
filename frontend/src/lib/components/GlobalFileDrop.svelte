@@ -1,8 +1,8 @@
 <script lang="ts">
   // A PDF or EPUB dropped anywhere in the app saves it (Supporter), and opens it
-  // in Saved — the same upload the Add panel's File tab runs. Listens on the
+  // in Saved — the same upload the Add dialog runs. Listens on the
   // window, so no surface has to opt in; a surface with its own drop target
-  // (the File tab) handles the drop first and marks it handled.
+  // (the Add dialog) handles the drop first and marks it handled.
   import { goto } from '$app/navigation';
   import { auth } from '$lib/stores/auth.svelte';
   import { savesStore } from '$lib/stores/saves.svelte';
@@ -108,8 +108,8 @@
   ondragend={reset}
 />
 
-<!-- The File tab draws its own target while it's open. -->
-{#if dragging && sidebarStore.addModalTab !== 'file'}
+<!-- The Add dialog draws its own target while it's open. -->
+{#if dragging && sidebarStore.addModalView !== 'file'}
   <div class="drop-overlay" aria-hidden="true">
     <div class="drop-card">
       {#if canUpload}

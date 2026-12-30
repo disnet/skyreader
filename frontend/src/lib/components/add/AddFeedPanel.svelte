@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy, onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import { subscriptionsStore } from '$lib/stores/subscriptions.svelte';
   import { sidebarStore } from '$lib/stores/sidebar.svelte';
@@ -33,11 +34,13 @@
     /** Called once the panel is done (an add landed and navigated, or sign-in). */
     onclose: () => void;
     initialValue?: string;
-    /** The field holds an @handle: hand it to the Atmosphere tab instead. */
+    /** The field holds an @handle: hand it to AddHandlePanel instead. */
     onHandle?: (handle: string) => void;
+    /** `initialValue` was chosen already: look for its feeds straight away. */
+    go?: boolean;
   }
 
-  let { onclose, initialValue = '', onHandle }: Props = $props();
+  let { onclose, initialValue = '', onHandle, go = false }: Props = $props();
   let error = $state<string | null>(null);
 
   let inputValue = $state('');
@@ -67,6 +70,16 @@
     if (initialValue) inputValue = initialValue;
   });
 
+  // Closed, or on to something else, while it looked: follow nothing, go nowhere.
+  let gone = false;
+  onDestroy(() => (gone = true));
+
+  onMount(() => {
+    if (!go || isAtLimit) return;
+    inputValue = initialValue;
+    void handleSubmit();
+  });
+
   function resetAll() {
     inputValue = '';
     step = 'input';
@@ -89,7 +102,7 @@
     const trimmed = inputValue.trim();
     if (!trimmed) return;
 
-    // A handle is an Atmosphere account, not a site: it has its own tab.
+    // A handle is an Atmosphere account, not a site: it has its own panel.
     if (onHandle && trimmed.startsWith('@')) {
       onHandle(trimmed.slice(1));
       return;
@@ -112,6 +125,7 @@
       }
 
       const result = await api.discoverFeedsV2(url);
+      if (gone) return;
       const site = result.standardSite ?? null;
       const feeds = result.feeds;
       // standard.site is the preferred option, so it counts ahead of RSS/Atom feeds.
@@ -145,6 +159,7 @@
   // sub already carries its feedUrl (and, for standard.site, its siteUrl), so
   // crossTypeDuplicatesForAdded derives the host from the sub itself.
   function finishAdd(id: number) {
+    if (gone) return;
     const sub = subscriptionsStore.getById(id);
     const pairs = sub ? crossTypeDuplicatesForAdded(subscriptionsStore.subscriptions, sub) : [];
     if (pairs.length > 0) {
@@ -167,6 +182,7 @@
     error = null;
     if (keepPrivate === undefined) {
       const signal = await privateFeedPrompt(url);
+      if (gone) return;
       if (signal) {
         privateReturnStep = step;
         privateFeed = { url, signal };

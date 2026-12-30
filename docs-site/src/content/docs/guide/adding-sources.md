@@ -11,13 +11,19 @@ Skyreader reads three kinds of sources:
 
 ## Add a feed
 
-The **+** button (or the **a** key) opens **Add to Skyreader**, with a tab for each kind of thing you can bring in: **Website**, **Atmosphere**, **Newsletter**, **Link** (an article to save), and **File** (a PDF or EPUB to upload). It reopens on the tab you used last.
+The **+** button (or the **a** key) opens **Add to Skyreader**. It has one box for any address, and Skyreader works out what it is:
 
-On **Website**, paste any page URL, or just a domain; Skyreader finds the feeds on that page. One match subscribes you directly, several gives you a picker. When a site publishes both a standard.site publication and an RSS feed, the publication is listed first, since it usually carries the full text.
+- **A website**, like `example.com`: choose **Follow**, and its new posts come to you in **Feeds**. A feed's own address works too.
+- **A link to an article**: choose **Read now** or **Save to Queue**. **Follow**, just below, follows the site it's from instead.
+- **A person**, like `@ada.example` on Bluesky: choose **Follow**, then pick what of theirs to follow. If you only know their name, type it and choose **Find people called…**
+
+Under the box are the things that don't have an address: **Upload a PDF or EPUB**, **Get newsletters by email**, **Find people to follow** and **Bring your feeds over**.
+
+When you follow a site, Skyreader looks for the feeds on that page. One match subscribes you directly, several gives you a picker. When a site publishes both a standard.site publication and an RSS feed, the publication is listed first, since it usually carries the full text.
 
 A feed you add starts with its newest 10 articles unread. Its older ones are there to scroll back through, already marked read, so a feed's back catalogue doesn't bury what's new. The same goes for every feed in an OPML import. Anything it publishes after you add it arrives unread as usual.
 
-![The Website tab after discovery: a standard.site publication listed first, RSS feeds below it](../../../assets/screenshots/add-feed.png)
+![Following a site that has several feeds: a standard.site publication listed first, RSS feeds below it](../../../assets/screenshots/add-feed.png)
 
 A paid or member-only feed (Patreon, Supercast, a link with a personal key in it) is meant for you alone. If you've made your feed list public, Skyreader asks before publishing a link like that and lets you keep that one feed private. An OPML import keeps such feeds private without asking. See [Private feeds](/your-data/#private-feeds).
 
@@ -35,7 +41,7 @@ It's offered on saved web pages, not on PDFs, books, or uploads. To follow a sit
 
 ## Follow a person
 
-The **Atmosphere** tab follows an Atmosphere account (Bluesky, Blacksky, and others). Search by handle or name, pick the account, and Skyreader finds their standard.site publications for you to subscribe to.
+Choose **+**, then **Find people to follow**, to follow an Atmosphere account (Bluesky, Blacksky, and others). Search by handle or name, pick the account, and Skyreader finds their standard.site publications for you to subscribe to.
 
 ## Publications you follow in other apps
 
@@ -49,7 +55,7 @@ Follows like these are public already, so Skyreader reading them shares nothing 
 
 ## Email newsletters
 
-Supporters get a private email address for newsletters. Find it on the **+** button's **Newsletter** tab (or in **Settings → Newsletters**), and use it when you sign up for a newsletter, or forward issues to it. Each sender becomes a source under **Manage Sources → Newsletters**, and each issue arrives as an article. A signup confirmation arrives the same way, so you can click its link right in the reader.
+Supporters get a private email address for newsletters. Choose **+**, then **Get newsletters by email**, to see it (it's also in **Settings → Newsletters**). Use it when you sign up for a newsletter, or forward issues to it. Each sender becomes a source under **Manage Sources → Newsletters**, and each issue arrives as an article. A signup confirmation arrives the same way, so you can click its link right in the reader.
 
 - **Keep the address to yourself.** Anything sent to it lands in your reader. If it leaks, **Get a new address** replaces it; newsletters you already have stay, and the old address stops working.
 - **The email is the article.** Skyreader shows the issue as it arrived and never fetches a web copy, so there's no **Fetch full article** for a newsletter. Saving one keeps the email too, and the save stays private to Skyreader even when [all your saves are public](/guide/saving-and-highlights/#who-can-see-your-saves).
@@ -82,7 +88,7 @@ With your feed list public, a feed's or blog's folder goes along with it to your
 
 ## Import and export
 
-**Import OPML** on the **+** button's **Website** tab (also in **Settings → Library & privacy → Import Feeds**) takes an OPML file, or a plain text file with one feed URL per line. You pick which feeds to bring in. Folders from your old reader come across as Skyreader folders.
+Most feed readers can export your feeds as an OPML file. Choose **+**, then **Bring your feeds over** (it's also in **Settings → Library & privacy → Import Feeds**). It takes that file, or a plain text file with one feed URL per line. You pick which feeds to bring in. Folders from your old reader come across as Skyreader folders.
 
 Feeds you already follow are skipped. If some you're reading have no folder yet (parked feeds aside), the import offers to put them into the file's folders, so importing the same file again fills in folders that didn't come across the first time. It never moves a feed out of a folder you chose.
 

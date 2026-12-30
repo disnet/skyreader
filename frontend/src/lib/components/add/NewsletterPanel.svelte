@@ -5,7 +5,7 @@
   import { docsUrl } from '$lib/constants/docs';
 
   // Newsletters aren't added one by one: each sender that mails the reader's
-  // private address becomes a source on its own. So this tab hands over that
+  // private address becomes a source on its own. So this hands over that
   // address (creating it if needed); rotating it and unblocking senders stay
   // in Settings, where the rest of the inbox lives.
 

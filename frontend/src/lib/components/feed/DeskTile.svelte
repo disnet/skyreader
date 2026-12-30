@@ -13,14 +13,22 @@
     shift?: number;
     /** An empty place. */
     dashed?: boolean;
+    open?: boolean;
     children: Snippet;
     /** Given a way to put it away, and whether the tile takes the focus back. */
     panel: Snippet<[(refocus?: boolean) => void]>;
   }
 
-  let { label, dialog, shift = 0, dashed = false, children, panel }: Props = $props();
+  let {
+    label,
+    dialog,
+    shift = 0,
+    dashed = false,
+    open = $bindable(false),
+    children,
+    panel,
+  }: Props = $props();
 
-  let open = $state(false);
   let button = $state<HTMLButtonElement>();
   let box = $state<HTMLElement>();
 
