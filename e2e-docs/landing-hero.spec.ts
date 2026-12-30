@@ -347,3 +347,19 @@ for (const shot of SHOTS) {
     }
   });
 }
+
+// The docs' Getting started picture is the landing page itself, so it's taken here,
+// after the hero pictures it shows.
+test('the welcome page, for the docs', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('link', { name: 'Start Reading' }).first()).toBeVisible({
+    timeout: 15_000,
+  });
+  // Let the hero's entrance animation settle before freezing the frame.
+  await page.waitForTimeout(1_200);
+  await page.evaluate(() => document.fonts.ready);
+  await page.screenshot({
+    path: join(import.meta.dirname, '../docs-site/src/assets/screenshots/welcome.png'),
+    animations: 'disabled',
+  });
+});

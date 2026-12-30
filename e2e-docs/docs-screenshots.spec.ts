@@ -589,21 +589,6 @@ test.describe('Adding sources', () => {
   });
 });
 
-// ── Getting started ─────────────────────────────────────────────────────────
-
-test.describe('Getting started', () => {
-  test('the welcome page', async ({ page }) => {
-    await page.goto('/');
-    await expect(page.getByRole('link', { name: 'Start Reading' }).first()).toBeVisible({
-      timeout: 15_000,
-    });
-    // Let the hero's entrance animation settle before freezing the frame.
-    await page.waitForTimeout(1_200);
-    await page.evaluate(() => document.fonts.ready);
-    await page.screenshot({ path: join(OUT_DIR, 'welcome.png'), animations: 'disabled' });
-  });
-});
-
 // ── Your data ───────────────────────────────────────────────────────────────
 
 test.describe('Your data', () => {
