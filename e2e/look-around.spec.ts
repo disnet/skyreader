@@ -5,6 +5,7 @@ import {
   enableSearchFor,
   seedItemLabel,
   seedSavedArticle,
+  seedShelfCollection,
   type TestUser,
 } from './seed';
 
@@ -185,9 +186,49 @@ test.describe('on a phone', () => {
     await expect(overlay(page)).toContainText('You’re offline');
     await field(page).fill('estuaries');
     await expect(page.locator('.hit-open')).toContainText(['How Tides Work']);
+    // Connected again while search is closed, the same words are asked of the server.
+    await overlay(page).getByRole('button', { name: 'Back to Queue' }).click();
+    const asked = page.waitForRequest(/\/api\/search\?.*estuaries/);
     await page.context().setOffline(false);
+    await openSearch(page);
     await expect(page.getByRole('radio', { name: 'Read' })).toBeVisible();
+    await asked;
     await disableSearch();
+  });
+
+  test('a collection is found by its name', async ({ authedPage: page, testUser }) => {
+    await seedShelfCollection(testUser, { id: 'ocean', name: 'Oceanography', position: 0 });
+    await page.goto('/home');
+    await expect(places(page)).toBeVisible();
+    await openSearch(page);
+    await field(page).fill('ocean');
+    await overlay(page).getByRole('link', { name: 'Oceanography' }).click();
+    await expect(page).toHaveURL(/\/shelf\?collection=ocean$/);
+    await expect(overlay(page)).toHaveCount(0);
+  });
+
+  test('what arrives while it is open keeps what was already listed', async ({
+    authedPage: page,
+    testUser,
+  }) => {
+    for (let i = 0; i < 25; i++) {
+      await seedSavedArticle(testUser, { url: `https://look.example/${i}`, title: `Essay ${i}` });
+    }
+    await page.goto('/saved');
+    await expect(page.getByText('Essay 24', { exact: true })).toBeVisible();
+    await openSearch(page);
+    await field(page).fill('essay');
+    const hits = page.locator('.hit-open');
+    await expect(hits).toHaveCount(20);
+    await page.getByRole('button', { name: 'More results' }).click();
+    await expect(hits).toHaveCount(25);
+    await seedSavedArticle(testUser, { url: 'https://look.example/late', title: 'Essay late' });
+    await page.evaluate(() => {
+      window.dispatchEvent(new Event('focus'));
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await page.waitForTimeout(2000);
+    expect(await hits.count()).toBeGreaterThanOrEqual(25);
   });
 });
 

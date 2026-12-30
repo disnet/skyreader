@@ -14,7 +14,7 @@
   // also shows who reads along with it, and what others added. `?shared=` is one by
   // its at-uri: someone else's, whether this reader is on it or only looking.
   import { newDesign } from '$lib/stores/newDesign.svelte';
-  import { onMount, tick, untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import ViewSwitch from '$lib/components/common/ViewSwitch.svelte';
@@ -255,7 +255,10 @@
     untrack(() => librarySelection.end());
   });
 
-  onMount(() => shelfSide.set('collections'));
+  // Again once a page read over it closes: the list beside that has both sides.
+  $effect(() => {
+    if (!readerItem) shelfSide.set('collections');
+  });
 
   // Leaving the Shelf ends the selection, so the Queue doesn't open in it.
   $effect(() => () => librarySelection.end());

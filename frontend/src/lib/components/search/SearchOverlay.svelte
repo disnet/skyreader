@@ -4,7 +4,7 @@
   // whole screen on a phone, where the new design has the field at the foot, in the
   // bar's own place. A hit opens in this overlay's own reader stack, so
   // closing the reader lands back on the results, scrolled where they were.
-  import { onMount, untrack } from 'svelte';
+  import { onMount } from 'svelte';
   import { page } from '$app/state';
   import Icon from '$lib/components/Icon.svelte';
   import LookAround from './LookAround.svelte';
@@ -15,6 +15,8 @@
   import { mobileStore } from '$lib/stores/mediaQuery.svelte';
   import { newDesign } from '$lib/stores/newDesign.svelte';
   import { savedSearchStore } from '$lib/stores/savedSearch.svelte';
+  import { roomsStore } from '$lib/stores/rooms.svelte';
+  import { shelfStore } from '$lib/stores/shelf.svelte';
   import { savesStore } from '$lib/stores/saves.svelte';
   import { articlesStore } from '$lib/stores/articles.svelte';
   import { socialStore } from '$lib/stores/social.svelte';
@@ -25,6 +27,9 @@
   import { useReaderStack } from '$lib/hooks/useReaderStack.svelte';
   import { formatRelativeTime } from '$lib/utils/date';
   import { domainFromUrl } from '$lib/utils/highlightSource';
+  import { leaveFor } from './leave';
+  import { sharedByOthers } from '$lib/components/shelf/pile';
+  import { collectionPath, sharedPath } from '$lib/utils/viewNav';
   import { PLACES, placeFor } from '$lib/utils/newDesign';
   import {
     canUseSearch,
@@ -58,17 +63,24 @@
   const keyboard = useKeyboardInset(() => atFoot);
 
   // On this device the answer changes as its saves, their text and the highlights come
-  // in, and either way when the connection goes or comes back.
-  let asked = untrack(() => onDevice);
+  // in, and either way when the connection goes or comes back, open or not.
   $effect(() => {
-    void [savesStore.loading, itemLabelsStore.isLoading, savedSearchStore.textsVersion];
-    if (!onDevice && !asked) return;
-    asked = onDevice;
-    const timer = setTimeout(() => {
-      if (onDevice && searchStore.kind === 'read') searchStore.setKind(null);
-      if (searchStore.query.trim()) searchStore.submit();
-    }, 100);
+    void [onDevice, savesStore.loading, itemLabelsStore.isLoading, savedSearchStore.textsVersion];
+    const timer = setTimeout(() => searchStore.refresh(), 100);
     return () => clearTimeout(timer);
+  });
+
+  // The collections with these words in their name, which neither search looks through.
+  let collections = $derived.by(() => {
+    const words = searchStore.query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    if (!newDesign.on || words.length === 0 || searchStore.kind) return [];
+    return [
+      ...shelfStore.collections.map((c) => ({ name: c.name, href: collectionPath(c.id) })),
+      ...sharedByOthers(roomsStore.rooms, shelfStore.collections).map((r) => ({
+        name: r.name ?? '',
+        href: sharedPath(r.subject),
+      })),
+    ].filter(({ name }) => words.every((word) => name.toLowerCase().includes(word)));
   });
 
   let inputEl = $state<HTMLInputElement | null>(null);
@@ -80,6 +92,8 @@
   onMount(() => {
     const returnFocus = document.activeElement as HTMLElement | null;
     searchStore.setSurfaceActive(true);
+    void shelfStore.load();
+    void roomsStore.load();
     // The page underneath keeps its shortcuts registered; they stand down while
     // this is up so j/k don't walk a list nobody can see.
     const release = keyboardStore.suspend();
@@ -305,6 +319,16 @@
         {/if}
       {/if}
 
+      {#if collections.length > 0}
+        <ul class="collections" aria-label="Collections">
+          {#each collections as { name, href } (href)}
+            <li>
+              <a {href} onclick={(e) => leaveFor(e, href)}><Icon name="shelf" size={16} />{name}</a>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+
       {#if showResults}
         <p class="status" aria-live="polite">
           {#if searchStore.loading && searchStore.answeredQuery !== searchStore.query.trim()}
@@ -317,7 +341,7 @@
           {/if}
         </p>
 
-        {#if noHits}
+        {#if noHits && collections.length === 0}
           <p class="empty">
             Nothing matches “{searchStore.answeredQuery}”{searchStore.kind
               ? ` in ${KINDS.find((k) => k.value === searchStore.kind)?.label.toLowerCase()}`
@@ -674,6 +698,28 @@
 
   .text-link:hover {
     text-decoration: underline;
+  }
+
+  .collections {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin: 0.75rem 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .collections a {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.4375rem 0.875rem;
+    border: 1px solid var(--color-border);
+    border-radius: 999px;
+    background: var(--color-bg);
+    color: var(--color-text);
+    font-size: var(--text-md);
+    text-decoration: none;
   }
 
   .hits {

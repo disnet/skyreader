@@ -9,7 +9,10 @@ export function useKeyboardInset(active: () => boolean) {
     const viewport = window.visualViewport;
     if (!active() || !viewport) return;
     const update = () => {
-      inset = Math.max(0, Math.round(window.innerHeight - viewport.height - viewport.offsetTop));
+      // Zoomed in by pinching, less of the page shows with no keyboard up.
+      const zoomed = viewport.scale > 1.01;
+      const covered = window.innerHeight - viewport.height - viewport.offsetTop;
+      inset = zoomed ? 0 : Math.max(0, Math.round(covered));
     };
     update();
     viewport.addEventListener('resize', update);

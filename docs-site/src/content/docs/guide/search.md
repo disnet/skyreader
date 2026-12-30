@@ -7,7 +7,7 @@ Search finds things by what they say: a phrase you remember from an article last
 
 ## Searching
 
-On a phone, tap the magnifying glass beside the bar at the bottom. On a computer, choose **Search** in the bar at the top, or press `/`. Search opens over the page you're on, so closing it puts you back where you were. Start typing; results appear as you go, best matches first. Choose a result to open it in the reader, and close the reader to get back to your results.
+On a phone, tap the magnifying glass beside the bar at the bottom. On a computer, choose **Search** in the bar at the top, or press `/`. Search opens over the page you're on, so closing it puts you back where you were. Start typing; results appear as you go, best matches first, with any collections that have those words in their name above them. Choose a result to open it in the reader, and close the reader to get back to your results.
 
 Use the buttons above the results to see only what you **Saved** or **Highlighted**, or, with the Supporter plan, what you **Read**.
 
@@ -19,7 +19,7 @@ Before you type, Search also lists parts of Skyreader that aren't in the bar: yo
 
 ## On the free plan
 
-Search looks through the saves and highlights kept on your device. That covers titles, authors, summaries, the text of your saves, and your highlights and notes. It finds every word you type, in any order, and it works offline.
+Search looks through the saves and highlights kept on your device. That covers titles, authors, summaries, the text of your saves, and your highlights and notes. It finds pieces that have every word you type, in any order, and it works offline. Quotes and `*` make no difference here.
 
 In a very large library, older saves you haven't opened lately are matched on their title, author and summary, not their full text.
 

@@ -48,7 +48,7 @@
   import { REVIEW_INTENT_DEFAULT } from '$lib/utils/highlightReview';
   import { maybeImportMarginHighlights } from '$lib/services/marginHighlightImport';
   import MarginSyncControl from '$lib/components/settings/MarginSyncControl.svelte';
-  import { onMount, tick } from 'svelte';
+  import { tick } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';
   import PopoverMenu from '$lib/components/PopoverMenu.svelte';
   import HighlightTagPicker from '$lib/components/feed/HighlightTagPicker.svelte';
@@ -75,7 +75,10 @@
     return () => viewTitleStore.set('');
   });
 
-  onMount(() => shelfSide.set('highlights'));
+  // Again once a page read over it closes: the list beside that has both sides.
+  $effect(() => {
+    if (!readerItem) shelfSide.set('highlights');
+  });
 
   // Opening the list is one of the two moments we poll Margin for highlights the
   // reader made elsewhere. Minute-gated; silent when off or offline.

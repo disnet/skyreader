@@ -3,6 +3,7 @@ import { page } from '$app/state';
 import { api, ApiError, type SearchHit, type SearchKind } from '$lib/services/api';
 import { searchDevice } from '$lib/services/deviceSearch';
 import { auth } from '$lib/stores/auth.svelte';
+import { newDesign } from '$lib/stores/newDesign.svelte';
 import { syncStore } from '$lib/stores/sync.svelte';
 import { readerUrl } from '$lib/utils/readerLink';
 import { readSearches, withSearch, writeSearches } from '$lib/utils/recentSearches';
@@ -50,6 +51,11 @@ function createSearchStore() {
   /** The server's index is out of reach, so this device's saves and highlights are searched. */
   let onDevice = $derived(!canUseSearch(auth.user) || !syncStore.isOnline);
 
+  /** The results shown came from this device, whichever is in reach now. */
+  let answeredOnDevice = false;
+  /** How many of this device's results were asked for, so asking again gives as many. */
+  let deviceLimit = PAGE_SIZE;
+
   const owner = () => auth.user?.did ?? 'guest';
 
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -82,6 +88,7 @@ function createSearchStore() {
   /** On this device there's no index to read, so nothing is a page at a time but the drawing. */
   async function runOnDevice(q: string, limit: number) {
     const mine = ++ticket;
+    deviceLimit = limit;
     controller?.abort();
     building = false;
     loading = true;
@@ -93,6 +100,7 @@ function createSearchStore() {
       total = found.total;
       totalCapped = false;
       answeredQuery = q;
+      answeredOnDevice = true;
     } catch (e) {
       console.error('Search on this device failed', e);
       if (mine === ticket) error = 'Search isn’t available right now.';
@@ -128,6 +136,7 @@ function createSearchStore() {
       totalCapped = response.totalCapped;
       building = response.index.building;
       indexedItems = response.index.items;
+      answeredOnDevice = false;
       answeredQuery = q;
       schedulePoll();
     } catch (e) {
@@ -225,7 +234,6 @@ function createSearchStore() {
         this.submit();
       }
       if (!page.state.searchOpen) {
-        recent = readSearches(owner());
         pushState(readerUrl(new URL(location.href), null), { searchOpen: true });
       } else if (page.state.readerDepth) {
         // A result is open over the results: back to them.
@@ -247,6 +255,18 @@ function createSearchStore() {
         return;
       }
       debounceTimer = setTimeout(() => void run(), DEBOUNCE_MS);
+    },
+
+    /**
+     * Ask again for what's shown, as much of it as is shown: what's on this device
+     * changed, or the server's index is in reach again. Nothing to do for its own results.
+     */
+    refresh() {
+      const q = query.trim();
+      if (onDevice && kind === 'read') kind = null;
+      if (!q || !(onDevice || answeredOnDevice)) return;
+      if (!onDevice) return void run();
+      void runOnDevice(q, answeredQuery === q ? deviceLimit : PAGE_SIZE);
     },
 
     /** Immediate, for Enter and for a query restored from the URL. */
@@ -287,6 +307,7 @@ function createSearchStore() {
 
     setSurfaceActive(active: boolean) {
       surfaceActive = active;
+      if (active) recent = readSearches(owner());
       if (!active && pollTimer) {
         clearTimeout(pollTimer);
         pollTimer = null;
@@ -297,7 +318,9 @@ function createSearchStore() {
 
     /** This search was meant: Enter, or something found was opened. */
     remember() {
-      recent = withSearch(recent, query);
+      if (!newDesign.on) return;
+      // As stored, since another tab may have searched too.
+      recent = withSearch(readSearches(owner()), query);
       writeSearches(owner(), recent);
     },
 

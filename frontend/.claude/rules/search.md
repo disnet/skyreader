@@ -22,7 +22,7 @@ the old `/search` route just lands on the default view and opens it with `?q=`/`
 stack (`useReaderStack({ searchOverlay: true })`, `?read=` as usual; page stacks ignore the param
 while `searchOpen` is set) via `resolveSearchHit`: the local copy when this
 device has it, else a `contentTruncated` stub article for a feed the reader still follows (the
-reader then fetches the archive's stored body), else the external URL.  The signed-in user is cached in localStorage, so
+reader then fetches the archive's stored body), else the external URL. The signed-in user is cached in localStorage, so
 `AppShell` refreshes `/api/auth/me` once per boot — otherwise a plan change or a newly switched-on
 feature would only reach an open session via Settings.
 

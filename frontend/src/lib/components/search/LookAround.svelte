@@ -2,7 +2,7 @@
   // What Search shows before anything is typed (the new design): what was looked for
   // lately, and the parts of the app that have no place in the bar. A new view goes here.
   import Icon, { type IconName } from '$lib/components/Icon.svelte';
-  import { goto } from '$app/navigation';
+  import { leaveFor } from './leave';
   import { itemLabelsStore } from '$lib/stores/itemLabels.svelte';
   import { preferences } from '$lib/stores/preferences.svelte';
   import { searchStore } from '$lib/stores/search.svelte';
@@ -18,7 +18,7 @@
     `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
   let passages = $derived(itemLabelsStore.allHighlights);
-  let pieces = $derived(new Set(passages.map((p) => itemLabelsStore.canonicalKey(p.itemKey))).size);
+  let pieces = $derived(new Set(passages.map((p) => p.itemKey)).size);
 
   let views = $derived<{ name: string; about: string; href: string; icon: IconName }[]>([
     {
@@ -51,13 +51,6 @@
         ]),
     { name: 'Discover', about: 'Things to follow', href: '/discover', icon: 'users' },
   ]);
-
-  // In place of search in the history, so Back goes to the page it was opened over.
-  function leaveFor(e: MouseEvent, href: string) {
-    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    e.preventDefault();
-    void goto(href, { replaceState: true });
-  }
 </script>
 
 {#if searchStore.recent.length > 0}
