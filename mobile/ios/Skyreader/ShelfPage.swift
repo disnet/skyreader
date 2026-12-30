@@ -1,7 +1,7 @@
 import SkyreaderKit
 import SwiftUI
 
-/// Everything saved: a tile for all of it and one for each collection, or simply a list until
+/// Everything saved: a pile of all of it and one for each collection, or simply a list until
 /// there are any.
 struct ShelfPage: View {
   let handle: String
@@ -11,8 +11,10 @@ struct ShelfPage: View {
   @State private var picking = Picking()
   @State private var part = ShelfPart.all
   @Environment(LibraryPrompts.self) private var prompts
+  /// Two across on a phone, and one when the text is very large.
+  @ScaledMetric(relativeTo: .headline) private var width = 140.0
 
-  private var hasTiles: Bool {
+  private var hasPiles: Bool {
     !model.library.collections.isEmpty || !model.library.kept.isEmpty
   }
 
@@ -23,8 +25,8 @@ struct ShelfPage: View {
     NavigationStack(path: $opened) {
       // Not a Group: what follows would start over when the first collection comes.
       ZStack {
-        if hasTiles {
-          tiles
+        if hasPiles {
+          piles
         } else {
           CollectionList(
             list: .everything, saves: saves, counts: tagged.counts, part: $part, picking: $picking
@@ -36,15 +38,22 @@ struct ShelfPage: View {
       .leadingTitle(picking.title(among: saves) ?? "Shelf") { $0 }
       .toolbar {
         ToolbarItemGroup(placement: .topBarTrailing) {
-          if !hasTiles {
-            ListTools(saves: all.only(part), picking: $picking)
+          if !hasPiles {
+            ListTools(saves: all.only(part), picking: $picking) {
+              Divider()
+              Button("New collection", systemImage: "folder.badge.plus") { prompt.startNew() }
+            }
           }
-          if !picking.isOn { AccountMenu(handle: handle) }
+          if !picking.isOn {
+            SearchButton(opened: $opened)
+            AccountMenu(handle: handle)
+          }
         }
       }
       .picks($picking, from: saves)
-      // The first can be made for what's picked, which the tiles don't show.
-      .onChange(of: hasTiles) { picking = Picking() }
+      .asks($prompt) { opened = [.collection($0)] }
+      // The first can be made for what's picked, which the piles don't show.
+      .onChange(of: hasPiles) { picking = Picking() }
       // At once too: this tab may not have been open before.
       .onChange(of: prompts.timesDoneShown, initial: true) { showDone() }
       .opensSaves(of: model, $opened)
@@ -54,7 +63,7 @@ struct ShelfPage: View {
   private func showDone() {
     guard prompts.timesDoneShown > 0 else { return }
     picking = Picking()
-    if hasTiles {
+    if hasPiles {
       opened = [.done]
     } else {
       part = .done
@@ -62,124 +71,145 @@ struct ShelfPage: View {
     }
   }
 
-  private var tiles: some View {
+  private var piles: some View {
     ScrollView {
-      VStack(spacing: 12) {
+      VStack(alignment: .leading, spacing: 12) {
         if let problem = model.problem {
-          Text(problem).font(.subheadline).foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, alignment: .leading)
+          Text(problem).font(.subheadline).foregroundStyle(Color(.groundDim))
         }
-        Button {
-          opened = [.collection(nil)]
-        } label: {
-          WideTile(
-            name: "Everything", icon: "books.vertical", count: model.library.saves.count)
-        }
-        CollectionGrid(prompt: $prompt) { opened = [.collection($0.id)] }
-        let kept = model.library.kept
-        if !kept.isEmpty {
-          Button {
-            opened = [.kept]
-          } label: {
-            WideTile(name: "Kept", icon: "tray.full", count: kept.count)
+        LazyVGrid(
+          columns: [GridItem(.adaptive(minimum: min(width, 300)), spacing: 14, alignment: .top)],
+          spacing: 24
+        ) {
+          button(.collection(nil)) { Pile(name: "Everything", saves: model.library.shelf) }
+          ForEach(model.library.shelfCollections) { collection in
+            button(.collection(collection.id)) {
+              Pile(
+                name: collection.name, saves: model.library.saves(in: collection),
+                isPinned: collection.pinned)
+            }
+            .contextMenu { CollectionActions(collection: collection, prompt: $prompt) }
           }
+          let kept = model.library.kept
+          if !kept.isEmpty { button(.kept) { Pile(name: "Kept", saves: kept) } }
+          Button {
+            prompt.startNew()
+          } label: {
+            NewPile()
+          }
+          .accessibilityIdentifier("new-pile")
         }
       }
       .buttonStyle(.plain)
-      .padding(.horizontal, 16).padding(.vertical, 8)
+      .padding(.horizontal, 20).padding(.vertical, 8)
     }
-    .background(Color(.systemGroupedBackground))
+    .background(Color(.ground))
     .refreshes(model)
-    .asks($prompt)
   }
-}
 
-private struct CollectionGrid: View {
-  @Binding var prompt: CollectionPrompt
-  let open: (ShelfCollection) -> Void
-  @Environment(LibraryModel.self) private var model
-  /// Two across on a phone, and one when the text is very large.
-  @ScaledMetric(relativeTo: .headline) private var width = 150.0
-
-  var body: some View {
-    LazyVGrid(
-      columns: [GridItem(.adaptive(minimum: min(width, 300)), spacing: 12, alignment: .top)],
-      spacing: 12
-    ) {
-      ForEach(model.library.shelfCollections) { collection in
-        Button {
-          open(collection)
-        } label: {
-          CollectionTile(name: collection.name, saves: model.library.saves(in: collection))
-        }
-        .contentShape(.contextMenuPreview, .rect(cornerRadius: 22))
-        .contextMenu { CollectionActions(collection: collection, prompt: $prompt) }
-      }
+  private func button(_ list: Opened, @ViewBuilder _ pile: () -> some View) -> some View {
+    Button {
+      opened = [list]
+    } label: {
+      pile()
     }
   }
 }
 
-private struct WideTile: View {
-  let name: LocalizedStringKey
-  let icon: String
-  let count: Int
+/// A collection as the web app shows it: a few of its covers on one another, its name, and how
+/// many it holds.
+private struct Pile: View {
+  static let height = 136.0
+  static let cornerRadius = 14.0
 
-  var body: some View {
-    HStack(spacing: 12) {
-      Image(systemName: icon).foregroundStyle(Color.accentColor)
-        .accessibilityHidden(true)
-      Text(name).font(.headline)
-      Spacer()
-      Text(count, format: .number).foregroundStyle(.secondary)
-      Image(systemName: "chevron.right").font(.footnote.weight(.semibold))
-        .foregroundStyle(.tertiary).accessibilityHidden(true)
-    }
-    .padding(16)
-    .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 22))
-    .contentShape(.rect)
-  }
-}
-
-/// A collection: the first pictures in it, its name, and how many it holds.
-private struct CollectionTile: View {
   let name: String
   let saves: [Save]
+  var isPinned = false
   @Environment(LibraryModel.self) private var model
   /// Goes up when a picture turns out not to be there, for another to take its place.
   @State private var missed = 0
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 0) {
-      art.frame(height: 88).frame(maxWidth: .infinity).background(Color(.tertiarySystemFill))
-        .clipped()
-      VStack(alignment: .leading, spacing: 4) {
-        Text(name).font(.headline).lineLimit(2).multilineTextAlignment(.leading)
-        Spacer(minLength: 0)
-        Text(saves.count == 1 ? "1 save" : "\(saves.count) saves")
-          .font(.footnote).foregroundStyle(.secondary)
+    VStack(alignment: .leading, spacing: 11) {
+      stack.frame(height: Self.height).accessibilityHidden(true)
+      VStack(alignment: .leading, spacing: 2) {
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+          Text(name).font(.headline).lineLimit(2).multilineTextAlignment(.leading)
+          if isPinned {
+            Image(systemName: "pin.fill").font(.caption2).foregroundStyle(Color(.groundDim))
+              .accessibilityLabel("Pinned")
+          }
+        }
+        Text(saves.isEmpty ? "Empty" : saves.count == 1 ? "1 save" : "\(saves.count) saves")
+          .font(.footnote).foregroundStyle(Color(.groundDim))
       }
-      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-      .padding(14)
     }
-    .background(Color(.secondarySystemGroupedBackground))
-    .clipShape(.rect(cornerRadius: 22))
+    .frame(maxWidth: .infinity, alignment: .leading)
     .contentShape(.rect)
   }
 
-  @ViewBuilder private var art: some View {
+  private var stack: some View {
+    let covers = Array(covers.enumerated())
+    return ZStack {
+      if covers.isEmpty { EmptyPile() }
+      // The first of them on top.
+      ForEach(covers.reversed(), id: \.element.rkey) { under, save in
+        cover(save).offset(x: 10 * Double(under), y: -9 * Double(under))
+      }
+    }
+    .padding(.top, 18).padding(.trailing, 20)
+  }
+
+  /// Up to three, those with a picture before the rest (`pileCovers` on the web).
+  private var covers: [Save] {
     let _ = missed
     let pictured = Array(saves.lazy.filter { model.coverID(of: $0) != nil }.prefix(3))
-    if pictured.isEmpty {
-      HStack(spacing: 10) {
-        ForEach(saves.firstOfEachSite(4)) { SiteIcon(save: $0).frame(width: 28, height: 28) }
+    guard pictured.count < 3 else { return pictured }
+    let known = Set(pictured.map(\.rkey))
+    return pictured + saves.lazy.filter { !known.contains($0.rkey) }.prefix(3 - pictured.count)
+  }
+
+  private func cover(_ save: Save) -> some View {
+    ZStack(alignment: .topLeading) {
+      Color(.chip)
+      if model.coverID(of: save) != nil {
+        Cover(save: save, isPlain: true) { missed += 1 }
+      } else {
+        // A book's own words, not the reader's to enlarge: the pile's name is under it.
+        Text(save.displayTitle).font(.system(size: 13, weight: .semibold))
+          .multilineTextAlignment(.leading).lineLimit(5).padding(12)
       }
-    } else {
-      HStack(spacing: 2) { ForEach(pictured) { Cover(save: $0, isPlain: true) { missed += 1 } } }
     }
+    .clipShape(.rect(cornerRadius: Self.cornerRadius, style: .continuous))
+    .shadow(color: .black.opacity(0.14), radius: 4, y: 2)
   }
 }
 
-/// A list opened from its tile.
+/// Where covers would be.
+private struct EmptyPile: View {
+  var body: some View {
+    RoundedRectangle(cornerRadius: Pile.cornerRadius, style: .continuous)
+      .strokeBorder(
+        Color(.groundDim).opacity(0.55), style: StrokeStyle(lineWidth: 2, dash: [6, 5]))
+  }
+}
+
+private struct NewPile: View {
+  var body: some View {
+    VStack(alignment: .leading, spacing: 11) {
+      EmptyPile()
+        .overlay { Image(systemName: "plus").font(.title2.weight(.medium)) }
+        .padding(.top, 18).padding(.trailing, 20)
+        .frame(height: Pile.height).accessibilityHidden(true)
+      Text("New collection").font(.headline).multilineTextAlignment(.leading)
+    }
+    .foregroundStyle(Color.accentColor)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .contentShape(.rect)
+  }
+}
+
+/// A list opened from its pile.
 struct CollectionScreen: View {
   enum List: Equatable {
     case everything, kept

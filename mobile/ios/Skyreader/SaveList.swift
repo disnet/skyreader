@@ -6,6 +6,8 @@ struct SaveList<Card: View, Nothing: View>: View {
   let saves: [Save]
   /// Divided by when each was saved.
   var showsAges = false
+  /// `saves` are newest first all the same.
+  var isOldestFirst = false
   /// For a list the reader can narrow, and pick from. `saves` are already narrowed by it.
   var picking: Binding<Picking>?
   /// Said above them.
@@ -33,11 +35,11 @@ struct SaveList<Card: View, Nothing: View>: View {
     let _ = scenePhase
     List {
       if let problem = model.problem {
-        Text(problem).font(.subheadline).foregroundStyle(.secondary)
+        Text(problem).font(.subheadline).foregroundStyle(Color(.groundDim))
           .listRowBackground(Color.clear)
       }
       if let note {
-        Text(note).font(.subheadline).foregroundStyle(.secondary).lineLimit(isKept ? nil : 3)
+        Text(note).font(.subheadline).foregroundStyle(Color(.groundDim)).lineLimit(isKept ? nil : 3)
           .listRowBackground(Color.clear)
       }
       if let part {
@@ -53,7 +55,7 @@ struct SaveList<Card: View, Nothing: View>: View {
       if let tags = picking?.wrappedValue.tags, !tags.isEmpty {
         HStack {
           Text("Tagged \(tags.sorted().map { "“\($0)”" }.formatted(.list(type: .or)))")
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color(.groundDim))
           Spacer()
           Button("Clear") { picking?.wrappedValue.tags = [] }
             .buttonStyle(.plain).foregroundStyle(Color.accentColor)
@@ -62,27 +64,26 @@ struct SaveList<Card: View, Nothing: View>: View {
         .font(.subheadline)
         .listRowBackground(Color.clear)
       }
-      ForEach(showsAges ? saves.groupedByAge() : [SaveGroup(id: nil, saves: saves)]) { group in
+      ForEach(groups) { group in
         Section {
           ForEach(group.saves) { row($0) }
         } header: {
           if let age = group.id {
-            // A heading is dimmed already, so `.secondary` would be too faint.
             Text(age.title).font(.subheadline.weight(.semibold))
-              .foregroundStyle(Color(.secondaryLabel))
+              .foregroundStyle(Color(.groundDim))
               .textCase(nil)
           }
         }
       }
       if let footnote, !saves.isEmpty {
-        Text(footnote).font(.footnote).foregroundStyle(.secondary)
+        Text(footnote).font(.footnote).foregroundStyle(Color(.groundDim))
           .listRowBackground(Color.clear)
       }
       if let showDone, !saves.isEmpty {
         Button(action: showDone) {
           let shelf = Text("on your Shelf").foregroundStyle(Color.accentColor)
           Text("What you’re done with is \(shelf).")
-            .font(.footnote).foregroundStyle(.secondary)
+            .font(.footnote).foregroundStyle(Color(.groundDim))
             .frame(maxWidth: .infinity).contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -92,6 +93,7 @@ struct SaveList<Card: View, Nothing: View>: View {
     }
     // With space between them, each row is a card of its own.
     .listStyle(.insetGrouped)
+    .onGround()
     .listRowSpacing(10)
     .listSectionSpacing(.compact)
     .contentMargins(.top, 8, for: .scrollContent)
@@ -111,6 +113,11 @@ struct SaveList<Card: View, Nothing: View>: View {
       }
     }
     .refreshes(model)
+  }
+
+  private var groups: [SaveGroup] {
+    let groups = showsAges ? saves.groupedByAge() : [SaveGroup(id: nil, saves: saves)]
+    return isOldestFirst ? groups.oldestFirst : groups
   }
 
   private func row(_ save: Save) -> some View {
@@ -150,7 +157,9 @@ struct SaveList<Card: View, Nothing: View>: View {
           }
         }
         if let url = save.webURL { ShareLink(item: url) }
-        Button("Delete", systemImage: "trash", role: .destructive) { prompts.deleting = save }
+        Button("Delete", systemImage: "trash", role: .destructive) {
+          prompts.askToDelete(save, in: model)
+        }
       }
     }
   }
@@ -199,7 +208,8 @@ struct WhyEmpty<Nothing: View>: View {
     } else if !model.hasSynced {
       ContentUnavailableView(
         "No connection", systemImage: "wifi.slash",
-        description: Text("What you’ve saved arrives when you’re back online. Pull down to try again."))
+        description: Text(
+          "What you’ve saved arrives when you’re back online. Pull down to try again."))
     } else {
       nothing
     }
@@ -221,7 +231,7 @@ struct CardGround: View {
   let fraction: Double?
 
   var body: some View {
-    Color(.secondarySystemGroupedBackground)
+    Color(.chip)
       .overlay(alignment: .bottom) { ReadLine(fraction: fraction) }
       .accessibilityHidden(true)
   }
@@ -306,7 +316,7 @@ struct SaveCard: View {
 }
 
 extension Save {
-  /// "10m" would be read out as metres.
+  /// In whole words, to be read out.
   static func spokenDuration(minutes: Int) -> String {
     Duration.seconds(minutes * 60).formatted(.units(allowed: [.hours, .minutes], width: .wide))
   }

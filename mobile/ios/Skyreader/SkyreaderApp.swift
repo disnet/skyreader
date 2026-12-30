@@ -22,6 +22,7 @@ struct SkyreaderApp: App {
       guard case .signedIn(let reader) = session.state else { return }
       switch scenePhase {
       case .active:
+        Task { await reader.library.learnBacking() }
         Task {
           await session.settleDeletion()
           await reader.library.sync()

@@ -108,7 +108,9 @@ final class LibraryUITests: XCTestCase {
       app.navigationBars["Trees"].waitForExistence(timeout: 5), "back in the collection")
     snapshot("collection")
 
-    app.tabBars.buttons["Search"].tap()
+    app.tabBars.buttons["Queue"].tap()
+    app.buttons["search"].tap()
+    XCTAssertTrue(app.searchFields.firstMatch.waitForExistence(timeout: 5))
     app.searchFields.firstMatch.tap()
     app.typeText("thoreau nature")
     XCTAssertTrue(row("Walking").waitForExistence(timeout: 5))
@@ -147,7 +149,7 @@ final class LibraryUITests: XCTestCase {
   func testSearchLooksInTextsHighlightsAndNotes() {
     app.launchArguments = ["--sample-library", "--home"]
     app.launch()
-    let search = app.tabBars.buttons["Search"]
+    let search = app.buttons["search"]
     XCTAssertTrue(search.waitForExistence(timeout: 20))
     search.tap()
     let field = app.searchFields.firstMatch
@@ -173,6 +175,30 @@ final class LibraryUITests: XCTestCase {
     let nothing = NSPredicate(format: "label CONTAINS 'zebra'")
     XCTAssertTrue(app.staticTexts.matching(nothing).firstMatch.waitForExistence(timeout: 5))
     snapshot("search-nothing")
+  }
+
+  /// Its way in is on every tab, and what's found opens there and goes back.
+  func testSearchingFromFeedsOpensASaveAndGoesBack() {
+    app.launchArguments = ["--sample-library"]
+    app.launch()
+    let feeds = app.tabBars.buttons["Feeds"]
+    XCTAssertTrue(feeds.waitForExistence(timeout: 20))
+    feeds.tap()
+    XCTAssertTrue(app.buttons["search"].waitForExistence(timeout: 5))
+    app.buttons["search"].tap()
+    let field = app.searchFields.firstMatch
+    XCTAssertTrue(field.waitForExistence(timeout: 5))
+    field.tap()
+    field.typeText("bark")
+    XCTAssertTrue(row("How bark heals").waitForExistence(timeout: 20))
+    row("How bark heals").tap()
+    let page = app.webViews.firstMatch
+    XCTAssertTrue(page.staticTexts.firstMatch.waitForExistence(timeout: 60))
+    page.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).press(
+      forDuration: 0.01,
+      thenDragTo: page.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
+    XCTAssertTrue(row("How bark heals").waitForExistence(timeout: 5), "back at what was found")
+    snapshot("search-from-feeds")
   }
 
   func testLargeTextInTheDark() {

@@ -52,7 +52,7 @@ The article is a web page inside the app; everything around it is native.
   `FeedsModel` (the sites the reader follows, and what they do there), `FindingSites`, `Discussion`
   (what people have said about a page) and `DiscussionNote`.
 - `ios/Skyreader/`: its screens (Apple's tabs, titles and gestures, around a card for each save, and on
-  the Shelf a tile for each collection), the session in the keychain (`Session`), and in debug builds a
+  the Shelf a pile for each collection), the session in the keychain (`Session`), and in debug builds a
   sample library with no server (`--sample-library`), which the UI tests use.
 - `ios/SkyreaderShare/`: "Skyreader" in the share sheet, a process of its own. `ios/Shared/` is what
   it and the app both compile: the session in the keychain, and the outbox, both reached through an
@@ -79,6 +79,11 @@ The article is a web page inside the app; everything around it is native.
   (`frontend/.claude/rules/library.md`): **Done** is the `archived` state, never called archive or inbox.
   Finishing saves goes through `LibraryPrompts.setDone` or `Done.finished`, so it always says the same and
   offers Undo; only a post's own row in Feeds says "Out of your Queue". In the reader the button is read out as "Done with this" (`finishes`).
+- **A delete is held on the phone while it can be undone** (`LibraryPrompts.delete`,
+  `LibraryModel+Deleting`): its action waits in the queue, out of what's sent, until the message has gone,
+  another one takes its place, or the app is left. An app that's closed meanwhile sends it when it's next
+  opened. Saves that Semble or Margin backs (`isBacked`, from `GET /api/settings`) have no Undo on any
+  app, so for those it asks first, as it does when it can't tell. Several at once always ask.
 - `shelved` is the Shelf's old rule: a book, a PDF, what's in a collection, or put there by hand. It only
   decides whose texts are kept on the phone once they're done, and what's under **Kept** (`Library.kept`).
 - The texts of what's still to read, and of what's `shelved`, are fetched after a sync and again when a
@@ -132,7 +137,8 @@ The article is a web page inside the app; everything around it is native.
   the ground (`GroundTouch`), so its buttons ignore a finger that did.
 - **A text's discussion is on the ground too** (`DiscussionList`), opened from a button at the end of
   the text, or from the corner. How many people there are is asked as a text opens, and who they are
-  only at its end or in the list: that costs the server a request for each. It's the web app's
+  only at its end or in the list: that costs the server a request for each. Beside it at the end are Done
+  and Come back to this, if the last page has room for them (`atEnd`). It's the web app's
   conversation (`useAtmosphere`), to read only, and is kept nowhere.
 - **What goes public goes now or not at all.** Everything else waits for a connection; a recommend,
   a linkblog post, a Bluesky post and a highlight on Margin (`PublicSharing` in the kit,
@@ -153,7 +159,12 @@ The article is a web page inside the app; everything around it is native.
   (`PagePictures`): the one just closed leaves its own, and the rest are taken in `PageStudio`,
   behind everything. A highlight opened from there is only looked at (`ReaderController.look`):
   until the reader goes on from it, their place and the Desk stay as they were.
-- **The page of all highlights** (`ios/Skyreader/Highlights/`, from Home's "See all") follows the web
+- **The design is shared with the web app's phone pages**: Home, Feeds, Queue, Shelf and Highlights are the
+  tabs, and search is at the top right (Highlights has its own). A list page lies on `Color(.ground)`
+  with cards of `Color(.chip)`, never the system's greys, and words straight on the ground that aren't the
+  first to be read are `.groundDim`. A page's name opens the menu of what it can show (`TitleMenu`). The
+  reader's notes are in `Font.hand`: Kalam, one file made of the web app's two. Switches are blue.
+- **The page of all highlights** (`ios/Skyreader/Highlights/`, a tab, and Home's "See all") follows the web
   app's rules (`Highlights.swift` in the kit). A passage opens there as Home's does, from its own
   `Listing`, and is only looked at. A pinned one is also still in the list. Look back is the web's Look back (`HighlightReview`): five, dealt once, each seen
   when it's gone on from. The library has only saves' highlights, so one on a feed post that was

@@ -121,16 +121,6 @@ extension [Save] {
     }
     return one
   }
-
-  /// The first from each site, up to so many sites.
-  public func firstOfEachSite(_ limit: Int) -> [Save] {
-    var sites: Set<String> = []
-    var first: [Save] = []
-    for save in self where first.count < limit {
-      if sites.insert(save.domain ?? save.rkey).inserted { first.append(save) }
-    }
-    return first
-  }
 }
 
 extension Save {
@@ -190,11 +180,11 @@ extension Save {
     minutes.map { max(1, Int((Double($0) * (1 - fraction)).rounded())) }
   }
 
-  /// Such as "10m", "1h 30m" or "2h".
+  /// Such as "10 min", "1 hr 30 min" or "2 hr".
   public static func duration(minutes: Int) -> String {
     let (hours, rest) = minutes.quotientAndRemainder(dividingBy: 60)
-    if hours == 0 { return "\(rest)m" }
-    return rest == 0 ? "\(hours)h" : "\(hours)h \(rest)m"
+    if hours == 0 { return "\(rest) min" }
+    return rest == 0 ? "\(hours) hr" : "\(hours) hr \(rest) min"
   }
 
   var lastReadAt: Milliseconds {

@@ -23,6 +23,7 @@ struct SiteNames: View {
             RoomControl(site: site)
           }
           .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 10))
+          .listRowBackground(Color(.chip))
         }
       } header: {
         // In the order of the buttons, which have no names here.
@@ -33,11 +34,12 @@ struct SiteNames: View {
           """
         )
         .font(.subheadline)
-        .foregroundStyle(Color(.secondaryLabel))
+        .foregroundStyle(Color(.groundDim))
         .textCase(nil)
       }
     }
     .listStyle(.insetGrouped)
+    .onGround()
     .contentMargins(.top, 8, for: .scrollContent)
     .refreshable { await feeds.refresh() }
   }

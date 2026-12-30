@@ -125,14 +125,15 @@ final class FeedsUITests: XCTestCase {
   }
 
   func testTheFoldedListTheLongOneAndFindingASite() {
-    app.buttons["Fold down to sites"].tap()
+    app.buttons["show"].tap()
+    app.buttons["Arrange sites"].tap()
     let room = app.descendants(matching: .any)["How much of The long way to show"]
     XCTAssertTrue(room.waitForExistence(timeout: 5))
     snapshot("feeds-folded")
     room.buttons["None"].tap()
     let isAway = app.staticTexts["The long way isn’t shown now"]
     XCTAssertTrue(isAway.waitForExistence(timeout: 5))
-    app.buttons["Unfold"].tap()
+    app.navigationBars.buttons["Done"].tap()
     XCTAssertTrue(post("What the owls were saying").waitForExistence(timeout: 5))
     XCTAssertFalse(post("The bridge that moved").exists)
 

@@ -44,6 +44,13 @@ final class SaveAgeTests: XCTestCase {
     XCTAssertEqual(groups.map(\.id), [.today, .days(1)])
   }
 
+  func testOldestFirstTurnsTheGroupsAndWhatIsInThem() throws {
+    let days = ["2026-12-25T20:00:00.000Z", "2026-12-25T19:00:00.000Z", "2026-12-24T20:00:00.000Z"]
+    let groups = try groups(days, now: "2026-12-25T21:00:00Z")
+    XCTAssertEqual(groups.oldestFirst.map(\.id), [.days(1), .today])
+    XCTAssertEqual(groups.oldestFirst.flatMap(\.saves).map(\.savedAt), days.reversed())
+  }
+
   func testWhatWasSavedAheadOfThePhonesClockIsFromToday() throws {
     let groups = try groups(["2026-12-27T20:00:00.000Z"], now: "2026-12-25T21:00:00Z")
     XCTAssertEqual(groups.map(\.id), [.today])

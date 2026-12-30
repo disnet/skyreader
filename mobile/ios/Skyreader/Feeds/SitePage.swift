@@ -5,7 +5,7 @@ import SwiftUI
 struct SitePage: View {
   /// As it was then, for while the page goes once it's not followed any more.
   let opened: Site
-  let home: HomeReading
+  @Environment(HomeReading.self) private var home
   @Environment(FeedsModel.self) private var feeds
   @Environment(FeedsPlace.self) private var place
   @Environment(LibraryPrompts.self) private var prompts
@@ -21,19 +21,22 @@ struct SitePage: View {
       Section {
         RoomControl(site: site, isLarge: true)
           .listRowInsets(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8))
+          .listRowBackground(Color(.chip))
       } header: {
         Text("How much to show in Feeds")
       } footer: {
         Text(site.room.meaning)
       }
-      Section("Hidden posts") { rules(site) }
-      Section("Posts") { posts(site) }
+      Section("Hidden posts") { rules(site).listRowBackground(Color(.chip)) }
+      Section("Posts") { posts(site).listRowBackground(Color(.chip)) }
       Section {
         Button("Unfollow", role: .destructive) { unfollow(site) }
           .frame(maxWidth: .infinity)
+          .listRowBackground(Color(.chip))
       }
     }
     .listStyle(.insetGrouped)
+    .onGround()
     .navigationBarTitleDisplayMode(.inline)
     .task { await load() }
     .refreshable {

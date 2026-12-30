@@ -7,6 +7,7 @@ struct HomePage: View {
   let handle: String
   let home: HomeReading
   let showQueue: () -> Void
+  let showHighlights: () -> Void
   @Environment(LibraryModel.self) private var model
   @Environment(\.colorScheme) private var colorScheme
   @Environment(\.dynamicTypeSize) private var typeSize
@@ -34,7 +35,7 @@ struct HomePage: View {
         VStack(alignment: .leading, spacing: 0) {
           header.padding(.horizontal, 20)
           if let problem = model.problem {
-            Text(problem).font(.subheadline).foregroundStyle(Color(.secondaryLabel))
+            Text(problem).font(.subheadline).foregroundStyle(Color(.groundDim))
               .padding(.horizontal, 20).padding(.top, 10)
           }
           if model.library.saves.isEmpty {
@@ -51,20 +52,14 @@ struct HomePage: View {
               .accessibilityLabel("Your Desk")
             // The loose one is in its list too, to go back to.
             sections(besides: Set(pieces.map(\.rkey).filter { $0 != model.desk.loose }))
-            if hasOnlyThisWayToHighlights {
-              Button("All highlights") { opened = [.highlights] }
-                .padding(.horizontal, 18).frame(maxWidth: .infinity, minHeight: 44)
-                .padding(.top, 26).padding(.bottom, -26)
-            }
             Button("Arrange Home") { isArranging = true }
               .padding(.horizontal, 18).frame(maxWidth: .infinity, minHeight: 44)
               .padding(.top, 26)
           }
         }
         .padding(.bottom, 24)
-        .background(alignment: .top) { ground }
       }
-      .background(Color(.systemGroupedBackground))
+      .background(Color(.ground))
       .hasNoTopEdgeEffect()
       .scrollDismissesKeyboard(.interactively)
       .refreshes(model)
@@ -106,22 +101,6 @@ struct HomePage: View {
       isWanted: home.piece == nil && home.layout.width > 0 && scenePhase == .active)
   }
 
-  /// The Desk's own, fading into what the lists are on.
-  private var ground: some View {
-    VStack(spacing: 0) {
-      // On past the top, where it can be pulled down.
-      Color(.ground).frame(height: 1100)
-      LinearGradient(
-        colors: [Color(.ground), Color(.systemGroupedBackground)], startPoint: .top,
-        endPoint: .bottom
-      )
-      .frame(height: 320)
-    }
-    .padding(.horizontal, -home.layout.origin.x)
-    .offset(y: -800)
-    .accessibilityHidden(true)
-  }
-
   private var header: some View {
     let now = Date.now
     let hour = Calendar.current.component(.hour, from: now)
@@ -134,15 +113,18 @@ struct HomePage: View {
     return HStack(alignment: .bottom) {
       VStack(alignment: .leading, spacing: 0) {
         Text(now, format: .dateTime.weekday(.wide).month(.wide).day())
-          .font(.subheadline).foregroundStyle(Color(.secondaryLabel))
+          .font(.subheadline).foregroundStyle(Color(.groundDim))
         Text(greeting).font(.largeTitle.bold()).minimumScaleFactor(0.6).lineLimit(1)
           .accessibilityAddTraits(.isHeader)
       }
       Spacer()
-      AccountMenu(handle: handle)
-        .labelStyle(.iconOnly).font(.title2)
-        .frame(width: 44, height: 44).contentShape(.circle)
-        .floats(in: .circle)
+      Group {
+        SearchButton(opened: $opened).font(.title3)
+        AccountMenu(handle: handle).font(.title2)
+      }
+      .labelStyle(.iconOnly)
+      .frame(width: 44, height: 44).contentShape(.circle)
+      .floats(in: .circle)
     }
     .padding(.top, 6)
   }
@@ -160,13 +142,13 @@ struct HomePage: View {
         }
       case .highlight:
         HomeHighlight(home: home) { content in
-          titled(section, "See all", { opened = [.highlights] }) { content }
+          titled(section, "See all", showHighlights) { content }
         }
       case .recentlySaved:
-        lane(section, recent, "Queue", showQueue)
+        lane(section, recent, showQueue)
       case .collection(let id):
         if let collection = model.library.collections[id] {
-          lane(section, model.library.saves(in: collection), "See all") {
+          lane(section, model.library.saves(in: collection)) {
             opened = [.collection(id)]
           }
         }
@@ -186,28 +168,16 @@ struct HomePage: View {
     }
   }
 
-  /// Their part of Home isn't there: it's switched off, or has none to show.
-  private var hasOnlyThisWayToHighlights: Bool {
-    let saves = model.library.saves.values
-    if layout.shows(.highlight),
-      saves.contains(where: { $0.highlights.contains(where: \.canBeRevisited) })
-    {
-      return false
-    }
-    return saves.contains { !$0.highlights.isEmpty }
-  }
-
   private func shuffle(besides others: Set<String>) {
     sample = model.library.fromFurtherDown(3, besides: others).map(\.rkey)
   }
 
   @ViewBuilder private func lane(
-    _ section: HomeSection, _ saves: [Save], _ more: LocalizedStringKey,
-    _ show: @escaping () -> Void
+    _ section: HomeSection, _ saves: [Save], _ show: @escaping () -> Void
   ) -> some View {
     if !saves.isEmpty {
       let sort = layout.sort(of: section)
-      titled(section, more, show) {
+      titled(section, "See all", show) {
         HomeLane(section: section, saves: saves.sorted(by: sort), home: home)
           // From its start again.
           .id(sort)
@@ -334,7 +304,7 @@ private struct SortMenu: View {
     } label: {
       Image(systemName: "arrow.up.arrow.down").font(.subheadline)
         .foregroundStyle(
-          sort == section.sorts.first ? Color(.secondaryLabel) : Color.accentColor
+          sort == section.sorts.first ? Color(.groundDim) : Color.accentColor
         )
         .frame(minWidth: 44, minHeight: 44).contentShape(.rect)
     }
@@ -407,7 +377,7 @@ private struct LaneCard: View {
         }
       }
       .frame(width: width)
-      .background { Color(isPictured ? .secondarySystemGroupedBackground : .page) }
+      .background { Color(isPictured ? .chip : .page) }
       .overlay(alignment: .bottom) { ReadLine(fraction: save.fractionUnderWay) }
       .clipShape(.rect(cornerRadius: 22, style: .continuous))
       .contentShape(.rect)
@@ -419,7 +389,7 @@ private struct LaneCard: View {
   /// colour comes in as slowly, enough by the title for the words to be read on any picture.
   private var picture: some View {
     let veil = 0.72
-    let color = Color(.secondarySystemGroupedBackground)
+    let color = Color(.chip)
     return VStack(spacing: 0) {
       CoverColors(save: save, shape: Self.shape).scaleEffect(y: -1)
         .overlay { Cover(save: save, isPlain: true) { missed += 1 }.fadesOut(from: 0.3) }

@@ -17,13 +17,16 @@ struct Picking {
     return count == 0 ? "Select" : "\(count) selected"
   }
 
+  /// Said of the menu that narrows it.
+  var filterValue: String { tags.isEmpty ? "" : "Filtered by tag" }
+
   mutating func toggle(_ save: Save) {
     if picked?.remove(save.rkey) == nil { picked?.insert(save.rkey) }
   }
 }
 
-/// Beside a list's title: picking several of its saves, showing only some tags, and what else
-/// can be done there. While picking, all of them or none, and Cancel.
+/// Beside a list's title: what it can show, picking several of its saves, and what else can be
+/// done there. While picking, `PickingTools`.
 struct ListTools<More: View>: View {
   /// All of the list, whatever tags it's narrowed to.
   let saves: [Save]
@@ -31,19 +34,11 @@ struct ListTools<More: View>: View {
   @ViewBuilder let more: More
 
   var body: some View {
-    if let picked = picking.picked {
-      let shown = saves.tagged(picking.tags)
-      let hasAll = !shown.isEmpty && shown.allSatisfy { picked.contains($0.rkey) }
-      Button(hasAll ? "None" : "All") {
-        picking.picked = hasAll ? [] : Set(shown.map(\.rkey))
-      }
-      .accessibilityLabel(hasAll ? "Select none" : "Select all")
-      Button("Cancel") { picking.picked = nil }
+    if picking.isOn {
+      PickingTools(saves: saves, picking: $picking)
     } else {
       Menu {
-        Button("Select", systemImage: "checkmark.circle") { picking.picked = [] }
-          .disabled(saves.isEmpty)
-        tags
+        ListChoices(saves: saves, picking: $picking)
         more
       } label: {
         Label(
@@ -51,12 +46,36 @@ struct ListTools<More: View>: View {
           systemImage: picking.tags.isEmpty
             ? "ellipsis.circle" : "line.3.horizontal.decrease.circle.fill")
       }
-      .accessibilityValue(picking.tags.isEmpty ? "" : "Filtered by tag")
+      .accessibilityValue(picking.filterValue)
       .accessibilityIdentifier("list-options")
     }
   }
+}
 
-  @ViewBuilder private var tags: some View {
+/// All of them or none, and Cancel.
+struct PickingTools: View {
+  let saves: [Save]
+  @Binding var picking: Picking
+
+  var body: some View {
+    let shown = saves.tagged(picking.tags)
+    let hasAll = !shown.isEmpty && shown.allSatisfy { picking.picked?.contains($0.rkey) == true }
+    Button(hasAll ? "None" : "All") {
+      picking.picked = hasAll ? [] : Set(shown.map(\.rkey))
+    }
+    .accessibilityLabel(hasAll ? "Select none" : "Select all")
+    Button("Cancel") { picking.picked = nil }
+  }
+}
+
+/// For a menu: picking several, and showing only some tags.
+struct ListChoices: View {
+  let saves: [Save]
+  @Binding var picking: Picking
+
+  var body: some View {
+    Button("Select", systemImage: "checkmark.circle") { picking.picked = [] }
+      .disabled(saves.isEmpty)
     let used = saves.tagsUsed
     if !used.isEmpty || !picking.tags.isEmpty {
       Menu("Filter by tag", systemImage: "tag") {
@@ -77,12 +96,6 @@ struct ListTools<More: View>: View {
         }
       }
     }
-  }
-}
-
-extension ListTools where More == EmptyView {
-  init(saves: [Save], picking: Binding<Picking>) {
-    self.init(saves: saves, picking: picking) {}
   }
 }
 
@@ -127,13 +140,15 @@ private struct PickedActions: ViewModifier {
         titleVisibility: .visible
       ) {
         Button("Delete \(picked.counted)", role: .destructive) {
-          model.perform(.delete(save: ""), toAll: picked.map(\.rkey))
+          prompts.delete(picked.map(\.rkey), in: model)
           picking.picked = nil
         }
       } message: {
+        let them = picked.count == 1 ? "It" : "They"
         Text(
-          picked.count == 1
-            ? "It will be gone from all your devices." : "They will be gone from all your devices.")
+          model.isBacked == true
+            ? "\(them) will be gone for good, from Semble or Margin too."
+            : "\(them) will be gone from all your devices.")
       }
   }
 
