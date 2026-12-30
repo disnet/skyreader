@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import StaticPageChrome from '$lib/components/feed/StaticPageChrome.svelte';
+  import { newDesign } from '$lib/stores/newDesign.svelte';
   import {
     api,
     ScopeUpgradeError,
@@ -542,7 +543,7 @@
   </article>
 {/snippet}
 
-<div class="feedback-page">
+<div class="feedback-page static-page" class:lies-on-ground={newDesign.on && auth.isAuthenticated}>
   <section class="intro">
     <p>
       Ideas, bugs, and suggestions for Skyreader. Feedback lives on Skyreader's public <a
@@ -1516,5 +1517,27 @@
     .control-group select {
       font-size: var(--text-base);
     }
+  }
+
+  /* On the ground: the board is a card, and so is writing to it. */
+  .lies-on-ground .controls {
+    padding-bottom: 0.75rem;
+    border-bottom: 0;
+  }
+
+  .lies-on-ground .composer,
+  .lies-on-ground .mine,
+  .lies-on-ground > .posts {
+    border: 1px solid var(--color-border);
+    border-radius: 8px;
+    background: var(--color-bg);
+  }
+
+  .lies-on-ground > .posts {
+    padding: 0 1rem;
+  }
+
+  .lies-on-ground .mine {
+    margin: 0 0 1rem;
   }
 </style>

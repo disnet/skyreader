@@ -7,6 +7,7 @@
   import DiscoveryToolbar from '$lib/components/DiscoveryToolbar.svelte';
   import ScopeTabs from '$lib/components/sources/ScopeTabs.svelte';
   import StaticPageChrome from '$lib/components/feed/StaticPageChrome.svelte';
+  import { newDesign } from '$lib/stores/newDesign.svelte';
   import { linkblogDiscoveryStore } from '$lib/stores/linkblogDiscovery.svelte';
   import { followingPublicationsStore } from '$lib/stores/followingPublications.svelte';
 
@@ -46,7 +47,7 @@
 
 <StaticPageChrome title="Discover" />
 
-<div class="discover-page">
+<div class="discover-page static-page" class:lies-on-ground={newDesign.on}>
   <DiscoveryToolbar bind:query bind:hideAdded searchLabel="Search" />
 
   <div class="tabs">

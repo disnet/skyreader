@@ -152,3 +152,36 @@ test.describe('new desktop design', () => {
     await expect(places(page)).toBeVisible();
   });
 });
+
+test.describe("a page's name stands over its column", () => {
+  const PAGES: [string, string][] = [
+    ['/linkblog', '.masthead'],
+    ['/discover', '.discovery-toolbar'],
+    ['/sources', '.sources-toolbar'],
+    ['/settings', '.section-nav'],
+    ['/feedback', '.intro'],
+  ];
+
+  for (const width of [1440, 900, 390]) {
+    test(`at ${width}px`, async ({ authedPage: page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      for (const [path, first] of PAGES) {
+        await page.goto(path);
+        const name = await page.getByRole('heading', { level: 1 }).first().boundingBox();
+        const column = await page.locator(first).boundingBox();
+        expect(Math.abs(name!.x - column!.x), path).toBeLessThanOrEqual(1);
+      }
+    });
+  }
+
+  test('a section of Settings open on its own has the way back in its place', async ({
+    authedPage: page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/settings/reading');
+    await expect(page.getByRole('heading', { level: 2, name: 'Reading' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toBeHidden();
+    await page.getByRole('main').getByRole('link', { name: 'Settings', exact: true }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+  });
+});

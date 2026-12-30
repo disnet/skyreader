@@ -541,6 +541,15 @@ select option {
   background: #d32f2f;
 }
 
+/* The ground's red is pale at night, so its words are dark there. */
+html.new-design .lies-on-ground .btn-danger {
+  color: var(--ground-on-primary);
+}
+
+html.new-design .lies-on-ground .btn-danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-error) 85%, black);
+}
+
 .card {
   background: var(--color-bg);
   border: 1px solid var(--color-border);

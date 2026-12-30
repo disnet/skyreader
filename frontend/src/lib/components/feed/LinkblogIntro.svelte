@@ -184,4 +184,14 @@
       transition: none;
     }
   }
+
+  /* In the new design the page is a sheet as wide as this, so it heads the sheet
+     rather than being a box in it. */
+  :global(html.new-design) .masthead {
+    margin-bottom: 0;
+    padding: 0.5rem 0 1.25rem;
+    border-width: 0 0 1px;
+    border-radius: 0;
+    background: none;
+  }
 </style>

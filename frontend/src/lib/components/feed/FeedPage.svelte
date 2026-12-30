@@ -828,6 +828,7 @@
        drops to 0 when the nav hides on scroll so the bar settles to the bottom. -->
   <div
     class="feed-page"
+    class:own-linkblog={mode === 'linkblog'}
     style:--mobile-nav-lift={mobileStore.isMobile && !readerOpen && scrollDirection.controlsVisible
       ? 'var(--bottom-bar-height)'
       : '0px'}

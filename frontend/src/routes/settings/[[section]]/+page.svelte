@@ -1184,7 +1184,7 @@
   let deleteAccountOpen = $state(false);
 </script>
 
-<StaticPageChrome title="Settings" />
+<StaticPageChrome title="Settings" wide hasWayBack={knownSection !== null} />
 
 {#snippet visBadge(isPublic: boolean, note?: string)}
   <span
@@ -1233,7 +1233,11 @@
   <a href={docsUrl(key)} target="_blank" rel="noopener noreferrer" class="docs-link">{label}</a>
 {/snippet}
 
-<div class="settings-page" class:at-index={current === null}>
+<div
+  class="settings-page static-page wide"
+  class:lies-on-ground={newDesign.on}
+  class:at-index={current === null}
+>
   <nav class="section-nav" aria-label="Settings sections">
     <ul>
       {#each sections as section (section.id)}
@@ -4013,6 +4017,59 @@
     .segment,
     .limit-bar-fill {
       transition: none;
+    }
+  }
+
+  /* ── The new design ───────────────────────────────────────────
+     The panels are cards on the ground, under the page's name. A section open
+     on its own has the way back in the name's place, as a collection on the
+     Shelf does, and its own name large. */
+  :global(html.new-design) .section-nav {
+    top: 0.5rem;
+  }
+
+  :global(html.new-design) .section-nav a.active {
+    background: var(--color-bg);
+  }
+
+  :global(html.new-design) .group h2 {
+    font-size: var(--text-xl);
+  }
+
+  @media (max-width: 1000px) {
+    :global(html.new-design) .section-nav a.active {
+      background: none;
+    }
+
+    :global(html.new-design) .settings-content {
+      max-width: none;
+    }
+
+    :global(html.new-design) .back-link {
+      min-height: 2.875rem;
+      margin-bottom: 0.25rem;
+      font-size: var(--text-md);
+      color: var(--ground-dim);
+    }
+
+    :global(html.new-design) .back-link:hover {
+      color: var(--color-text);
+    }
+
+    :global(html.new-design) .group h2 {
+      font-size: var(--text-2xl);
+    }
+  }
+
+  @media (--shell-mobile) {
+    /* Level with the buttons at the top right, as a page's name is. */
+    :global(html.new-design) .back-link {
+      margin-top: 0.5rem;
+    }
+
+    :global(html.new-design) .group h2 {
+      font-size: var(--phone-title);
+      font-weight: var(--weight-bold);
     }
   }
 </style>

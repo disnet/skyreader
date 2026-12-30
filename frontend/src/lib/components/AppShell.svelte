@@ -1003,12 +1003,19 @@
       max-width: none;
     }
 
-    /* A sheet is no wider than what's on it, and nor is a name over it. */
+    /* A sheet is no wider than what's on it, and nor is a name over it. The strip is
+       put in the scroller by script, hence its :global: Svelte would drop the rule. */
     .places .shell-scroll:not(:has(:global(.lies-on-ground))) > .shell-page,
     .places
       .shell-scroll:not(:has(:global(.lies-on-ground), :global(.feed-tabs)))
-      > .shell-toolbar {
+      > :global(.shell-toolbar) {
       max-width: 64rem;
+    }
+
+    /* The linkblog's is only its column, so its name is over its first line. */
+    .places .shell-scroll:has(:global(.own-linkblog)) > .shell-page,
+    .places .shell-scroll:has(:global(.own-linkblog)) > :global(.shell-toolbar) {
+      max-width: 52rem;
     }
   }
 
