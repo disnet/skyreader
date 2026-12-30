@@ -222,10 +222,10 @@ final class HomeUITests: XCTestCase {
     let empty = app.buttons["home-empty-place"]
     let find = app.textFields["find-piece"]
     func look(for address: String) {
-      for _ in 0..<4 where !empty.isHittable {
-        app.buttons.matching(identifier: "home-piece").firstMatch.coordinate(
-          withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)
-        ).press(forDuration: 0.01, thenDragTo: at(0, 0.4))
+      // By its frame: one that's off the screen can't be asked whether it's hittable.
+      for _ in 0..<4 where empty.frame.midX > app.frame.width {
+        let desk = empty.frame.midY / app.frame.height
+        at(0.8, desk).press(forDuration: 0.01, thenDragTo: at(0.1, desk))
         sleep(1)
       }
       empty.tap()
