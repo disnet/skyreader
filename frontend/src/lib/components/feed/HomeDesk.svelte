@@ -198,18 +198,25 @@
     list-style: none;
   }
 
-  /* One page in the middle, and the edge of the next beside it. */
+  /* One page in the middle, and the edge of the next beside it. As big as the iPhone app's. */
   .swiped {
-    --page: min(76vw, 320px);
+    --page: min(62vw, 320px);
+    --page-height: 20.5rem;
     gap: 14px;
     /* Out to the screen's edges, past Home's own padding. */
     margin-inline: -0.75rem;
-    /* On a tablet the first starts where the page does. */
-    padding: 0.75rem min((100vw - var(--page)) / 2, 3rem) 1rem;
+    padding: 0.75rem calc((100vw - var(--page)) / 2) 1rem;
     overflow-x: auto;
     overscroll-behavior-x: contain;
     scroll-snap-type: x mandatory;
     scrollbar-width: none;
+  }
+
+  /* On a tablet the first starts where the page does. */
+  @media (min-width: 40rem) {
+    .swiped {
+      padding-inline: 3rem;
+    }
   }
 
   .swiped > li {
@@ -219,6 +226,7 @@
 
   .strip.swiped > .end {
     width: var(--page);
+    height: var(--page-height);
   }
 
   /* A wheel only goes down: a mouse needs the bar. */
