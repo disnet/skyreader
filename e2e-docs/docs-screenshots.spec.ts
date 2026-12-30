@@ -682,7 +682,7 @@ test.describe('Shared collections', () => {
     await authedPage.goto('/shelf?collection=3docsshare001');
     await authedPage.getByRole('button', { name: 'More for Out walking' }).click();
     await authedPage.getByRole('menuitem', { name: 'Share' }).click();
-    const dialog = authedPage.getByRole('dialog', { name: 'Share “Out walking”' });
+    const dialog = authedPage.getByRole('dialog', { name: 'Who can see “Out walking”?' });
     await expect(dialog).toBeVisible();
     await authedPage.waitForTimeout(400);
     await shootElement(authedPage, dialog.locator('.modal'), 'share-collection.png');

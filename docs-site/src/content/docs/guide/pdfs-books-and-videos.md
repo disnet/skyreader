@@ -29,7 +29,7 @@ A PDF can be up to 50 MB. You can upload 200 PDFs a month and keep up to 2 GB of
 
 On the free plan, saving a link to a PDF keeps the link, so you can still open it from your Queue.
 
-Uploaded PDFs are private to you, and aren't added to a Semble or Margin collection when your saves are backed by one. Your PDFs and EPUBs also go into [your private space](/your-data/#saved-articles), a part of your Atmosphere account that only you and apps you allow can read, so they outlast Skyreader too.
+Uploaded PDFs are private to you, even when [all your saves are public](/guide/saving-and-highlights/#who-can-see-your-saves). Your PDFs and EPUBs also go into [your private space](/your-data/#saved-articles), a part of your Atmosphere account that only you and apps you allow can read, so they outlast Skyreader too.
 
 ## Saving an EPUB
 

@@ -19,7 +19,7 @@ Your account lives with the provider you choose, not locked inside one app, so y
 
 There is no separate Skyreader password. Sign-in happens on your provider's page, and Skyreader never sees your credentials.
 
-Sign-in asks only for the basics. When you first turn on a feature that writes to another Atmospheric app, such as backing your saves with Semble or Margin, Skyreader asks for that one permission. Your provider confirms it and you come straight back, still signed in.
+Sign-in asks only for the basics. When you first turn on a feature that writes to another Atmospheric app, such as making a collection public on Semble or Margin, Skyreader asks for that one permission. Your provider confirms it and you come straight back, still signed in.
 
 ### If you read as a guest before
 

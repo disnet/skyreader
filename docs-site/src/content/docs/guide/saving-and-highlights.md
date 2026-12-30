@@ -49,7 +49,7 @@ When Skyreader couldn't get the text at all, the note in its place links to the 
 
 ### Editing a save's details
 
-When a save's title or author came through wrong, or a PDF arrived as "untitled", fix it: choose **Edit details** from its **⋯** menu, in your Queue, on the Shelf, or while you're reading it (under **More**). You can change the title, the author (separate several with a semicolon), the date it was published, and the summary. Your changes show everywhere the save does, including search and exports, and saving the page again later keeps them. They stay in Skyreader: a save backed by Semble or Margin keeps the card as it was there.
+When a save's title or author came through wrong, or a PDF arrived as "untitled", fix it: choose **Edit details** from its **⋯** menu, in your Queue, on the Shelf, or while you're reading it (under **More**). You can change the title, the author (separate several with a semicolon), the date it was published, and the summary. Your changes show everywhere the save does, including search and exports, and saving the page again later keeps them. They stay in Skyreader: if your saves are public, the card on Semble or Margin stays as it was.
 
 <span id="saving-a-pdf"></span><span id="saving-an-epub"></span><span id="saving-a-youtube-video"></span>
 
@@ -79,7 +79,7 @@ A link saved this way remembers the article you were reading when you saved it, 
 
 **Show all links** at the end of the list adds every other page the article links to, in the order they appear. Each shows its page's own title once Skyreader has read it, and the article's words for the link until then, or when the site won't let Skyreader read it. Each has a **Save** button, and a save made there remembers the article too. A long list scrolls on its own and gets a filter box.
 
-This is private to Skyreader, like the rest of your saves. Even if you back your saves with Semble or Margin, the card it makes there doesn't say where you found the link. Saves made before this feature, and saves made from the extension, the **+** button or a card's Save button, don't have a source.
+This is private to Skyreader, like the rest of your saves. Even if you make your saves public, the card on Semble or Margin doesn't say where you found the link. Saves made before this feature, and saves made from the extension, the **+** button or a card's Save button, don't have a source.
 
 ### Filing into Semble and Margin collections
 
@@ -89,17 +89,33 @@ If the article is already in Semble or Margin, the picker opens on the collectio
 
 A link saved to Margin is also kept as one of your [Atmospheric bookmarks](/words/), without tags, so it shows up in bookmark apps like [kipclip](https://kipclip.com) too. (If you connected Margin before Skyreader asked to write bookmarks, it's kept as a Margin note instead until you next sign in.)
 
-<span id="backing-your-saves-with-semble-or-margin"></span>
+<span id="backing-your-saves-with-semble-or-margin"></span><span id="where-your-saves-live-private-or-in-semble-or-margin"></span>
 
-### Where your saves live: private, or in Semble or Margin
+### Who can see your saves
 
-Your saves are **private** unless you link them to Semble or Margin. Where your Atmosphere account supports it, Skyreader also keeps them in your private space, which only you, and apps you allow, can read (see [Your data](/your-data/#saved-articles)). **Settings → Library & privacy → Saved articles** says how much of your Library is there. If your PDS doesn't support private backups yet, your saves simply stay on Skyreader until it does.
+Only you. Where your Atmosphere account supports it, Skyreader also keeps your saves in your private space, which only you, and apps you allow, can read (see [Your data](/your-data/#saved-articles)). **Settings → Library & privacy → Saved articles** says how much of your Library is there. If your account doesn't support private spaces yet, your saves simply stay on Skyreader until it does.
 
-If you use [Semble](https://semble.so) or [Margin](https://margin.at), all your saves can live in a collection there instead: edit it in either app, or in any Atmospheric app, and the two stay in sync. You link it the way you [link a Shelf collection](/guide/your-library/#linking-a-collection-to-semble-or-margin): choose **Link to Semble or Margin** at the top of your Queue (on a phone, tap the name **Queue** to find it), or on the Shelf with **Everything** open. It's the same link in both places, covering every save, whether it's still in your Queue or you're done with it. Pick one of your Semble or Margin collections, or let Skyreader make a new one called **Skyreader Queue** in the app you choose.
+You can make some or all of them public. To share a few, [share a collection](/guide/shared-collections/#sharing-a-collection-of-yours). To make everything you save public, now and from now on:
 
-Once linked, a line at the top of your Queue names the collection and when it last synced. The saves you already have are copied in, in the background, at the pace your account allows ([why a big one takes a while](/guide/importing-your-library/#a-large-import-takes-a-while-to-copy)); the line says how many are left, and you can pause or resume it there. **Unlink** makes your saves private again. The collection in Semble or Margin keeps what it holds.
+1. Open **Everything** on your [Shelf](/guide/your-library/#the-shelf). Beside its name is who can see it: **Only you**.
+2. Press that, and choose **Anyone**. You're told what becomes public, and what stays with you, before anything changes.
+3. Choose **Make public**.
 
-One thing to know before choosing Semble or Margin: **it publishes your saves**, because Semble and Margin collections are public. Saved newsletters and uploaded PDFs and EPUBs are the exception: they have no web link to share, so they stay private to Skyreader. When a save is a paper, its Semble card names the paper's DOI too, so other apps can tell that its arXiv page and its PDF are one paper.
+**This includes your Queue.** Each article you save from then on is public as soon as you save it, and Skyreader says so when you save: **Public in Everything**. Your highlights and notes stay private, and so do saved newsletters and uploaded PDFs and EPUBs, which have no web address to share.
+
+**Where they're kept.** Public saves go in a collection called **Skyreader Queue** on [Semble](https://semble.so), an app for collecting links. You don't need to have used it. If you'd rather use [Margin](https://margin.at), or a collection you already have in either app, choose **Keep it somewhere else** before you make them public. After that the two stay in step: change the collection there, and your saves change here.
+
+The saves you already have are copied over in the background, at the pace your account allows ([why a big library takes a while](/guide/importing-your-library/#a-large-import-takes-a-while-to-copy)). A line under **Everything** says how many are left, and you can pause it there.
+
+**Deleting a save is final while they're public.** It leaves the public collection too, and there's no [30 days to get it back](/guide/your-library/#getting-back-something-you-deleted).
+
+**To make them private again**, press **Anyone** beside **Everything**, and choose **Only you**. What's already on Semble or Margin stays public until you delete the collection there.
+
+:::note[If you linked your saves before]
+This is what **Link to Semble or Margin** did at the top of the Queue. If you'd linked yours, they still are: **Everything** says **Anyone**. **Unlink** is now **Only you**.
+:::
+
+When a save is a paper, its Semble card names the paper's DOI too, so other apps can tell that its arXiv page and its PDF are one paper.
 
 <span id="your-library-queue-and-shelf"></span><span id="collections"></span><span id="linking-a-collection-to-semble-or-margin"></span><span id="new-connections-from-semble"></span>
 

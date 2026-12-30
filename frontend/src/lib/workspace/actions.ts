@@ -4,6 +4,7 @@
 import { goto } from '$app/navigation';
 import { ScopeUpgradeError, SubscriptionLimitError, UrlSaveLimitError } from '$lib/services/api';
 import { fetchAllDocuments } from '$lib/services/feedFetcher';
+import { saidSaved } from '$lib/services/publicSave';
 import { savesStore } from '$lib/stores/saves.svelte';
 import { subscriptionsStore } from '$lib/stores/subscriptions.svelte';
 import { toastStore } from '$lib/stores/toast.svelte';
@@ -96,11 +97,11 @@ async function save(item: WorkspaceItem): Promise<void> {
       // Only the link was kept: say so, and offer what a blocked save always does.
       if (saved.fetchFailed) {
         const action = extensionCanHelp(saved.fetchFailed) ? blockedSaveAction() : undefined;
-        toastStore.update(toast, 'success', failedSaveLine(saved.fetchFailed), action);
+        await saidSaved(toast, saved.url, failedSaveLine(saved.fetchFailed), action);
         return;
       }
     }
-    toastStore.update(toast, 'success', 'Saved to Skyreader');
+    await saidSaved(toast, item.url, 'Saved to Skyreader');
   } catch (err) {
     if (err instanceof UrlSaveLimitError) {
       toastStore.update(toast, 'error', saveLimitLine(err.limit, err.resetsAt), {

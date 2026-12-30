@@ -297,8 +297,8 @@
   {:else if step === 'preview'}
     {#if backedBy}
       <p class="public-warning" role="note">
-        Your saves are backed by {backedBy}, so every imported article is also added to your
-        {backedBy} collection, which is <strong>public</strong>: anyone can see what's in it.
+        Everything on your Shelf is <strong>public</strong>, so every article you import will be
+        too. They're kept on {backedBy} as well.
         {#if bookCount > 0}
           Books have no web address, so they stay private to Skyreader.
         {/if}

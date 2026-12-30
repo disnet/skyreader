@@ -4,6 +4,7 @@
   import { page } from '$app/stores';
   import { auth } from '$lib/stores/auth.svelte';
   import { permissionMessage } from '$lib/services/permissions';
+  import { isPublicSave } from '$lib/services/publicSave';
   import { savesStore } from '$lib/stores/saves.svelte';
   import { ScopeUpgradeError, UrlSaveLimitError } from '$lib/services/api';
   import Logo from '$lib/assets/logo.svg';
@@ -34,6 +35,7 @@
   let limitInfo = $state<{ limit: number; resetsAt: string } | null>(null);
   // Set when the save kept only the link (the article couldn't be fetched):
   // the success screen then says so and offers the extension.
+  let isPublic = $state(false);
   let fetchFailed = $state<SaveFetchFailure | null>(null);
   let blockedAction = $state<BlockedSaveAction | null>(null);
 
@@ -99,6 +101,7 @@
         blockedAction = extensionCanHelp(result.fetchFailed) ? blockedSaveAction() : null;
       }
       status = 'success';
+      isPublic = await isPublicSave(result.url);
     } catch (err) {
       if (err instanceof ScopeUpgradeError) {
         scopeFeature = err.feature;
@@ -149,6 +152,9 @@
       <p class="title">Saved to Skyreader</p>
       {#if saved?.title}
         <p class="sub">{saved.title}</p>
+      {/if}
+      {#if isPublic}
+        <p class="sub">Public, as Everything on your Shelf is.</p>
       {/if}
       {#if fetchFailed}
         <p class="sub">

@@ -1,6 +1,6 @@
 ---
 paths:
-  - 'src/lib/components/shelf/{SharedHead,ShareCollection,ReadAlong,NearbyPiles,Pile,PileGrid,Faces,ShelfPiles,ShelfPage}.svelte'
+  - 'src/lib/components/shelf/{SharedHead,WhoCanSee,ReadAlong,NearbyPiles,Pile,PileGrid,Faces,ShelfPiles,ShelfPage}.svelte'
   - 'src/lib/components/rooms/**'
   - 'src/lib/hooks/useSharedCollection.svelte.ts'
   - 'src/lib/services/{readAlong,rooms,roomCache,finish}.ts'
@@ -13,7 +13,7 @@ paths:
 
 A collection on Semble or Margin, read together. They were reading rooms with a page of their own; now they're
 piles on the Shelf. The code still says `room`; **the app and its docs never do**. The words are **Share**,
-**Stop sharing**, **Read along**, **Stop reading along** and "N reading along".
+**Who can see it** (`library.md`), **Read along**, **Stop reading along** and "N reading along".
 
 Three things are kept apart, so that reading along can move to a private group later:
 
@@ -27,8 +27,8 @@ Three things are kept apart, so that reading along can move to a private group l
 
 Rules:
 
-- **Never sign anyone up.** Only **Read along** and **Share** write the record, and both say it's public first.
-  An owner who linked a collection earlier isn't shown on it until they press Read along.
+- **Never sign anyone up.** Only **Read along** and making a collection public on a new one write the record, and
+  both say it's public first. An owner who picked a collection they had isn't shown on it until they press Read along.
 - One on the reader's own Shelf opens as their collection, not as someone else's (`sharedByOthers` leaves it out),
   so it's never two piles.
 - Its pin and place come from `shelf_shared`, with no row until it's moved. No row means pinned: that's how
@@ -38,4 +38,4 @@ Rules:
 - A collection linked to a bookmark tag is public but has no at-uri, so it can't be read along with.
 
 Addresses: `/shelf?shared=<at-uri>` opens one, `?collection=read-along` is where to find them, `?collection=…&share=<app>`
-reopens Share after a permission grant, with what they'd chosen. `/rooms` redirects, and must go on doing so: people have sent those links.
+asks who can see it, back from a permission grant with what they'd chosen (`everything` too; empty, as it is now). `/rooms` redirects, and must go on doing so: people have sent those links.

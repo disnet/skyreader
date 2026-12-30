@@ -50,24 +50,26 @@ Something added in Semble or Margin itself shows up here within a minute or so o
 
 ## Sharing a collection of yours
 
-Open the collection on your Shelf, and choose **Share** from its **⋯** menu.
+1. Open the collection on your Shelf, and choose **Share** beside its name.
+2. You're asked **Who can see** it, with **Anyone** chosen. Read what becomes public and what stays with you.
+3. To let people add articles as well as read them, tick **Let anyone add to it**.
+4. Choose **Make public**, then **Copy link**, and send it to people.
 
-![The Share dialog: where the collection is kept, Semble or Margin, and who can add to it](../../../assets/screenshots/share-collection.png)
+![The question “Who can see Out walking?”, with Only you and Anyone, what becomes public, what stays with you, and where it's kept](../../../assets/screenshots/share-collection.png)
 
-- **Where it's kept.** Skyreader makes a public collection with the same name in your [Atmosphere account](/words/), in Semble or Margin. You don't need to have used either. If you're not sure, leave it on Semble.
-- **Who can add to it.** On Semble, only you or anyone. On Margin it's always only you.
-
-Then choose **Copy link** and send it to people. You're shown as reading along from the start.
+You're shown as reading along from the start.
 
 From then on, what you add to the collection or take out of it changes for everyone. Pieces that other people add show here too, marked with who added them. They aren't your saves until you save them.
 
-**What people can see** is the collection's name and description, the web pages in it, and who's reading along. Your highlights, notes and the rest of your Shelf stay private. Uploaded PDFs and books stay with you too, since they have no web address; the page says how many. **Only you see this one** is under each.
+**What people can see** is the collection's name and description, the web pages in it, and who's reading along. Your highlights, notes and the rest of your Shelf stay as they were. Uploaded PDFs and books stay with you too, since they have no web address; the page says how many. **Only you see this one** is under each.
 
-If you already keep the collection in Semble or Margin, choose **Link to a collection or bookmark tag you already have** in the same dialog. See [Linking a collection to the Atmosphere](/guide/your-library/#linking-a-collection-to-the-atmosphere). You're not shown as reading along on one you've linked until you choose **Read along** on it.
+**Where it's kept.** Skyreader makes a public collection with the same name on [Semble](https://semble.so), an app for collecting links, in your [Atmosphere account](/words/). You don't need to have used Semble. **Keep it somewhere else** offers [Margin](https://margin.at), where only you can add to it, and any collections you already have. If you pick one you have, you're not shown as reading along until you choose **Read along** on it. See [If you already use Semble, Margin or kipclip](/guide/your-library/#if-you-already-use-semble-margin-or-kipclip).
 
 ### Stopping
 
-**Stop sharing**, in the **⋯** menu, makes the collection on your Shelf private again. The public copy on Semble or Margin stays, for the people reading along. To take that away too, delete it there.
+Press **Anyone** beside the collection's name, and choose **Only you**, then **Make private**. The collection on your Shelf is private again. The public copy on Semble or Margin stays, for the people reading along. To take that away too, delete it there.
+
+If [Everything](/guide/saving-and-highlights/#who-can-see-your-saves) is public, the articles in it are still public there.
 
 ## What's public
 

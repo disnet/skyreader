@@ -37,6 +37,19 @@ export async function stopReadingAlong(uri: string): Promise<boolean> {
   return true;
 }
 
+/** No longer public from here, so its owner isn't shown on it either. */
+export async function leaveQuietly(uri: string): Promise<void> {
+  // Asked, unless it's known here: a list that didn't load would leave them on it.
+  // With no answer it's tried all the same, which says so if it fails.
+  const on =
+    roomsStore.find(uri) ||
+    (await api.getRoomJoined(uri).then(
+      ({ joined }) => joined,
+      () => true
+    ));
+  if (on) await stopReadingAlong(uri);
+}
+
 /** Add a page to a shared collection, in public. Null when it didn't land, having said so. */
 export async function addToShared(
   uri: string,

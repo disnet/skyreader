@@ -5,6 +5,7 @@
   import { auth } from '$lib/stores/auth.svelte';
   import { ScopeUpgradeError, UrlSaveLimitError } from '$lib/services/api';
   import { grantPermissions, permissionMessage } from '$lib/services/permissions';
+  import { tellIfPublic } from '$lib/services/publicSave';
   import type { ScopeFeature } from '$lib/types';
   import LimitNotice from '$lib/components/LimitNotice.svelte';
   import { saveLimitLine } from '$lib/utils/limitCopy';
@@ -82,6 +83,7 @@
       await openSaved(saved.uri || saved.itemGuid || saved.rkey);
       // A save whose fetch failed already opens on a note about the extension.
       if (firstSave && !saved.fetchFailed) offerSaveAnywhere();
+      void tellIfPublic(saved.url);
     } catch (err) {
       if (err instanceof ScopeUpgradeError) {
         scopeFeature = err.feature;

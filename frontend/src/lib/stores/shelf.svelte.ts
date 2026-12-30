@@ -49,7 +49,7 @@ export const MAX_COLLECTION_ITEMS = 2000;
 
 /** "1 uploaded file stays" / "3 uploaded files stay", for a linked collection. */
 export function uploadsStay(n: number): string {
-  return n === 1 ? '1 uploaded file stays' : `${n} uploaded files stay`;
+  return n === 1 ? '1 uploaded file stays' : `${n.toLocaleString()} uploaded files stay`;
 }
 
 /** How many back-to-back syncs finish writing a big collection over there. */
@@ -552,7 +552,7 @@ function createShelfStore() {
         if (c) c.link = null;
       },
       () => api.unlinkShelfCollection(id),
-      "Couldn't unlink the collection"
+      "Couldn't make it private"
     );
   }
 
@@ -707,16 +707,17 @@ function createShelfStore() {
   }
 
   /**
-   * How a collection's members split across a Semble/Margin link: the distinct
-   * articles that can go over there, and the uploads that stay here. Mirrors the
+   * How a collection's members (every save, for null) split across a Semble/Margin
+   * link: the distinct articles that can go over there, and the uploads that stay
+   * here. Mirrors the
    * server (services/shelf-link.ts linkableKey): one per normalized URL, and
    * anything without a web URL stays. `other` counts those that aren't uploads.
    */
-  function linkSplit(id: string): { linkable: number; uploads: number; other: number } {
+  function linkSplit(id: string | null): { linkable: number; uploads: number; other: number } {
     const keys = new Set<string>();
     let uploads = 0;
     let other = 0;
-    for (const save of itemsIn(id)) {
+    for (const save of id === null ? savesStore.articles : itemsIn(id)) {
       const key = save.source === 'upload' || !save.url ? null : urlKey(save.url);
       if (key) keys.add(key);
       else if (save.source === 'upload') uploads++;

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { whoCanSeePath } from '$lib/utils/viewNav';
   import { onMount } from 'svelte';
   import { browser } from '$app/environment';
   import { goto } from '$app/navigation';
@@ -1833,24 +1834,24 @@
               {#if knownBacking}{@render visBadge(savesPublic)}{/if}
             </div>
             <p class="row-desc">
-              Your saves are private unless you link them to a Semble or Margin collection, which is
-              public. Link them from the Queue, or from Everything on the Shelf.
+              Only you can see your saves, unless you make them public on your Shelf: all of them,
+              as Everything, or one collection at a time.
               {@render docsLink('saveBacking')}
             </p>
           </div>
           <div class="row inline wrap">
             <div class="row-text">
-              <span class="row-label">Where your saves live</span>
+              <span class="row-label">Who can see all your saves</span>
               <span class="row-desc">
                 {#if !knownBacking}
                   Loading…
                 {:else if backing.provider === 'skyreader'}
-                  Private. They're kept on Skyreader and, where your account allows, in your private
-                  space.
+                  Only you. They're kept on Skyreader and, where your account allows, in your
+                  private space.
                 {:else}
-                  In {integrationLabel(backing.provider)}{backingCollectionName
-                    ? ` (${backingCollectionName})`
-                    : ''}, public.
+                  Anyone. They're on {integrationLabel(backing.provider)}{backingCollectionName
+                    ? `, in “${backingCollectionName}”`
+                    : ''}.
                 {/if}
               </span>
               {#if knownBacking?.provider === 'skyreader'}
@@ -1859,7 +1860,8 @@
               {/if}
             </div>
             <div class="button-row">
-              <a class="btn btn-secondary" href="/saved?backing">Change in the Queue</a>
+              <a class="btn btn-secondary" href={whoCanSeePath('everything')}>Change on the Shelf</a
+              >
             </div>
           </div>
           {#if auth.user}

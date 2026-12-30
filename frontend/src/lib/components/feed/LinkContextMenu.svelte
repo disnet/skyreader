@@ -35,6 +35,7 @@
   import { sameArticle } from '$lib/stores/recentReads.svelte';
   import type { IntegrationKind } from '$lib/stores/collections.svelte';
   import { api, UrlSaveLimitError } from '$lib/services/api';
+  import { saidSaved } from '$lib/services/publicSave';
   import { saveLimitLine } from '$lib/utils/limitCopy';
   import { failedSaveLine, blockedSaveAction, extensionCanHelp } from '$lib/utils/saveAnywhere';
   import { deskEntryForSave, deskStore } from '$lib/stores/desk.svelte';
@@ -292,14 +293,14 @@
       .then((saved) => {
         // Only the link was kept: say so, and offer the way to the full text.
         if (saved.fetchFailed) {
-          toastStore.update(
+          void saidSaved(
             id,
-            'success',
+            saved.url,
             failedSaveLine(saved.fetchFailed),
             extensionCanHelp(saved.fetchFailed) ? blockedSaveAction() : undefined
           );
         } else {
-          toastStore.update(id, 'success', 'Saved to your Queue');
+          void saidSaved(id, saved.url, 'Saved to your Queue');
         }
       })
       .catch((err) => {
@@ -348,16 +349,16 @@
         const row = savesStore.find(saveUrl) ?? (saved.url ? saved : undefined);
         if (row) deskStore.add(deskEntryForSave(row, source), after);
         if (saved.fetchFailed) {
-          toastStore.update(
+          void saidSaved(
             id,
-            'success',
+            saved.url,
             failedSaveLine(saved.fetchFailed),
             extensionCanHelp(saved.fetchFailed) ? blockedSaveAction() : undefined
           );
         } else {
-          toastStore.update(
+          void saidSaved(
             id,
-            'success',
+            saved.url,
             row ? 'Saved and added to your Desk' : 'Saved to your Queue'
           );
         }

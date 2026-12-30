@@ -66,7 +66,7 @@ A note you wrote without highlighting anything has nothing to attach to, so it's
 
 Renaming a book here doesn't stop a later import from finding it. Books are matched by title and author, so if the same book's title is written a little differently in your Kindle file and in Readwise (one with a subtitle, one without), they're still one book.
 
-Book highlights are private to Skyreader, even if your saves are [backed by Semble or Margin](#if-your-saves-are-backed-by-semble-or-margin): a book has no web address to put in that collection.
+Book highlights are private to Skyreader, even if [all your saves are public](#if-all-your-saves-are-public): a book has no web address to share.
 
 ## Finding your export
 
@@ -84,9 +84,11 @@ Choose the file as your app sent it: a zip is fine, and so are several files at 
 
 Pocket and Omnivore have shut down, so this works only with an export you saved before they did.
 
-## If your saves are backed by Semble or Margin
+<span id="if-your-saves-are-backed-by-semble-or-margin"></span>
 
-When [Semble or Margin backs your saves](/guide/saving-and-highlights/#backing-your-saves-with-semble-or-margin), your Library is that collection, so an import adds every new article to it too. That collection is **public**: anyone can see what's in it. The import dialog says so before you start. Only the articles that import adds are copied in; the rest of your Library stays as it was. Articles already in the collection are skipped, without their tags or highlights from the export.
+## If all your saves are public
+
+If you've [made Everything public](/guide/saving-and-highlights/#who-can-see-your-saves), every new article you import becomes public too: it's added to the collection on Semble or Margin where your saves are kept. If you'd rather it wasn't, choose **Only you** for Everything before you import. The import dialog says so before you start. Only the articles that import adds are copied in; the rest of your Library stays as it was. Articles already in the collection are skipped, without their tags or highlights from the export.
 
 ### A large import takes a while to copy
 

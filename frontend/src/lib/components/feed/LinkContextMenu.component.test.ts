@@ -63,6 +63,11 @@ vi.mock('$lib/stores/saves.svelte', () => ({
   },
 }));
 
+vi.mock('$lib/stores/saveBacking.svelte', () => ({
+  saveBackingStore: { backing: { provider: 'skyreader' }, loaded: true, load: vi.fn() },
+}));
+vi.mock('$lib/stores/sync.svelte', () => ({ syncStore: { isOnline: true } }));
+
 vi.mock('$lib/stores/desk.svelte', () => ({
   deskStore: {
     get entries() {
@@ -253,7 +258,12 @@ describe('LinkContextMenu', () => {
 
     land();
     await vi.waitFor(() =>
-      expect(toastStore.update).toHaveBeenLastCalledWith('toast', 'success', 'Saved to your Queue')
+      expect(toastStore.update).toHaveBeenLastCalledWith(
+        'toast',
+        'success',
+        'Saved to your Queue',
+        undefined
+      )
     );
   });
 
@@ -520,7 +530,8 @@ describe('LinkContextMenu', () => {
         expect(toastStore.update).toHaveBeenLastCalledWith(
           'toast',
           'success',
-          'Saved and added to your Desk'
+          'Saved and added to your Desk',
+          undefined
         )
       );
       expect(deskAdd).toHaveBeenCalledWith(
@@ -625,7 +636,8 @@ describe('LinkContextMenu', () => {
         expect(toastStore.update).toHaveBeenCalledWith(
           'toast',
           'success',
-          'Saved and added to your Desk'
+          'Saved and added to your Desk',
+          undefined
         )
       );
       expect(deskAdd).toHaveBeenCalledWith(

@@ -88,6 +88,7 @@
   import { urlKey } from '$lib/utils/urlKey';
   import type { SavedItem, ShelfCollection } from '$lib/types';
   import { sharedByOthers } from './pile';
+  import SaveSeen from './SaveSeen.svelte';
   import { pinnedFirst } from '$lib/utils/shelf';
 
   interface Props {
@@ -506,6 +507,7 @@
                     ><Icon name="pin" size={12} /><span class="sr-only">, pinned</span></span
                   >
                 {/if}
+                {#if collection.link}<span class="hint">Public</span>{/if}
                 {#if full}<span class="hint">Full</span>{/if}
                 <span class="count">{collection.items.length.toLocaleString()}</span>
               </label>
@@ -552,6 +554,9 @@
         >
       </form>
 
+      {#if save}
+        <SaveSeen {save} />
+      {/if}
       {#if !shelfStore.canWrite}
         <p class="note">Collections need an account and a connection.</p>
       {/if}

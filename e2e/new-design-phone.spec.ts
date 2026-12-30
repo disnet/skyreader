@@ -158,20 +158,6 @@ test.describe("the Queue's name", () => {
     await name.click();
     await page.getByRole('menuitem', { name: 'Stop selecting' }).click();
     await expect(page.getByRole('toolbar', { name: 'Selection' })).toHaveCount(0);
-
-    // The dialog goes with the page, and coming back doesn't reopen it.
-    await cards.first().click();
-    await expect(reader(page)).toBeVisible();
-    await page.goBack();
-    await expect(reader(page)).toHaveCount(0);
-    await name.click();
-    await page.getByRole('menuitem', { name: 'Link to Semble or Margin' }).click();
-    await expect(page.getByRole('dialog')).toBeVisible();
-    await page.goForward();
-    await expect(reader(page)).toBeVisible();
-    await page.goBack();
-    await expect(name).toHaveText('Queue');
-    await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 });
 

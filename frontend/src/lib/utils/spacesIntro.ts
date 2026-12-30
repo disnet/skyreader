@@ -93,7 +93,9 @@ export function switchedMessage(
     parts.push('Your feed list is public now.');
   }
   if (kinds.includes('saves')) {
-    parts.push(`Your saves aren’t linked to ${providerName} now; it keeps what it already has.`);
+    parts.push(
+      `Only you can see your saves here now. The collection on ${providerName} stays public.`
+    );
   }
   if (kinds.includes('subscriptions')) {
     parts.push('Your feed list no longer syncs publicly; what’s already on your account stays.');

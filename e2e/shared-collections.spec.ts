@@ -135,7 +135,7 @@ test.describe('Shared collections', () => {
     await stubOwnShared(page, testUser);
 
     // As it comes back from allowing Semble, to go on with it.
-    const dialog = page.getByRole('dialog', { name: 'Share “Out walking”' });
+    const dialog = page.getByRole('dialog', { name: 'Who can see “Out walking”?' });
     await page.goto('/shelf?collection=3shareown0001&share=semble');
     await expect(dialog).toBeVisible({ timeout: 15_000 });
     await dialog.getByRole('button', { name: 'Cancel' }).click();
@@ -143,10 +143,10 @@ test.describe('Shared collections', () => {
 
     await menu(page, 'Out walking').click();
     await page.getByRole('menuitem', { name: 'Share' }).click();
-    await expect(dialog).toContainText('you included');
-    await dialog.getByLabel('Anyone').check();
+    await expect(dialog).toContainText('People see that you’re reading along');
+    await dialog.getByLabel('Let anyone add to it').check();
     const asked = page.waitForRequest('**/api/shelf/collections/*/link');
-    await dialog.getByRole('button', { name: 'Share', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Make public' }).click();
     expect((await asked).postDataJSON()).toMatchObject({ provider: 'semble', access: 'open' });
 
     await expect(page.getByText('Yours · Public on Semble · Anyone can add')).toBeVisible();
@@ -155,9 +155,7 @@ test.describe('Shared collections', () => {
     // What someone else added is there, theirs until it's saved.
     await expect(page.locator('.shelf-card')).toContainText(['Paths made by walking']);
 
-    page.on('dialog', (d) => void d.accept());
-    await menu(page, 'Out walking').click();
-    await page.getByRole('menuitem', { name: 'Stop sharing' }).click();
+    await makePrivate(page);
     await expect(page.getByText('Public on Semble')).toBeHidden();
     await expect.poll(() => along[OWN(testUser)]).toEqual([]);
   });
@@ -169,8 +167,8 @@ test.describe('Shared collections', () => {
     await stubSharedWorld(page, testUser.did);
     await stubOwnShared(page, testUser);
     await page.goto('/shelf?collection=3shareown0001&share=margin');
-    const dialog = page.getByRole('dialog', { name: 'Share “Out walking”' });
-    await expect(dialog.getByLabel('Margin')).toBeChecked({ timeout: 15_000 });
+    const dialog = page.getByRole('dialog', { name: 'Who can see “Out walking”?' });
+    await expect(dialog).toContainText('Kept in Margin', { timeout: 15_000 });
   });
 
   test('a list of what they are on that will not load is asked for once, and stopping still takes them off', async ({
@@ -193,9 +191,7 @@ test.describe('Shared collections', () => {
     await page.waitForTimeout(1000);
     expect(asked).toBeLessThan(10);
 
-    page.on('dialog', (d) => void d.accept());
-    await menu(page, 'Out walking').click();
-    await page.getByRole('menuitem', { name: 'Stop sharing' }).click();
+    await makePrivate(page);
     await expect.poll(() => along[OWN(testUser)]).toEqual([]);
   });
 
@@ -293,6 +289,14 @@ test.describe('Shared collections', () => {
 });
 
 const OWN = (user: TestUser) => `at://${user.did}/network.cosmik.collection/3shareown0001`;
+
+async function makePrivate(page: Page) {
+  await menu(page, 'Out walking').click();
+  await page.getByRole('menuitem', { name: 'Who can see it' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Who can see “Out walking”?' });
+  await dialog.getByText('Only you', { exact: true }).click();
+  await dialog.getByRole('button', { name: 'Make private' }).click();
+}
 
 /** A collection of theirs, and what sharing it would write over there. */
 async function stubOwnShared(page: Page, user: TestUser, already = false) {
