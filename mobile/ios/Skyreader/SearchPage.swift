@@ -2,14 +2,16 @@ import SkyreaderKit
 import SwiftUI
 
 /// Everything saved, by the words in it, in its highlights and in the notes on them. Until
-/// something is typed, the ways to what has no tab.
+/// something is typed, the ways to what has no tab. What's found opens over the tabs, as from Home:
+/// from iOS 26, the field would be at the top on the way back from a page of its own.
 struct SearchPage: View {
+  let home: HomeReading
   let showHighlights: () -> Void
+  let lookBack: () -> Void
   @AppStorage private var recent: RecentSearches
   @Environment(LibraryModel.self) private var model
-  @State private var opened: [Opened] = []
   @State private var isFinding = false
-  @Binding var text: String
+  @State private var text = ""
   /// Before iOS 26.
   @State private var isTyping = false
   /// What the phone found, and for what.
@@ -21,9 +23,13 @@ struct SearchPage: View {
   /// It couldn't be asked, or hasn't read everything.
   @State private var isPartial = false
 
-  init(did: String, text: Binding<String>, showHighlights: @escaping () -> Void) {
-    _text = text
+  init(
+    did: String, home: HomeReading, showHighlights: @escaping () -> Void,
+    lookBack: @escaping () -> Void
+  ) {
+    self.home = home
     self.showHighlights = showHighlights
+    self.lookBack = lookBack
     _recent = AppStorage(wrappedValue: RecentSearches(), RecentSearches.key(for: did))
   }
 
@@ -39,7 +45,7 @@ struct SearchPage: View {
   private var isBlank: Bool { text.allSatisfy(\.isWhitespace) }
 
   var body: some View {
-    NavigationStack(path: $opened) {
+    NavigationStack {
       ZStack {
         if isBlank { ways } else { results }
       }
@@ -50,10 +56,9 @@ struct SearchPage: View {
         await searchHere()
       }
       .task(id: Search(text: text, rounds: [model.libraryRound])) { await searchThere() }
-      .opensSaves(of: model, $opened)
     }
-    // Each time the reader comes to the tab, but not on the way back from a save.
-    .onAppear { if opened.isEmpty { isTyping = true } }
+    // Each time the reader comes to the tab.
+    .onAppear { isTyping = true }
     .sheet(isPresented: $isFinding) { FindSite() }
   }
 
@@ -66,13 +71,15 @@ struct SearchPage: View {
       footnote: saysPartial ? Self.partial : nil,
       open: {
         recent.add(text)
-        opened.append(.save($0.rkey))
+        stopTyping()
+        home.open($0.rkey, at: .found($0.rkey))
       }
     ) { save in
       VStack(alignment: .leading, spacing: 12) {
         SaveCard(save: save, saysDone: true)
         if let passage = passages[save.rkey] ?? nil { FoundPassage(passage: passage) }
       }
+      .spot(.found(save.rkey), in: home)
     } nothing: {
       if isDone {
         ContentUnavailableView {
@@ -117,9 +124,7 @@ struct SearchPage: View {
         let highlighted = model.library.highlighted()
         way("Highlights", "highlighter", about(highlighted), showHighlights)
         if !model.library.highlightsToLookBackOn(1).isEmpty {
-          way("Look back", "rectangle.stack", Text("A few you haven’t seen in a while")) {
-            opened = [.lookBack]
-          }
+          way("Look back", "rectangle.stack", Text("A few you haven’t seen in a while"), lookBack)
         }
         way("Find a site", "plus", Text("Something new to follow in Feeds")) { isFinding = true }
       } header: {
@@ -208,12 +213,12 @@ struct SearchPage: View {
 }
 
 extension View {
-  /// From iOS 26 the tabs have it, in their own place (`searches`).
+  /// From iOS 26 the field is where the tabs were, and they see to the keyboard (`searchesAtOnce`).
   @ViewBuilder fileprivate func hasSearchField(
     for text: Binding<String>, isTyping: Binding<Bool>
   ) -> some View {
     if #available(iOS 26.0, *) {
-      self
+      searchable(text: text, prompt: "Search your saves")
     } else {
       searchable(
         text: text, isPresented: isTyping, placement: .navigationBarDrawer(displayMode: .always),

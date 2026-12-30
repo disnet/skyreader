@@ -301,12 +301,6 @@ struct HighlightList: View {
     home.look(at: highlight.id, passage: passage, in: listing)
   }
 
-  /// What was opened is over this page, and the keyboard would be over that.
-  private func stopTyping() {
-    UIApplication.shared.sendAction(
-      #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-  }
-
   private func write(on highlight: KeptHighlight) {
     noting = highlight.id
     // Once the field is there.
@@ -471,4 +465,10 @@ private struct HighlightTags: View {
     model.tag(id, name, on: true)
     sought = ""
   }
+}
+
+/// For what's opened over a page: the keyboard would be over that.
+@MainActor func stopTyping() {
+  UIApplication.shared.sendAction(
+    #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
 }

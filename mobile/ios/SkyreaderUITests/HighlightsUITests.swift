@@ -138,6 +138,19 @@ final class HighlightsUITests: XCTestCase {
     XCTAssertTrue(app.buttons["new-pile"].waitForExistence(timeout: 5))
   }
 
+  func testLookingBackFromSearch() {
+    openHighlights()
+    app.tabBars.buttons["Search"].tap()
+    let way = app.buttons.matching(identifier: "look-around")
+      .matching(NSPredicate(format: "label BEGINSWITH 'Look back'")).firstMatch
+    XCTAssertTrue(way.waitForExistence(timeout: 5))
+    way.tap()
+    let first = app.buttons.matching(identifier: "look-back-highlight").firstMatch
+    XCTAssertTrue(first.waitForExistence(timeout: 5))
+    app.navigationBars.buttons.firstMatch.tap()
+    XCTAssertTrue(app.buttons["sort-highlights"].waitForExistence(timeout: 5))
+  }
+
   func testLookingBack() {
     openHighlights()
     app.buttons["look-back"].tap()

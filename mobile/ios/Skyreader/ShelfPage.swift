@@ -18,8 +18,9 @@ struct ShelfPage: View {
   @State private var prompt = CollectionPrompt()
   @State private var picking = Picking()
   @State private var part = ShelfPart.all
-  /// How often they have been asked for so far: the page comes back without being asked again.
+  /// How often each has been asked for so far: the page comes back without being asked again.
   @State private var timesDoneShown = 0
+  @State private var timesHighlightsShown = 0
   @AppStorage(ShelfSide.key) private var side = ShelfSide.collections
   @Environment(LibraryPrompts.self) private var prompts
   /// Two across on a phone, and one when the text is very large.
@@ -69,10 +70,7 @@ struct ShelfPage: View {
       .onChange(of: hasPiles) { picking = Picking() }
       // At once too: this tab may not have been open before.
       .onChange(of: prompts.timesDoneShown, initial: true) { showDone() }
-      .onChange(of: prompts.timesHighlightsShown) {
-        picking = Picking()
-        opened = []
-      }
+      .onChange(of: prompts.timesHighlightsShown, initial: true) { showHighlights() }
       .opensSaves(of: model, $opened)
     }
   }
@@ -99,6 +97,13 @@ struct ShelfPage: View {
       part = .done
       opened = []
     }
+  }
+
+  private func showHighlights() {
+    guard prompts.timesHighlightsShown > timesHighlightsShown else { return }
+    timesHighlightsShown = prompts.timesHighlightsShown
+    picking = Picking()
+    opened = prompts.isLookingBack ? [.lookBack] : []
   }
 
   private var piles: some View {

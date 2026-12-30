@@ -18,6 +18,8 @@ final class HomeReading {
     case listed(HighlightID, Listing), listedWords(HighlightID, Listing)
     /// A save on the page of highlights.
     case highlighted(String)
+    /// One that was searched for.
+    case found(String)
     /// On the Feeds page, by its site and itself.
     case post(String, String)
   }

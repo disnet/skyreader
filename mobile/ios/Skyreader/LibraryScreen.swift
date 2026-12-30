@@ -16,7 +16,6 @@ struct LibraryScreen: View {
   let reader: Reader
   @Environment(Session.self) private var session
   @SceneStorage("place") private var place = Place.home
-  @State private var sought = ""
   @AppStorage(ShelfSide.key) private var shelfSide = ShelfSide.collections
   @State private var feeds: FeedsModel
   @State private var home = HomeReading()
@@ -215,7 +214,7 @@ struct LibraryScreen: View {
         Tab(Place.shelf.rawValue, systemImage: "books.vertical", value: Place.shelf) { shelfPage }
         Tab(value: Place.search, role: .search) { searchPage }
       }
-      .searches(for: $sought)
+      .searchesAtOnce()
     } else {
       TabView(selection: $place) {
         homePage.tabItem { Label("Home", systemImage: "house") }.tag(Place.home)
@@ -230,7 +229,7 @@ struct LibraryScreen: View {
   private var homePage: some View {
     HomePage(
       handle: reader.handle, home: home, showQueue: { place = .queue },
-      showHighlights: showHighlights)
+      showHighlights: { showHighlights() })
   }
 
   private var feedsPage: some View {
@@ -241,11 +240,13 @@ struct LibraryScreen: View {
   private var shelfPage: some View { ShelfPage(handle: reader.handle) }
 
   private var searchPage: some View {
-    SearchPage(did: reader.did, text: $sought, showHighlights: showHighlights)
+    SearchPage(
+      did: reader.did, home: home, showHighlights: { showHighlights() },
+      lookBack: { showHighlights(lookingBack: true) })
   }
 
-  private func showHighlights() {
-    prompts.timesHighlightsShown += 1
+  private func showHighlights(lookingBack: Bool = false) {
+    prompts.showHighlights(lookingBack: lookingBack)
     shelfSide = .highlights
     place = .shelf
   }
@@ -253,12 +254,10 @@ struct LibraryScreen: View {
 
 extension View {
   /// Going to Search is starting to type, and giving up goes back to the tab before.
-  /// The field is the tabs' own, or it would be at the top on the way back from a save.
-  @ViewBuilder fileprivate func searches(for text: Binding<String>) -> some View {
+  @ViewBuilder fileprivate func searchesAtOnce() -> some View {
     #if compiler(>=6.2)
       if #available(iOS 26.0, *) {
-        searchable(text: text, prompt: "Search your saves")
-          .tabViewSearchActivation(.searchTabSelection)
+        tabViewSearchActivation(.searchTabSelection)
       } else {
         self
       }
@@ -283,7 +282,9 @@ final class LibraryPrompts {
   /// Goes up each time the reader asks to see what they're done with, on the Shelf.
   private(set) var timesDoneShown = 0
   /// And each time they ask for their highlights, which are on its other side.
-  var timesHighlightsShown = 0
+  private(set) var timesHighlightsShown = 0
+  /// The last time, it was to look back on a few.
+  private(set) var isLookingBack = false
   /// Saves whose collections are being chosen from a list. Up here, as the list may give way to
   /// something else while they are.
   var filing: Filing?
@@ -328,6 +329,11 @@ extension Done {
 
 extension LibraryPrompts {
   func showDone() { timesDoneShown += 1 }
+
+  func showHighlights(lookingBack: Bool) {
+    isLookingBack = lookingBack
+    timesHighlightsShown += 1
+  }
 
   /// Deletes it, after asking if there would be no way back.
   func askToDelete(_ save: Save, in model: LibraryModel) {
