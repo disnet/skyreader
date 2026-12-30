@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import { subscriptionsStore } from '$lib/stores/subscriptions.svelte';
   import { sidebarStore } from '$lib/stores/sidebar.svelte';
@@ -33,11 +34,13 @@
     /** Called once the panel is done (an add landed and navigated, or sign-in). */
     onclose: () => void;
     initialValue?: string;
-    /** The field holds an @handle: hand it to the Atmosphere tab instead. */
+    /** The field holds an @handle: hand it to AddHandlePanel instead. */
     onHandle?: (handle: string) => void;
+    /** `initialValue` was chosen already: look for its feeds straight away. */
+    go?: boolean;
   }
 
-  let { onclose, initialValue = '', onHandle }: Props = $props();
+  let { onclose, initialValue = '', onHandle, go = false }: Props = $props();
   let error = $state<string | null>(null);
 
   let inputValue = $state('');
@@ -67,6 +70,12 @@
     if (initialValue) inputValue = initialValue;
   });
 
+  onMount(() => {
+    if (!go || isAtLimit) return;
+    inputValue = initialValue;
+    void handleSubmit();
+  });
+
   function resetAll() {
     inputValue = '';
     step = 'input';
@@ -89,7 +98,7 @@
     const trimmed = inputValue.trim();
     if (!trimmed) return;
 
-    // A handle is an Atmosphere account, not a site: it has its own tab.
+    // A handle is an Atmosphere account, not a site: it has its own panel.
     if (onHandle && trimmed.startsWith('@')) {
       onHandle(trimmed.slice(1));
       return;

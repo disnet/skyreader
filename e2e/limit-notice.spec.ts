@@ -39,10 +39,11 @@ async function setPlan(
   await page.reload();
 }
 
-/** Open the Add modal's Website tab via the sidebar's "+" control. */
+/** Follow a site from the "+" control's Add dialog. */
 async function openAddFeedModal(page: Page) {
   await page.locator('button.add-trigger[aria-label="Add"]:visible').first().click();
-  await page.getByRole('tab', { name: 'Website' }).click();
+  await page.getByRole('textbox', { name: 'A link, a website or an @name' }).fill('example.com');
+  await page.getByRole('button', { name: 'Follow', exact: true }).click();
 }
 
 test.describe('Limit notice', () => {

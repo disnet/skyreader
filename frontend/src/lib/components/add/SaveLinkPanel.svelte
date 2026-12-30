@@ -1,8 +1,6 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import { savesStore } from '$lib/stores/saves.svelte';
-  import { auth } from '$lib/stores/auth.svelte';
   import { ScopeUpgradeError, UrlSaveLimitError } from '$lib/services/api';
   import { grantPermissions, permissionMessage } from '$lib/services/permissions';
   import { tellIfPublic } from '$lib/services/publicSave';
@@ -14,45 +12,23 @@
   import { FIRST_SAVE_TIP_KEY, firstSaveTip } from '$lib/utils/saveAnywhere';
 
   interface Props {
-    /** Called once the save landed, just before the panel navigates to it. */
-    onclose?: () => void;
-    initialValue?: string;
-    /** On a page rather than in the Add dialog (first-run Home, the empty
-        Queue): one row, no description or upsell, and no grabbing the caret. */
-    inline?: boolean;
-    /** Inline and slimmer, for a page's header (Home's masthead). */
+    /** Slimmer, for a page's header (the old design's Home). */
     compact?: boolean;
     /** The field's placeholder. */
     placeholder?: string;
   }
 
-  let {
-    onclose = () => {},
-    initialValue = '',
-    inline: inlineProp = false,
-    compact = false,
-    placeholder = 'Paste an article URL',
-  }: Props = $props();
-  let inline = $derived(inlineProp || compact);
+  // A paste box on a page (first-run Home, the empty Queue). The Add dialog and
+  // Find have their own (AddCard).
+  let { compact = false, placeholder = 'Paste an article URL' }: Props = $props();
 
   let urlValue = $state('');
   let error = $state<string | null>(null);
-  let inputEl = $state<HTMLInputElement | null>(null);
   let showScopeUpgrade = $state(false);
   let scopeFeature = $state<ScopeFeature | undefined>(undefined);
   // Set when the monthly URL-save cap refuses the save. Held apart from `error`
   // so it renders as a notice with a way forward rather than a red line.
   let limitInfo = $state<{ limit: number; resetsAt: string } | null>(null);
-
-  // PDFs and EPUBs by link are a Supporter feature; uploads have their own tab.
-  let canSavePdf = $derived(Boolean(auth.user?.limits?.pdfSaves));
-
-  // The panel mounts fresh each time its tab is shown, so state starts clean;
-  // just carry over a URL handed in and put the caret in the field.
-  onMount(() => {
-    urlValue = initialValue;
-    if (!inline) requestAnimationFrame(() => inputEl?.focus());
-  });
 
   async function handleSave() {
     const url = urlValue.trim();
@@ -120,7 +96,6 @@
 
   // Open the save in the reader, the same way a saved link does.
   async function openSaved(key: string) {
-    onclose();
     await goto('/saved');
     savesStore.pendingOpenKey = key;
   }
@@ -139,10 +114,7 @@
       <LimitNotice kind="saves">
         <p>{saveLimitLine(limitInfo.limit, limitInfo.resetsAt)}</p>
         <p class="limit-aside">Saving from a feed you subscribe to doesn't count against this.</p>
-        {#if inline}
-          <!-- On a page the panel outlives the save, so the box can come back. -->
-          <button class="dismiss-btn" onclick={() => (limitInfo = null)}>Dismiss</button>
-        {/if}
+        <button class="dismiss-btn" onclick={() => (limitInfo = null)}>Dismiss</button>
       </LimitNotice>
     </div>
   {:else if showScopeUpgrade}
@@ -159,16 +131,8 @@
       </div>
     </div>
   {:else}
-    <div class="form" class:inline class:compact>
-      {#if !inline}
-        <p class="modal-desc">
-          {canSavePdf
-            ? 'Paste a link to an article, PDF, or EPUB to save it to your Queue, ready to read and highlight.'
-            : 'Paste a link to save the article to your Queue, ready to read.'}
-        </p>
-      {/if}
+    <div class="form" class:compact>
       <input
-        bind:this={inputEl}
         bind:value={urlValue}
         type="url"
         {placeholder}
@@ -177,9 +141,6 @@
         onkeydown={handleKeydown}
         disabled={savesStore.saving}
       />
-      {#if error && !inline}
-        <p class="error">{error}</p>
-      {/if}
       <div class="actions">
         <button
           class="save-btn"
@@ -193,14 +154,8 @@
           {/if}
         </button>
       </div>
-      {#if error && inline}
+      {#if error}
         <p class="error">{error}</p>
-      {/if}
-      {#if !canSavePdf && auth.user && !inline}
-        <p class="pdf-upsell">
-          Supporters can save PDFs and EPUBs too, and highlight them like any article.
-          <a href="/supporter" onclick={onclose}>Become a Supporter</a>
-        </p>
       {/if}
     </div>
   {/if}
@@ -215,32 +170,20 @@
     color: var(--color-text-secondary);
   }
 
-  .modal-desc {
-    margin: 0;
-    font-size: var(--text-md);
-    color: var(--color-text-secondary);
-  }
-
+  /* The field and Save on one row, the error under both. */
   .form {
     display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-  }
-
-  /* Inline: the field and Save on one row, the error under both. */
-  .form.inline {
-    flex-direction: row;
     flex-wrap: wrap;
     gap: 0.5rem;
   }
 
-  .form.inline .url-input {
+  .form .url-input {
     flex: 1 1 10rem;
     min-width: 0;
     width: auto;
   }
 
-  .form.inline .error {
+  .form .error {
     flex-basis: 100%;
   }
 
@@ -281,16 +224,6 @@
     align-items: center;
     gap: 0.5rem;
     flex-wrap: wrap;
-  }
-
-  .pdf-upsell {
-    margin: 0;
-    font-size: var(--text-xs);
-    color: var(--color-text-secondary);
-  }
-
-  .pdf-upsell a {
-    color: var(--color-primary, #0066cc);
   }
 
   .save-btn {

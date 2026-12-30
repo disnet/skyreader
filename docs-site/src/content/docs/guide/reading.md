@@ -23,7 +23,7 @@ Each [collection](/guide/your-library/#collections) you've pinned gets a lane of
 
 To put a collection's lane in another order, choose the two arrows beside **See all**: newest or oldest first, or shortest or longest first when you have ten minutes or a whole evening. This only changes Home; the collection itself keeps its order. **Recently saved** has the same button. It always holds your twelve newest saves, so there you can only sort those by date or length.
 
-To change Home, choose **Arrange Home**, at the top of it (on a phone, at the very bottom). Pick where the app opens and how large the cards are, show or hide any section, or drag one by its handle to reorder. Changes apply right away and are saved on this device, except the tour: hiding or showing it applies wherever you sign in.
+To change Home, choose **Arrange Home**, at the very bottom of it. Pick where the app opens and how large the cards are, show or hide any section, or drag one by its handle to reorder. Changes apply right away and are saved on this device, except the tour: hiding or showing it applies wherever you sign in.
 
 ## Feeds
 
@@ -146,7 +146,7 @@ The next thing you open takes the place of the last one you were looking at. So 
 
 - **Pin the one you're reading**: on a computer, press **Pin** in the page's top row, or under the piece where it lies open on Home. It then says **Pinned**, and pressing it again unpins it. On a phone, turn on **Pin to your Desk** [under **More**](#on-a-phone).
 - **Going on keeps it for you**: go straight from one article to another, by a link in it, the **+** or a piece beside it, and the one you came from is kept. So is one you minimize or move. Only going back to a list and opening something else replaces it.
-- **Find something else to read**: on a computer, press the dashed **+** at the right end of your Desk, beside your page or on Home, to see what you saved lately or search your Library. Choose something and it opens right there and is pinned, and so is the page you leave. In a window with little room to spare, the **+** is only on Home.
+- **Find something else to read**: on a computer, press the dashed **+** at the right end of your Desk, beside your page or on Home, to see what you saved lately or search your Library. You can paste a link there too, and choose **Read now**. Choose something and it opens right there and is pinned, and so is the page you leave. In a window with little room to spare, the **+** is only on Home.
 - **Put a link on the Desk**: tap a link in an article and choose **Add to Desk** to line up the page it goes to, right after the article it's in. If you haven't saved it yet, it's saved to your Queue first.
 - **Switch**: the other pieces stand either side of your page. Choose one and it opens where it is, while the page you leave closes. They stay in the same order, so each is where you last saw it. A new article you open comes in at the left, and a link's goes next to the article it's in. Or choose **Desk** from the **⋯** menu and pick one there. On a phone, [swipe](#the-desk-on-a-phone).
 - **Put them in your own order**: on a computer, drag a piece standing beside your page to where you want it. You can drag the page you're reading too, by the title in its top row. From the keyboard, go to a piece with **Tab** and press **Shift ←** or **Shift →**. Home shows your Desk in the same order.
@@ -156,14 +156,14 @@ The next thing you open takes the place of the last one you were looking at. So 
 - **Back to the last one**: press `` ` `` to flip to the piece you had open before this one, whether or not it's on the Desk. Press it again to flip back. The Desk lists that piece under **Last open** too.
 - **Go back**: on a computer, press the **←** at the top left, or **Esc**. Going back takes nothing off your Desk. On a phone, **Back** leaves the article, however many times you've switched.
 
-A pinned piece stays, finished or not, until you take it off, choose **Done**, or delete it from your Library. Whatever leaves the Desk is still on your [Shelf](/guide/your-library/), and the Queue shows how much is left of each piece you've started. Your Desk is also at the top of **Home**, each piece open at the place you left it, and the dashed **+** opens one from your Library. The Desk is private, and it stays on the device you made it on.
+A pinned piece stays, finished or not, until you take it off, choose **Done**, or delete it from your Library. Whatever leaves the Desk is still on your [Shelf](/guide/your-library/), and the Queue shows how much is left of each piece you've started. Your Desk is also at the top of **Home**, each piece open at the place you left it, and the dashed **+** opens one from your Library, or a link you paste. The Desk is private, and it stays on the device you made it on.
 
 #### The Desk on a phone
 
 On a phone, the Desk sits to either side of the article you're reading. Tap the strip to make the page small, and you'll see the edges of what's beside it. One you haven't pinned lies at a slight angle, as on a computer.
 
 - **Move along**: swipe the small page left or right, or tap the one beside it to open it. You can also swipe the strip at the bottom without making the page small first. Dots on the strip show where you are among them.
-- **Find something else to read**: the dashed outline at the end is an empty place. Tap it or swipe to it to see what you saved lately, or search your Library. Choosing something opens it beside what you were reading, and both are kept.
+- **Find something else to read**: the dashed outline at the end is an empty place. Tap it or swipe to it to see what you saved lately, search your Library, or paste a link. Choosing something opens it beside what you were reading, and both are kept.
 - **Follow a link**: tap a link and choose **Open in Skyreader**, or **Save and open** if you haven't saved it. The linked article opens beside the one you're reading, which is kept. The linked one isn't pinned until you pin it or go on from it.
 - **Finish as you go**: when you choose **Done** for a piece that's on your Desk, the next one takes its place. **Undo** puts it back.
 

@@ -45,6 +45,20 @@
   let closed = $derived(pieces.slice(layout.open));
 
   let strip = $state<HTMLElement>();
+  let finding = $state(false);
+  let findWith = $state('');
+  $effect(() => {
+    if (!finding) findWith = '';
+  });
+
+  /** Open Find with this in its field. */
+  export function find(text: string) {
+    if (finding) return;
+    findWith = text;
+    finding = true;
+    strip?.querySelector('.end')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+
   /** The button goes with its spine: the next piece has the focus, open by now or not. */
   function takeOff(n: number) {
     const next = closed[n + 1] ?? closed[n - 1];
@@ -155,11 +169,13 @@
           dialog="Find something to read"
           shift={pieces.length > 0 && !swiped ? SPINE - PIECE : 0}
           dashed
+          bind:open={finding}
         >
           <Icon name="plus" size={22} />
           {#if pieces.length === 0 || swiped}<span>Find something to read</span>{/if}
           {#snippet panel(close)}
             <DeskFind
+              initial={findWith}
               onchoose={(save) => {
                 close(false);
                 onPick(save);

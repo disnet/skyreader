@@ -88,11 +88,7 @@
     like, then choose Follow at the top of it.
   </p>
   <div class="add-actions">
-    <button
-      type="button"
-      class="add-action primary"
-      onclick={() => sidebarStore.openAddModal('save')}
-    >
+    <button type="button" class="add-action primary" onclick={() => sidebarStore.openAddModal()}>
       <Icon name="inbox-down" size={18} />
       <span class="label">Save something to read</span>
       <Icon name="chevron-right" size={18} />

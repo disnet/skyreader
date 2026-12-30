@@ -330,6 +330,15 @@ export interface SeedFollowLinkShare {
 
 const FOLLOWS_LINKS_SCOPE = 'rpc:app.bsky.feed.getTimeline?aud=did:web:api.bsky.app%23bsky_appview';
 
+/** The permissions a real sign-in has, which saving a link by its address checks for. */
+export async function grantCoreScopes(user: TestUser): Promise<void> {
+  await execD1([
+    `UPDATE sessions SET granted_scopes = ${sqlString(
+      'atproto repo:app.skyreader.feed.subscription repo:app.skyreader.social.follow'
+    )} WHERE session_id = ${sqlString(user.sessionId)}`,
+  ]);
+}
+
 /**
  * Stand in for a timeline refresh that already ran: grant the session the
  * getTimeline scope, write the shares, and stamp the sync row fresh and complete

@@ -253,7 +253,7 @@
       />
       {#if auth.isAuthenticated}
         <div class="queue-paste">
-          <SaveLinkPanel inline />
+          <SaveLinkPanel />
         </div>
       {/if}
     {:else}

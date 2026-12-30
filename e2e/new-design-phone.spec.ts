@@ -132,7 +132,7 @@ test('what was read lies on Home, one piece to a swipe, and + has its own place'
 
   await desk.getByRole('button', { name: 'Find something to read' }).scrollIntoViewIfNeeded();
   await desk.getByRole('button', { name: 'Find something to read' }).click();
-  await expect(page.getByRole('searchbox', { name: 'Search your saves' })).toBeVisible();
+  await expect(page.getByRole('searchbox', { name: /^Search your saves/ })).toBeVisible();
   await noSidewaysScroll(page);
   await page.keyboard.press('Escape');
 

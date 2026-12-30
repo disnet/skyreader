@@ -17,7 +17,7 @@
   let { onclose }: Props = $props();
 
   // PDFs and EPUBs from the reader's device (Supporter). A drop anywhere in the
-  // app does the same (GlobalFileDrop); this tab is where it's discoverable.
+  // app does the same (GlobalFileDrop); this is where it's discoverable.
   let canUpload = $derived(Boolean(auth.user?.limits?.pdfSaves));
   let maxMb = $derived(uploadLimitsMb(auth.user?.limits));
   let fileInputEl = $state<HTMLInputElement | null>(null);
@@ -37,7 +37,7 @@
     uploading = true;
     try {
       const saved = await savesStore.uploadFile(file, checked.kind);
-      // Navigate first, then name the save to open (see SaveLinkPanel).
+      // Navigate first, then name the save to open (see AddModal).
       onclose();
       await goto(SAVED_PATH);
       savesStore.pendingOpenKey = saved.uri || saved.rkey;

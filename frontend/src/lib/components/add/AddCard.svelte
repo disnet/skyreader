@@ -1,0 +1,324 @@
+<script lang="ts">
+  // What an address in the Add dialog or in Find turned out to be, and what to do
+  // with it: a page is read or saved, a site or a person followed.
+  import { onDestroy, untrack } from 'svelte';
+  import { goto } from '$app/navigation';
+  import LimitNotice from '$lib/components/LimitNotice.svelte';
+  import { ExtractionBlockedError, ScopeUpgradeError, UrlSaveLimitError } from '$lib/services/api';
+  import { extractArticle, type ExtractedArticle } from '$lib/services/extract';
+  import { grantPermissions, permissionMessage } from '$lib/services/permissions';
+  import { saidSaved, tellIfPublic } from '$lib/services/publicSave';
+  import { savesStore } from '$lib/stores/saves.svelte';
+  import { sidebarStore } from '$lib/stores/sidebar.svelte';
+  import { syncStore } from '$lib/stores/sync.svelte';
+  import { toastStore } from '$lib/stores/toast.svelte';
+  import type { SavedItem, ScopeFeature } from '$lib/types';
+  import type { AddInput } from '$lib/utils/addInput';
+  import { saveLimitLine } from '$lib/utils/limitCopy';
+  import { formatReadTime } from '$lib/utils/readTime';
+  import {
+    blockedSaveAction,
+    BLOCKED_SAVE_LINE,
+    extensionCanHelp,
+    failedSaveLine,
+    hasReadableContent,
+    isFailedSaveBody,
+  } from '$lib/utils/saveAnywhere';
+  import { SAVED_PATH } from '$lib/utils/viewNav';
+
+  interface Props {
+    input: Extract<AddInput, { kind: 'link' | 'site' | 'person' }>;
+    /** Read now: it's saved, so open it. */
+    onread: (save: SavedItem) => void;
+    /** Done here without opening anything: put the panel away. */
+    onclose: () => void;
+  }
+
+  let { input, onread, onclose }: Props = $props();
+
+  let url = $derived(input.kind === 'person' ? null : input.url);
+  let known = $derived(url ? savesStore.getByUrl(url) : undefined);
+
+  // The page, looked at as soon as it's pasted: its title says it's the right one,
+  // and the proxy keeps what it fetched for the save.
+  let page = $state.raw<ExtractedArticle | null>(null);
+  let trouble = $state<string | null>(null);
+  let looking = $state(false);
+  let look: Promise<unknown> = Promise.resolve();
+
+  let busy = $state<'read' | 'save' | null>(null);
+  let error = $state<string | null>(null);
+  let limit = $state.raw<{ limit: number; resetsAt: string } | null>(null);
+  let permission = $state.raw<{ feature?: ScopeFeature } | null>(null);
+
+  let gone = false;
+  onDestroy(() => (gone = true));
+
+  let wanted = $derived(input.kind === 'link' ? input.url : null);
+  $effect(() => {
+    const address = wanted;
+    page = trouble = error = limit = permission = null;
+    looking = false;
+    look = Promise.resolve();
+    if (!address || !syncStore.isOnline || untrack(() => known)) return;
+    looking = true;
+    let stale = false;
+    // A typed address is looked at once it stops changing.
+    const timer = setTimeout(() => {
+      // Being saved already, which looks for itself.
+      if (busy) return void (looking = false);
+      look = extractArticle(address).then(
+        (found) => {
+          if (!stale) page = found;
+        },
+        (err) => {
+          if (!stale) trouble = err instanceof ExtractionBlockedError ? BLOCKED_SAVE_LINE : null;
+        }
+      );
+      void look.then(() => {
+        if (!stale) looking = false;
+      });
+    }, 300);
+    return () => {
+      stale = true;
+      clearTimeout(timer);
+    };
+  });
+
+  let title = $derived(known ? known.title || known.url : page?.title);
+  let words = $derived(known ? known.wordCount : page?.wordCount);
+  let meta = $derived(
+    [
+      known ? 'Already saved' : null,
+      known ? known.author : page?.author,
+      words ? formatReadTime(words / 200) : null,
+      input.kind === 'person' ? null : input.host,
+    ]
+      .filter(Boolean)
+      .join(' · ')
+  );
+
+  /** The save it already is, unless all that's kept of it is a note that it couldn't be fetched. */
+  async function alreadyHere(): Promise<SavedItem | null> {
+    if (!known) return null;
+    if (!syncStore.isOnline) return known;
+    const body = await savesStore.getContent(known.rkey).catch(() => null);
+    return !body || (hasReadableContent(body) && !isFailedSaveBody(body)) ? known : null;
+  }
+
+  async function open(save: SavedItem) {
+    await goto(SAVED_PATH);
+    savesStore.pendingOpenKey = save.uri || save.itemGuid || save.rkey;
+  }
+
+  function saySaved(save: Awaited<ReturnType<typeof savesStore.saveFromUrl>>) {
+    const line = save.fetchFailed ? failedSaveLine(save.fetchFailed) : 'Saved to your Queue';
+    void saidSaved(
+      toastStore.add(line, 'queue'),
+      save.url,
+      line,
+      save.fetchFailed && extensionCanHelp(save.fetchFailed)
+        ? blockedSaveAction()
+        : { label: 'Read', run: () => void open(save) }
+    );
+  }
+
+  async function act(what: 'read' | 'save') {
+    if (busy || !url) return;
+    const asked = url;
+    busy = what;
+    error = limit = permission = null;
+    try {
+      const here = await alreadyHere();
+      if (!here) await look;
+      const save = here ?? (await savesStore.saveFromUrl(asked));
+      // Put away, or on to another address, while it saved: don't open it over that.
+      const left = gone || asked !== url;
+      if (what === 'save' || left) {
+        saySaved(save);
+        if (!left) onclose();
+      } else {
+        onread(save);
+        if (!here) void tellIfPublic(save.url);
+      }
+    } catch (err) {
+      if (gone || asked !== url) {
+        toastStore.update(toastStore.add(''), 'error', "That link couldn't be saved");
+      } else if (err instanceof UrlSaveLimitError) {
+        limit = { limit: err.limit, resetsAt: err.resetsAt };
+      } else if (err instanceof ScopeUpgradeError) {
+        permission = { feature: err.feature };
+      } else {
+        error = err instanceof Error ? err.message : 'Could not save it';
+      }
+    } finally {
+      busy = null;
+    }
+  }
+
+  function follow() {
+    // In the Add dialog this changes what it shows; from Find it opens over it.
+    onclose();
+    if (input.kind === 'person') sidebarStore.openAddPerson(input.id);
+    else sidebarStore.openAddFeedModal(input.url);
+  }
+
+  /** Enter in the field does the card's first button. */
+  export function first() {
+    if (input.kind !== 'link') follow();
+    else if (syncStore.isOnline || known) void act('read');
+  }
+</script>
+
+<div class="card">
+  {#if input.kind === 'person'}
+    <p class="name">@{input.id}</p>
+    <p class="meta">Follow what they publish. New posts come to you in Feeds.</p>
+  {:else if input.kind === 'site'}
+    <p class="name">{input.host}</p>
+    <p class="meta">New posts come to you in Feeds.</p>
+  {:else}
+    <p class="name">{title || input.url}</p>
+    <p class="meta" role="status">
+      {looking ? `Looking at ${input.host}…` : meta}
+    </p>
+    {#if trouble}
+      {@const way = blockedSaveAction()}
+      <p class="note">{trouble} You can still save the link. {way.hint}</p>
+    {/if}
+  {/if}
+
+  {#if !syncStore.isOnline && !known}
+    <p class="note" role="status">You're offline. Try again once you're connected.</p>
+  {/if}
+
+  {#if limit}
+    <LimitNotice kind="saves">
+      <p>{saveLimitLine(limit.limit, limit.resetsAt)}</p>
+      <p class="meta">Saving from a feed you follow doesn't count against this.</p>
+    </LimitNotice>
+  {:else if permission}
+    {@const { feature } = permission}
+    <p class="note">{permissionMessage(feature)} to save this. Then try again.</p>
+    <div class="acts">
+      <button type="button" class="main" onclick={() => grantPermissions(feature ? [feature] : [])}>
+        {feature ? 'Allow access' : 'Refresh access'}
+      </button>
+    </div>
+  {:else}
+    <div class="acts">
+      {#if input.kind !== 'link'}
+        <button type="button" class="main" onclick={follow} disabled={!!busy}>Follow</button>
+      {:else}
+        <button
+          type="button"
+          class="main"
+          onclick={() => act('read')}
+          disabled={!!busy || (!syncStore.isOnline && !known)}
+        >
+          {busy === 'read' ? 'Opening…' : 'Read now'}
+        </button>
+      {/if}
+      {#if url && !known}
+        <button type="button" onclick={() => act('save')} disabled={!!busy || !syncStore.isOnline}>
+          {busy === 'save' ? 'Saving…' : 'Save to Queue'}
+        </button>
+      {/if}
+    </div>
+  {/if}
+  {#if error}<p class="error" role="alert">{error}</p>{/if}
+</div>
+
+<style>
+  .card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    padding: 0.875rem 1rem 1rem;
+    border: 1px solid var(--color-border);
+    border-radius: 12px;
+  }
+
+  p {
+    margin: 0;
+  }
+
+  .name {
+    font-weight: var(--weight-semibold);
+    line-height: var(--leading-snug);
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    overflow: hidden;
+  }
+
+  .meta,
+  .note {
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+  }
+
+  .note {
+    margin-top: 0.375rem;
+  }
+
+  .error {
+    margin-top: 0.375rem;
+    color: var(--color-error);
+    font-size: var(--text-sm);
+  }
+
+  .acts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 0.75rem;
+  }
+
+  .acts button {
+    min-height: 2.25rem;
+    padding: 0.375rem 0.75rem;
+    border: 1px solid var(--color-border);
+    border-radius: 8px;
+    background: none;
+    color: var(--color-text);
+    font: inherit;
+    font-size: var(--text-md);
+    font-weight: var(--weight-medium);
+    cursor: pointer;
+  }
+
+  .acts .main {
+    border-color: var(--color-primary);
+    background: var(--color-primary);
+    color: white;
+  }
+
+  .acts button:disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
+
+  .acts button:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+
+  @media (hover: hover) {
+    .acts button:not(.main):hover:not(:disabled) {
+      background: var(--color-bg-secondary);
+    }
+
+    .acts .main:hover:not(:disabled) {
+      opacity: 0.9;
+    }
+  }
+
+  @media (hover: none) and (pointer: coarse) {
+    .acts button {
+      min-height: 2.75rem;
+    }
+  }
+</style>

@@ -332,7 +332,7 @@
       condition: () => auth.isAuthenticated,
     });
 
-    // Add modal shortcut (website, Atmosphere account, newsletter, save a link)
+    // Add modal shortcut (add/AddModal.svelte)
     keyboardStore.register({
       key: 'a',
       description: 'Add a source or save a link',

@@ -13,7 +13,7 @@
     sidebarStore.openAddModal();
   }}
   aria-haspopup="dialog"
-  aria-expanded={sidebarStore.addModalTab !== null}
+  aria-expanded={sidebarStore.addModalView !== null}
   aria-label="Add"
   title="Add (a)"
 >

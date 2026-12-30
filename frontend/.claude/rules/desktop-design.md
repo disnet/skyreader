@@ -58,7 +58,7 @@ Home, sites in Feeds, the Queue, the Shelf and Highlights have no sheet. A page 
 `app.css` re-points the surface tokens inside it, so its own surfaces need a background. Never put
 it around a `SavedReader`, whose page has `.page-on-ground` while it lies there. Lists of posts and settings are on a sheet (`.shell-page`) that scrolls with them.
 
-Home is under the Desk (`HomeDesk`: as many pieces as fit lie open and the rest are closed to spines, `utils/homeDesk.ts`, with the empty place last), whose pages `deskPageText` cuts from each piece's text at its
+Home is under the Desk (`HomeDesk`: as many pieces as fit lie open and the rest are closed to spines, `utils/homeDesk.ts`, with the empty place last: `DeskFind`), whose pages `deskPageText` cuts from each piece's text at its
 saved place. That place is an index into `utils/readerParagraphs.ts`, so count with that. Sites and
 highlights pack into columns but stay in reading order in the DOM (`actions/pack-cards.ts`), which
 `j` / `k` follow. The Queue's cards are `SavedCard` with `tile` (on a phone, the iPhone app's
@@ -71,6 +71,11 @@ collections as piles (`ShelfPiles`: dragged, or moved from their menus), and one
 page at `?collection=<id>`, or `everything` / `kept` (`shelf/pile.ts`; the old design has Kept too, as a chip).
 With no collections and nothing in Kept it's just the saves. New connections, watched updates and what's half
 read are on Home only.
+
+Home has no paste box: `DeskFind` takes a link as well as a search, and one pasted on Home itself opens it there.
+What an address is comes from `utils/addInput.ts`, and what can be done with it is `add/AddCard`, both shared with the Add
+dialog (`add/AddStart`: one field, then rows for what isn't an address). `add/ExtensionOffer` is only in those two,
+where someone is pasting a link, never on Home itself.
 
 The reader lies on the ground too (`grounded` in `SavedReader`), unless it's in pages, an original
 PDF, a book or an edition, which cover the window as before. `.reader-overlay` is still the scroller,
