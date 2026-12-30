@@ -254,7 +254,10 @@ function createSearchStore() {
         reset();
         return;
       }
-      debounceTimer = setTimeout(() => void run(), DEBOUNCE_MS);
+      debounceTimer = setTimeout(() => {
+        debounceTimer = null;
+        void run();
+      }, DEBOUNCE_MS);
     },
 
     /**
@@ -264,7 +267,8 @@ function createSearchStore() {
     refresh() {
       const q = query.trim();
       if (onDevice && kind === 'read') kind = null;
-      if (!q || !(onDevice || answeredOnDevice)) return;
+      // Still typing: that asks by itself in a moment.
+      if (!q || debounceTimer || !(onDevice || answeredOnDevice)) return;
       if (!onDevice) return void run();
       void runOnDevice(q, answeredQuery === q ? deviceLimit : PAGE_SIZE);
     },
