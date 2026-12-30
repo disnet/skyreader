@@ -50,6 +50,8 @@ vi.mock('$lib/stores/toast.svelte', () => ({
   },
 }));
 
+vi.stubGlobal('location', { pathname: '/saved' });
+
 const { deleteSavesWithUndo } = await import('./deleteSaves');
 const last = () => toasts[toasts.length - 1];
 

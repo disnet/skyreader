@@ -234,12 +234,17 @@ function createDeskStore() {
       if (!gone.length) return;
       const [from, before] = [owner, desk.entries];
       commit({ ...desk, entries: desk.entries.filter((e) => !gone.includes(e)) });
-      toastStore.update(toastStore.add(''), 'success', `Took ${gone.length} off your Desk`, {
-        label: 'Undo',
-        run: () => {
-          if (owner === from) commit(putBack(desk, gone, before));
-        },
-      });
+      toastStore.update(
+        toastStore.add('', 'home'),
+        'success',
+        `Took ${gone.length} off your Desk`,
+        {
+          label: 'Undo',
+          run: () => {
+            if (owner === from) commit(putBack(desk, gone, before));
+          },
+        }
+      );
     },
     /**
      * Before saves are deleted, which takes them off the Desk: returns how to put

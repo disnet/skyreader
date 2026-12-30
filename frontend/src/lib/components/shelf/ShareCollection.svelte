@@ -96,7 +96,7 @@
     onShared();
     if (!uri) return;
     toastStore.update(
-      toastStore.add(''),
+      toastStore.add('', 'shelf'),
       'success',
       on ? 'Shared. Send people the link' : 'Shared. You’re not shown as reading along yet',
       { label: 'Copy link', run: () => copySharedLink(uri) }

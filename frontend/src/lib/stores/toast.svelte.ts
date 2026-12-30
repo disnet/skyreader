@@ -1,3 +1,5 @@
+import type { Place } from '$lib/utils/newDesign';
+
 type ToastState = 'pending' | 'success' | 'error';
 
 /**
@@ -17,14 +19,16 @@ interface Toast {
   message: string;
   state: ToastState;
   action?: ToastAction;
+  /** The place it's about, which it hangs from in the new design. */
+  place?: Place;
 }
 
 let nextId = 0;
 let toasts = $state<Toast[]>([]);
 
-function add(message: string): number {
+function add(message: string, place?: Place): number {
   const id = nextId++;
-  toasts.push({ id, message, state: 'pending' });
+  toasts.push({ id, message, state: 'pending', place });
   return id;
 }
 
@@ -55,6 +59,10 @@ function remove(id: number) {
 export const toastStore = {
   get toasts() {
     return toasts;
+  },
+  /** The place the newest one is about: lit in the bar while it's up. */
+  get place() {
+    return toasts.at(-1)?.place;
   },
   add,
   update,

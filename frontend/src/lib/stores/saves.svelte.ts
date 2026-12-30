@@ -81,7 +81,7 @@ function announceOtherVersion(saved: SavedItem, all: SavedItem[]) {
   // The same page under another spelling is this save again, not a version.
   if (!earlier || urlKey(earlier.url) === urlKey(saved.url)) return;
   const message = `You also saved this paper as ${versionLabel(earlier)}`;
-  toastStore.update(toastStore.add(message), 'success', message, {
+  toastStore.update(toastStore.add(message, 'queue'), 'success', message, {
     label: 'Open',
     href: `/saved?read=${encodeURIComponent(savedItemDisplayKey(earlier))}`,
   });

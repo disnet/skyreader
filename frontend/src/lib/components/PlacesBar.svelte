@@ -8,6 +8,7 @@
   import PlacesEnd from './PlacesEnd.svelte';
   import { besideStore } from '$lib/stores/beside.svelte';
   import { auth } from '$lib/stores/auth.svelte';
+  import { toastStore } from '$lib/stores/toast.svelte';
   import { searchStore } from '$lib/stores/search.svelte';
   import { useNewInFeeds } from '$lib/hooks/useNewInFeeds.svelte';
   import { canUseSearch } from '$lib/utils/search';
@@ -34,6 +35,8 @@
       {@const besides = besideStore.offered && place !== 'home'}
       <a
         class="place"
+        class:lit={toastStore.place === place}
+        data-place={place}
         {href}
         aria-current={current === place && !(besideStore.offered && besideStore.place)
           ? 'page'
@@ -118,6 +121,11 @@
   .place[aria-current='page'],
   .place[aria-expanded='true'] {
     background: var(--color-sidebar-active);
+    color: var(--color-primary);
+  }
+
+  /* A message hangs from it (Toast). */
+  .place.lit {
     color: var(--color-primary);
   }
 
