@@ -1,10 +1,14 @@
 import SkyreaderKit
 import SwiftUI
 
-/// Everything saved, by the words in it, in its highlights and in the notes on them.
+/// Everything saved, by the words in it, in its highlights and in the notes on them. Until
+/// something is typed, the ways to what has no tab.
 struct SearchPage: View {
-  let open: (Save) -> Void
+  let showHighlights: () -> Void
+  @AppStorage private var recent: RecentSearches
   @Environment(LibraryModel.self) private var model
+  @State private var opened: [Opened] = []
+  @State private var isFinding = false
   @State private var text = ""
   /// The keyboard is up from the start, and not again on the way back from a save.
   @State private var isTyping = false
@@ -18,9 +22,13 @@ struct SearchPage: View {
   /// It couldn't be asked, or hasn't read everything.
   @State private var isPartial = false
 
+  init(did: String, showHighlights: @escaping () -> Void) {
+    self.showHighlights = showHighlights
+    _recent = AppStorage(wrappedValue: RecentSearches(), RecentSearches.key(for: did))
+  }
+
   /// Its own come last, so that nothing moves when they do.
   private var hits: [SearchHit] {
-    if isBlank { return [] }
     let known = here.unwanted.union(here.hits.map(\.rkey))
     return here.hits + there.filter { !known.contains($0.rkey) }
   }
@@ -31,24 +39,44 @@ struct SearchPage: View {
   private var isBlank: Bool { text.allSatisfy(\.isWhitespace) }
 
   var body: some View {
+    NavigationStack(path: $opened) {
+      ZStack {
+        if isBlank { ways } else { results }
+      }
+      .navigationTitle("Search")
+      .navigationBarTitleDisplayMode(.inline)
+      .searches(for: $text, isTyping: $isTyping)
+      .onSubmit(of: .search) { recent.add(text) }
+      .onAppear {
+        if !hasBegun { (hasBegun, isTyping) = (true, true) }
+      }
+      .task(id: Search(text: text, rounds: [model.libraryRound, model.textRound])) {
+        await searchHere()
+      }
+      .task(id: Search(text: text, rounds: [model.libraryRound])) { await searchThere() }
+      .opensSaves(of: model, $opened)
+    }
+    .sheet(isPresented: $isFinding) { FindSite() }
+  }
+
+  private var results: some View {
     let hits = hits
     let passages = Dictionary(uniqueKeysWithValues: hits.map { ($0.rkey, $0.passage) })
-    SaveList(
+    return SaveList(
       // As they are now: one may have been archived since, or deleted.
       saves: hits.compactMap { model.library.saves[$0.rkey] },
       footnote: saysPartial ? Self.partial : nil,
-      open: open
+      open: {
+        recent.add(text)
+        opened.append(.save($0.rkey))
+      }
     ) { save in
       VStack(alignment: .leading, spacing: 12) {
         SaveCard(save: save, saysDone: true)
         if let passage = passages[save.rkey] ?? nil { FoundPassage(passage: passage) }
       }
     } nothing: {
-      if isBlank {
-        ContentUnavailableView(
-          "Search your saves", systemImage: "magnifyingglass",
-          description: Text("By any words in an article, your highlights or your notes."))
-      } else if isDone {
+      if isDone {
         ContentUnavailableView {
           Label("No results for “\(text)”", systemImage: "magnifyingglass")
         } description: {
@@ -58,20 +86,84 @@ struct SearchPage: View {
         ProgressView()
       }
     }
-    .navigationTitle("Search")
-    .navigationBarTitleDisplayMode(.inline)
-    .searchable(
-      text: $text, isPresented: $isTyping, placement: .navigationBarDrawer(displayMode: .always),
-      prompt: "Search your saves"
-    )
-    .keepsBarWhileSearching()
-    .onAppear {
-      if !hasBegun { (hasBegun, isTyping) = (true, true) }
+  }
+
+  // MARK: Before anything is typed
+
+  /// What was looked for lately, and the parts of the app that have no tab. A new one goes here.
+  private var ways: some View {
+    List {
+      if !recent.all.isEmpty {
+        Section {
+          ForEach(recent.all, id: \.self) { words in
+            Button {
+              text = words
+            } label: {
+              Text(words).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(.rect)
+            }
+            .accessibilityIdentifier("recent-search")
+            .listRowBackground(Color(.chip))
+          }
+        } header: {
+          HStack {
+            heading("Recent")
+            Spacer()
+            Button("Clear") { recent = RecentSearches() }
+              .font(.subheadline).foregroundStyle(Color.accentColor).textCase(nil)
+              .accessibilityLabel("Clear recent searches")
+          }
+        }
+      }
+      Section {
+        let highlighted = model.library.highlighted()
+        way("Highlights", "highlighter", about(highlighted), showHighlights)
+        if !model.library.highlightsToLookBackOn(1).isEmpty {
+          way("Look back", "rectangle.stack", Text("A few you haven’t seen in a while")) {
+            opened = [.lookBack]
+          }
+        }
+        way("Find a site", "plus", Text("Something new to follow in Feeds")) { isFinding = true }
+      } header: {
+        heading("Look around")
+      }
     }
-    .task(id: Search(text: text, rounds: [model.libraryRound, model.textRound])) {
-      await searchHere()
+    .listStyle(.insetGrouped)
+    .buttonStyle(.plain)
+    .onGround()
+    .scrollDismissesKeyboard(.interactively)
+  }
+
+  private func heading(_ title: LocalizedStringKey) -> some View {
+    Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Color(.groundDim))
+      .textCase(nil)
+  }
+
+  private func about(_ highlighted: [HighlightedSave]) -> Text {
+    let count = highlighted.reduce(0) { $0 + $1.highlights.count }
+    guard count > 0 else { return Text("Passages you mark as you read") }
+    let passages = count == 1 ? "1 passage" : "\(count.formatted()) passages"
+    let saves = highlighted.count == 1 ? "1 save" : "\(highlighted.count.formatted()) saves"
+    return Text("\(passages) from \(saves)")
+  }
+
+  private func way(
+    _ name: LocalizedStringKey, _ image: String, _ about: Text, _ go: @escaping () -> Void
+  ) -> some View {
+    Button(action: go) {
+      HStack(spacing: 14) {
+        Image(systemName: image).font(.title3).frame(width: 28).accessibilityHidden(true)
+        VStack(alignment: .leading, spacing: 2) {
+          Text(name)
+          about.font(.footnote).foregroundStyle(.secondary)
+        }
+        Spacer(minLength: 0)
+        Chevron()
+      }
+      .frame(minHeight: 44).contentShape(.rect)
     }
-    .task(id: Search(text: text, rounds: [model.libraryRound])) { await searchThere() }
+    .accessibilityIdentifier("look-around")
+    .listRowBackground(Color(.chip))
   }
 
   private static let partial =
@@ -118,12 +210,17 @@ struct SearchPage: View {
 }
 
 extension View {
-  /// The way back stays in it.
-  @ViewBuilder fileprivate func keepsBarWhileSearching() -> some View {
-    if #available(iOS 17.1, *) {
-      searchPresentationToolbarBehavior(.avoidHidingContent)
+  /// From iOS 26 the field is where the tabs were, and the tabs see to the keyboard
+  /// (`searchesAtOnce`).
+  @ViewBuilder fileprivate func searches(
+    for text: Binding<String>, isTyping: Binding<Bool>
+  ) -> some View {
+    if #available(iOS 26.0, *) {
+      searchable(text: text, prompt: "Search your saves")
     } else {
-      self
+      searchable(
+        text: text, isPresented: isTyping, placement: .navigationBarDrawer(displayMode: .always),
+        prompt: "Search your saves")
     }
   }
 }

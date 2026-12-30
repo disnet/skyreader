@@ -62,7 +62,6 @@ struct FeedsPage: View {
             if isFolded {
               Button("Done") { withAnimation(.snappy) { isFolded = false } }
             } else {
-              SearchButton(opened: $place.path)
               Button("Find a site", systemImage: "plus") { place.isFinding = true }
               AccountMenu(handle: handle)
             }

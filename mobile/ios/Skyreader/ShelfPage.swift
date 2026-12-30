@@ -1,8 +1,16 @@
 import SkyreaderKit
 import SwiftUI
 
+/// Its two sides, by what they're called. It opens at the one it was left at.
+enum ShelfSide: String, CaseIterable {
+  static let key = "shelf-side"
+
+  case collections = "Collections"
+  case highlights = "Highlights"
+}
+
 /// Everything saved: a pile of all of it and one for each collection, or simply a list until
-/// there are any.
+/// there are any. On its other side, what was highlighted in it.
 struct ShelfPage: View {
   let handle: String
   @Environment(LibraryModel.self) private var model
@@ -10,6 +18,7 @@ struct ShelfPage: View {
   @State private var prompt = CollectionPrompt()
   @State private var picking = Picking()
   @State private var part = ShelfPart.all
+  @AppStorage(ShelfSide.key) private var side = ShelfSide.collections
   @Environment(LibraryPrompts.self) private var prompts
   /// Two across on a phone, and one when the text is very large.
   @ScaledMetric(relativeTo: .headline) private var width = 140.0
@@ -25,7 +34,9 @@ struct ShelfPage: View {
     NavigationStack(path: $opened) {
       // Not a Group: what follows would start over when the first collection comes.
       ZStack {
-        if hasPiles {
+        if side == .highlights {
+          HighlightList(opened: $opened)
+        } else if hasPiles {
           piles
         } else {
           CollectionList(
@@ -35,19 +46,19 @@ struct ShelfPage: View {
           }
         }
       }
+      .safeAreaInset(edge: .top, spacing: 0) { if !picking.isOn { sides } }
       .leadingTitle(picking.title(among: saves) ?? "Shelf") { $0 }
       .toolbar {
         ToolbarItemGroup(placement: .topBarTrailing) {
-          if !hasPiles {
+          if side == .highlights {
+            HighlightSortMenu()
+          } else if !hasPiles {
             ListTools(saves: all.only(part), picking: $picking) {
               Divider()
               Button("New collection", systemImage: "folder.badge.plus") { prompt.startNew() }
             }
           }
-          if !picking.isOn {
-            SearchButton(opened: $opened)
-            AccountMenu(handle: handle)
-          }
+          if !picking.isOn { AccountMenu(handle: handle) }
         }
       }
       .picks($picking, from: saves)
@@ -56,8 +67,24 @@ struct ShelfPage: View {
       .onChange(of: hasPiles) { picking = Picking() }
       // At once too: this tab may not have been open before.
       .onChange(of: prompts.timesDoneShown, initial: true) { showDone() }
+      .onChange(of: prompts.timesHighlightsShown) {
+        picking = Picking()
+        opened = []
+      }
       .opensSaves(of: model, $opened)
     }
+  }
+
+  private var sides: some View {
+    Picker("On your Shelf", selection: $side) {
+      ForEach(ShelfSide.allCases, id: \.self) { Text(LocalizedStringKey($0.rawValue)) }
+    }
+    .pickerStyle(.segmented)
+    .frame(maxWidth: 700)
+    .padding(.horizontal, 20).padding(.vertical, 8)
+    .frame(maxWidth: .infinity)
+    .background(Color(.ground))
+    .accessibilityIdentifier("shelf-sides")
   }
 
   private func showDone() {

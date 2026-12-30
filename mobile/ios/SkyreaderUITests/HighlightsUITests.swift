@@ -56,7 +56,8 @@ final class HighlightsUITests: XCTestCase {
     scroll(to: all)
     all.tap()
     XCTAssertTrue(app.buttons["sort-highlights"].waitForExistence(timeout: 5))
-    XCTAssertTrue(app.tabBars.buttons["Highlights"].isSelected)
+    XCTAssertTrue(app.tabBars.buttons["Shelf"].isSelected)
+    XCTAssertTrue(app.segmentedControls.buttons["Highlights"].isSelected)
   }
 
   func testAPassageOpensInItsTextAndGoesBack() {
@@ -77,7 +78,7 @@ final class HighlightsUITests: XCTestCase {
     XCTAssertEqual(senses.frame.minY, place.minY, accuracy: 2)
   }
 
-  func testFindingTaggingAndRemoving() {
+  func testTaggingAndRemoving() {
     openHighlights()
     let slow = app.buttons["#slow"]
     XCTAssertTrue(slow.waitForExistence(timeout: 5))
@@ -87,14 +88,10 @@ final class HighlightsUITests: XCTestCase {
     snapshot("highlights-tag")
     slow.tap()
 
-    let search = app.searchFields.firstMatch
-    search.tap()
-    search.typeText("fain sense")
-    XCTAssertTrue(listed("In my walks").waitForExistence(timeout: 5))
-    XCTAssertFalse(listed("Bark grows").exists)
-    snapshot("highlights-search")
-
-    listed("In my walks").press(forDuration: 1)
+    let walks = listed("In my walks")
+    XCTAssertTrue(walks.waitForExistence(timeout: 5))
+    scroll(to: walks)
+    walks.press(forDuration: 1)
     let tags = app.buttons["Tags…"]
     XCTAssertTrue(tags.waitForExistence(timeout: 5))
     snapshot("highlights-held")
@@ -117,6 +114,28 @@ final class HighlightsUITests: XCTestCase {
     XCTAssertFalse(listed("In my walks").exists)
     undo.tap()
     XCTAssertTrue(listed("In my walks").waitForExistence(timeout: 5))
+  }
+
+  /// The Shelf opens at the side it was left at, and what's done with is on the other.
+  func testTheShelfHasTwoSides() {
+    openHighlights()
+    let shelf = app.tabBars.buttons["Shelf"]
+    app.tabBars.buttons["Queue"].tap()
+    shelf.tap()
+    XCTAssertTrue(app.buttons["sort-highlights"].waitForExistence(timeout: 5))
+    app.segmentedControls.buttons["Collections"].tap()
+    XCTAssertTrue(app.buttons["new-pile"].waitForExistence(timeout: 5))
+    XCTAssertFalse(app.buttons["sort-highlights"].exists)
+    snapshot("shelf-collections")
+    app.segmentedControls.buttons["Highlights"].tap()
+    XCTAssertTrue(app.buttons["sort-highlights"].waitForExistence(timeout: 5))
+    app.tabBars.buttons["Queue"].tap()
+    let showDone = app.buttons["show-done"]
+    for _ in 0..<5 where !(showDone.exists && showDone.isHittable) { app.swipeUp() }
+    showDone.tap()
+    XCTAssertTrue(app.navigationBars["Everything"].waitForExistence(timeout: 5))
+    app.navigationBars.buttons.firstMatch.tap()
+    XCTAssertTrue(app.buttons["new-pile"].waitForExistence(timeout: 5))
   }
 
   func testLookingBack() {

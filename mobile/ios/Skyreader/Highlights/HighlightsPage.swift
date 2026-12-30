@@ -2,41 +2,15 @@ import SkyreaderKit
 import SwiftUI
 import UIKit
 
-/// All the reader has highlighted, by what it's in. A passage opens the text around it.
-struct HighlightsPage: View {
-  let handle: String
-  @Environment(LibraryModel.self) private var model
-  @State private var opened: [Opened] = []
-  @State private var text = ""
-  /// What's typed, once the reader pauses: with thousands of them, a search takes a moment.
-  @State private var sought = ""
-
-  var body: some View {
-    NavigationStack(path: $opened) {
-      HighlightList(handle: handle, opened: $opened, text: sought)
-        .leadingTitle("Highlights") { $0 }
-        .searchable(
-          text: $text, placement: .navigationBarDrawer(displayMode: .always),
-          prompt: "Search highlights and notes"
-        )
-        .task(id: text) {
-          if !text.isEmpty { try? await Task.sleep(for: .seconds(0.15)) }
-          if !Task.isCancelled { sought = text }
-        }
-        .opensSaves(of: model, $opened)
-    }
-  }
-}
-
-private struct HighlightList: View {
-  let handle: String
+/// All the reader has highlighted, by what it's in: the Shelf's other side. A passage opens the
+/// text around it.
+struct HighlightList: View {
   @Binding var opened: [Opened]
-  let text: String
   @Environment(LibraryModel.self) private var model
   @Environment(HomeReading.self) private var home
   @Environment(LibraryPrompts.self) private var prompts
   @Environment(\.accessibilityReduceMotion) private var reducesMotion
-  @AppStorage("highlights-sort") private var sort = HighlightSort.newest
+  @AppStorage(HighlightSort.key) private var sort = HighlightSort.newest
   @State private var chosen: HighlightFilter?
   /// The saves with all of theirs shown.
   @State private var unfolded: Set<String> = []
@@ -55,9 +29,8 @@ private struct HighlightList: View {
     let filters = filters(all, tags)
     // One with nothing left in it is gone from the row too.
     let filter = chosen.flatMap { chosen in filters.first { $0.isSame(as: chosen) } }
-    let isSearching = !text.allSatisfy(\.isWhitespace)
-    let isAll = filter == nil && !isSearching
-    let found = isAll ? all : model.library.highlighted(matching: text, only: filter, sort: sort)
+    let isAll = filter == nil
+    let found = isAll ? all : model.library.highlighted(only: filter, sort: sort)
     ScrollView {
       LazyVStack(alignment: .leading, spacing: 0) {
         if let problem = model.problem {
@@ -82,15 +55,9 @@ private struct HighlightList: View {
             "Nothing highlighted yet", systemImage: "highlighter",
             description: Text("Hold the text while you’re reading to highlight it."))
         }
-      } else if found.isEmpty {
-        ContentUnavailableView.search(text: text)
       }
     }
     .toolbar {
-      ToolbarItemGroup(placement: .topBarTrailing) {
-        sortMenu
-        AccountMenu(handle: handle)
-      }
       ToolbarItemGroup(placement: .keyboard) {
         if writing != nil {
           Spacer()
@@ -124,18 +91,6 @@ private struct HighlightList: View {
     if highlights.contains(where: { $0.note != nil }) { filters.append(.noted) }
     if highlights.contains(where: \.isPublic) { filters.append(.published) }
     return filters + tags.map { .tag($0.name) }
-  }
-
-  private var sortMenu: some View {
-    Menu {
-      Picker("Sort", selection: $sort) {
-        ForEach(HighlightSort.allCases, id: \.self) { Text($0.title) }
-      }
-    } label: {
-      Label("Sort", systemImage: "arrow.up.arrow.down")
-    }
-    .accessibilityValue(Text(sort.title))
-    .accessibilityIdentifier("sort-highlights")
   }
 
   private func chips(_ filters: [HighlightFilter], _ filter: HighlightFilter?) -> some View {
@@ -277,7 +232,8 @@ private struct HighlightList: View {
       Button {
         open(highlight, in: .list)
       } label: {
-        passage(highlight).spot(.listedWords(highlight.id, .list), in: home).contentShape(.rect)
+        Passage(words: highlight.words).spot(.listedWords(highlight.id, .list), in: home)
+          .contentShape(.rect)
       }
       .accessibilityHint("Opens the text around it")
       .accessibilityIdentifier("listed-highlight")
@@ -303,12 +259,6 @@ private struct HighlightList: View {
     .contentShape(.contextMenuPreview, .rect(cornerRadius: 22, style: .continuous))
     .contextMenu { actions(highlight, canNote: true) }
     .spot(.listed(highlight.id, .list), in: home)
-  }
-
-  /// Whole when it was searched for: what was found may be a long way in.
-  private func passage(_ highlight: KeptHighlight) -> Passage {
-    let words = text.split(whereSeparator: \.isWhitespace).map(String.init)
-    return Passage(words: highlight.words, lines: words.isEmpty ? 9 : nil, found: words)
   }
 
   private func marks(of highlight: KeptHighlight) -> [String] {
@@ -346,7 +296,7 @@ private struct HighlightList: View {
   }
 
   private func open(_ highlight: KeptHighlight, in listing: HomeReading.Listing) {
-    let passage = listing == .pins ? Passage(words: highlight.words, lines: 5) : passage(highlight)
+    let passage = Passage(words: highlight.words, lines: listing == .pins ? 5 : 9)
     stopTyping()
     home.look(at: highlight.id, passage: passage, in: listing)
   }
@@ -396,7 +346,26 @@ extension HighlightFilter {
   }
 }
 
+/// In the Shelf's bar, while they're what it shows.
+struct HighlightSortMenu: View {
+  @AppStorage(HighlightSort.key) private var sort = HighlightSort.newest
+
+  var body: some View {
+    Menu {
+      Picker("Sort", selection: $sort) {
+        ForEach(HighlightSort.allCases, id: \.self) { Text($0.title) }
+      }
+    } label: {
+      Label("Sort", systemImage: "arrow.up.arrow.down")
+    }
+    .accessibilityValue(Text(sort.title))
+    .accessibilityIdentifier("sort-highlights")
+  }
+}
+
 extension HighlightSort {
+  fileprivate static let key = "highlights-sort"
+
   fileprivate var title: LocalizedStringKey {
     switch self {
     case .newest: "Newest first"
@@ -406,7 +375,7 @@ extension HighlightSort {
   }
 }
 
-private struct Chevron: View {
+struct Chevron: View {
   var body: some View {
     Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
       .accessibilityHidden(true)

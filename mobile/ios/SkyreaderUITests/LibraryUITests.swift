@@ -109,7 +109,8 @@ final class LibraryUITests: XCTestCase {
     snapshot("collection")
 
     app.tabBars.buttons["Queue"].tap()
-    app.buttons["search"].tap()
+    XCTAssertTrue(app.tabBars.buttons["Search"].waitForExistence(timeout: 5))
+    app.tabBars.buttons["Search"].tap()
     XCTAssertTrue(app.searchFields.firstMatch.waitForExistence(timeout: 5))
     app.searchFields.firstMatch.tap()
     app.typeText("thoreau nature")
@@ -149,7 +150,7 @@ final class LibraryUITests: XCTestCase {
   func testSearchLooksInTextsHighlightsAndNotes() {
     app.launchArguments = ["--sample-library", "--home"]
     app.launch()
-    let search = app.buttons["search"]
+    let search = app.tabBars.buttons["Search"]
     XCTAssertTrue(search.waitForExistence(timeout: 20))
     search.tap()
     let field = app.searchFields.firstMatch
@@ -177,18 +178,21 @@ final class LibraryUITests: XCTestCase {
     snapshot("search-nothing")
   }
 
-  /// Its way in is on every tab, and what's found opens there and goes back.
-  func testSearchingFromFeedsOpensASaveAndGoesBack() {
+  /// What has no tab is found there, and so is what was looked for last.
+  func testLookingAroundAndSearchingAgain() {
     app.launchArguments = ["--sample-library"]
     app.launch()
-    let feeds = app.tabBars.buttons["Feeds"]
-    XCTAssertTrue(feeds.waitForExistence(timeout: 20))
-    feeds.tap()
-    XCTAssertTrue(app.buttons["search"].waitForExistence(timeout: 5))
-    app.buttons["search"].tap()
+    let search = app.tabBars.buttons["Search"]
+    XCTAssertTrue(search.waitForExistence(timeout: 20))
+    search.tap()
+    let ways = app.buttons.matching(identifier: "look-around")
+    XCTAssertTrue(ways.firstMatch.waitForExistence(timeout: 5))
     let field = app.searchFields.firstMatch
     XCTAssertTrue(field.waitForExistence(timeout: 5))
-    field.tap()
+    XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "ready to type")
+    XCTAssertFalse(app.buttons["recent-search"].exists)
+    snapshot("look-around")
+
     field.typeText("bark")
     XCTAssertTrue(row("How bark heals").waitForExistence(timeout: 20))
     row("How bark heals").tap()
@@ -198,7 +202,17 @@ final class LibraryUITests: XCTestCase {
       forDuration: 0.01,
       thenDragTo: page.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
     XCTAssertTrue(row("How bark heals").waitForExistence(timeout: 5), "back at what was found")
-    snapshot("search-from-feeds")
+    snapshot("search-back")
+
+    field.buttons.firstMatch.tap()
+    let recent = app.buttons["recent-search"]
+    XCTAssertTrue(recent.waitForExistence(timeout: 5))
+    XCTAssertEqual(recent.label, "bark")
+    snapshot("search-recent")
+    ways.matching(NSPredicate(format: "label BEGINSWITH 'Highlights'")).firstMatch.tap()
+    XCTAssertTrue(app.buttons["sort-highlights"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.tabBars.buttons["Shelf"].isSelected)
+    snapshot("highlights-from-search")
   }
 
   func testLargeTextInTheDark() {
