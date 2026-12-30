@@ -1731,7 +1731,7 @@
       {/if}
     </div>
 
-    {#if deskPieces.length > 0 || (newDesign.on && (savesStore.articles.length > 0 || snapshotSections.some((section) => section.lane)))}
+    {#if deskPieces.length > 0 || (newDesign.on && !isFirstRun && (libraryKnown || savesStore.articles.length > 0 || snapshotSections.some((section) => section.lane)))}
       <HomeDesk
         bind:this={homeDesk}
         pieces={deskPieces}
@@ -1906,7 +1906,8 @@
       )}
   />
 
-  {#if newDesign.on && !isFirstRun}
+  <!-- In the first run once something is put away, for the way back to it. -->
+  {#if newDesign.on && (!isFirstRun || hiddenSections.size > 0)}
     <div class="foot-customize">{@render customizeButton()}</div>
   {/if}
 

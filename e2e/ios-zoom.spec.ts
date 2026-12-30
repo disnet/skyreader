@@ -213,7 +213,7 @@ test('the search field beside the bar is at least 16px', async ({ authedPage: pa
 });
 
 test('the Desk’s find field is at least 16px', async ({ authedPage: page, testUser }) => {
-  // With nothing saved, Home has no Desk.
+  // So that Home isn’t the first run’s, which has no Desk.
   await seedSavedArticle(testUser, { url: 'https://example.com/ios-zoom/desk', title: 'A Save' });
   await page.goto('/home');
   await page.getByRole('button', { name: 'Find something to read' }).tap({ timeout: 15_000 });

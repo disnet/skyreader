@@ -537,6 +537,8 @@
 
   /** Chosen for the empty place: it takes it, and opens there. */
   function pick(save: SavedItem) {
+    const there = deskStore.entryForSave(save);
+    if (there) return go(there.key);
     const key = savedItemDisplayKey(save);
     deskStore.lend({ type: 'saved', item: save, key });
     if (!pageOf(key)) deskStore.place(deskEntryForSave(save), deskStore.entries.length);

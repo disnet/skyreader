@@ -24,12 +24,15 @@ describe('parseAddInput', () => {
     'https://www.youtube.com/@ada',
     'https://www.youtube.com/playlist?list=PL1',
     'https://medium.com/@ada',
+    'münchen.de',
+    'xn--e1afmkfd.xn--p1ai',
   ])('takes %s for somewhere to follow', (raw) => {
     expect(parseAddInput(raw).kind).toBe('site');
   });
 
   it.each([
     ['@ada.example', 'ada.example'],
+    ['did:plc:abc', 'did:plc:abc'],
     ['ada.bsky.social', 'ada.bsky.social'],
     ['https://bsky.app/profile/ada.example', 'ada.example'],
     ['https://bsky.app/profile/did%3Aplc%3Aabc', 'did:plc:abc'],
@@ -53,6 +56,23 @@ describe('parseAddInput', () => {
       kind: 'link',
       url: 'https://www.example.com/a?b=1#c',
       host: 'example.com',
+    });
+  });
+
+  it.each([
+    ['See https://example.com/one.', 'https://example.com/one'],
+    ['Read this (https://example.com/one).', 'https://example.com/one'],
+    ['[x](https://example.com/one)', 'https://example.com/one'],
+    ['See https://example.com/a_(b)', 'https://example.com/a_(b)'],
+    ['https://example.com/what?', 'https://example.com/what?'],
+  ])('leaves out what follows the address in %s', (raw, url) => {
+    expect(parseAddInput(raw)).toMatchObject({ url });
+  });
+
+  it('knows who wrote a Bluesky post', () => {
+    expect(parseAddInput('https://bsky.app/profile/ada.example/post/3abc')).toMatchObject({
+      kind: 'link',
+      by: 'ada.example',
     });
   });
 

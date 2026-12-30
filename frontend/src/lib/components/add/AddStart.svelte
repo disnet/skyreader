@@ -29,9 +29,12 @@
   let field = $state<HTMLInputElement>();
   let card = $state<AddCard>();
 
-  // On a touch screen the keyboard would cover the rows.
   onMount(() => {
-    if (!matchMedia('(hover: none) and (pointer: coarse)').matches) field?.focus();
+    // On a touch screen the keyboard would cover the rows.
+    if (matchMedia('(hover: none) and (pointer: coarse)').matches) return;
+    // The dialog is moved to the body once it's drawn, which drops the focus.
+    const frame = requestAnimationFrame(() => field?.focus());
+    return () => cancelAnimationFrame(frame);
   });
 
   // Navigate first, then name the save to open: the reader opens by pushState,
@@ -137,10 +140,10 @@
   {:else}
     <AddCard bind:this={card} {input} onread={read} {onclose} />
     {#if input.kind === 'link'}
-      {@const { url, host } = input}
+      {@const { url, host, by } = input}
       <div class="rows">
-        {@render row('rss', `Follow ${host}`, 'Its new posts come to you in Feeds', () =>
-          onview('web', url)
+        {@render row('rss', `Follow ${by ? `@${by}` : host}`, 'New posts come to you in Feeds', () =>
+          by ? sidebarStore.openAddPerson(by) : onview('web', url)
         )}
       </div>
     {/if}

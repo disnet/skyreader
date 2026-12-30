@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import { subscriptionsStore } from '$lib/stores/subscriptions.svelte';
   import { sidebarStore } from '$lib/stores/sidebar.svelte';
@@ -70,6 +70,10 @@
     if (initialValue) inputValue = initialValue;
   });
 
+  // Closed, or on to something else, while it looked: follow nothing, go nowhere.
+  let gone = false;
+  onDestroy(() => (gone = true));
+
   onMount(() => {
     if (!go || isAtLimit) return;
     inputValue = initialValue;
@@ -121,6 +125,7 @@
       }
 
       const result = await api.discoverFeedsV2(url);
+      if (gone) return;
       const site = result.standardSite ?? null;
       const feeds = result.feeds;
       // standard.site is the preferred option, so it counts ahead of RSS/Atom feeds.
@@ -154,6 +159,7 @@
   // sub already carries its feedUrl (and, for standard.site, its siteUrl), so
   // crossTypeDuplicatesForAdded derives the host from the sub itself.
   function finishAdd(id: number) {
+    if (gone) return;
     const sub = subscriptionsStore.getById(id);
     const pairs = sub ? crossTypeDuplicatesForAdded(subscriptionsStore.subscriptions, sub) : [];
     if (pairs.length > 0) {
@@ -176,6 +182,7 @@
     error = null;
     if (keepPrivate === undefined) {
       const signal = await privateFeedPrompt(url);
+      if (gone) return;
       if (signal) {
         privateReturnStep = step;
         privateFeed = { url, signal };

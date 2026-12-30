@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures';
-import { grantCoreScopes, seedSavedArticle } from './seed';
+import { grantCoreScopes, seedItemLabel, seedSavedArticle, seedSubscription } from './seed';
 import type { Page } from '@playwright/test';
 
 // Pasting an address: on Home, in Find (the Desk's empty place) and in the Add
@@ -158,7 +158,79 @@ test.describe('Find takes links too', () => {
   });
 });
 
+test('with a feed and nothing saved, Home still has Find', async ({
+  authedPage: page,
+  testUser,
+}) => {
+  await seedSubscription(testUser, { feedUrl: 'https://example.com/f.xml', title: 'A Feed' });
+  await page.goto('/home');
+  await page.getByRole('button', { name: 'Find something to read' }).click({ timeout: 15_000 });
+  await expect(findField(page)).toBeFocused();
+});
+
 test.describe('Add to Skyreader', () => {
+  test('opens ready to type or paste into, and Follow from Find has the focus', async ({
+    authedPage: page,
+    testUser,
+  }) => {
+    await seedSavedArticle(testUser, { url: 'https://example.com/a', title: 'A Save' });
+    await page.goto('/home');
+    await expect(page.getByText('A Save').first()).toBeVisible({ timeout: 15_000 });
+    await page.keyboard.press('a');
+    await expect(addField(page)).toBeFocused();
+    await page.keyboard.type('example.com');
+    await expect(addField(page)).toHaveValue('example.com');
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Find something to read' }).click();
+    await findField(page).fill('@ada.example');
+    await find(page).getByRole('button', { name: 'Follow' }).click();
+    const person = page.getByRole('dialog', { name: 'Follow a person' });
+    await expect(person.getByRole('textbox')).toBeFocused();
+  });
+
+  test('reads one that is saved and done already', async ({ authedPage: page, testUser }) => {
+    const url = 'https://essays.example/finished';
+    const rkey = await seedSavedArticle(testUser, {
+      url,
+      title: 'Finished',
+      content: '<p>All read.</p>',
+    });
+    await seedItemLabel(testUser, {
+      itemKey: `at://${testUser.did}/app.skyreader.feed.saved/${rkey}`,
+      itemType: 'saved',
+      label: 'archived',
+    });
+    await page.goto('/saved');
+    await expect(page.getByRole('heading', { name: 'Queue', level: 1 })).toBeVisible({
+      timeout: 15_000,
+    });
+    await openAdd(page);
+    await addField(page).fill(url);
+    await expect(add(page).getByText(/^Already saved/)).toBeVisible({ timeout: 15_000 });
+    await add(page).getByRole('button', { name: 'Read now' }).click();
+    await expect(readerTitle(page)).toHaveText('Finished', { timeout: 15_000 });
+  });
+
+  test('going back while a site is looked at follows nothing', async ({ authedPage: page }) => {
+    let answer = () => {};
+    const held = new Promise<void>((done) => (answer = done));
+    await page.route('**/feeds/discover**', async (route) => {
+      await held;
+      await route.fulfill({
+        json: { feeds: ['https://essays.example/f.xml'], standardSite: null },
+      });
+    });
+    await page.goto('/home');
+    await openAdd(page);
+    await addField(page).fill('essays.example');
+    await add(page).getByRole('button', { name: 'Follow' }).click();
+    await page.getByRole('button', { name: 'Add something else' }).click();
+    answer();
+    await page.waitForTimeout(500);
+    await expect(addField(page)).toBeVisible();
+    await expect(page).toHaveURL(/\/home/);
+  });
+
   test('a link is read, saved, or its site followed', async ({ authedPage: page }) => {
     await stubPage(page);
     await page.goto('/feeds');

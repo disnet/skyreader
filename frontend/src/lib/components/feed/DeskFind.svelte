@@ -19,7 +19,7 @@
     /** What the field starts with. */
     initial?: string;
     onchoose: (save: SavedItem) => void;
-    onclose: () => void;
+    onclose: (refocus?: boolean) => void;
   }
 
   let { openKeys, input = $bindable(), initial = '', onchoose, onclose }: Props = $props();
@@ -83,7 +83,7 @@
     }}
   />
   {#if !query}<PasteButton onpaste={(text) => (query = text)} />{/if}
-  <button type="button" class="close" aria-label="Close" onclick={onclose}>
+  <button type="button" class="close" aria-label="Close" onclick={() => onclose()}>
     <Icon name="x" size={18} />
   </button>
 </div>

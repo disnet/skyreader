@@ -209,10 +209,18 @@ export function useReaderDesk(options: ReaderDeskOptions) {
 
   /** The picker's choice: it's in its place beside the page already, under the picker. */
   function choose(save: SavedItem) {
+    const entry = deskStore.entryForSave(save) ?? deskEntryForSave(save);
+    // A pasted link can lead back to the open piece.
+    if (samePiece(entry, options.current())) {
+      closePicker();
+      stage.settle(0);
+      return;
+    }
     void move(async () => {
-      const entry = deskEntryForSave(save);
+      // One from before the open piece: that shifts along.
+      const was = deskStore.entries.findIndex((e) => samePiece(e, entry));
       join(entry.key);
-      deskStore.place(entry, onDesk + 1);
+      deskStore.place(entry, was >= 0 && was < onDesk ? onDesk : onDesk + 1);
       over = entry;
       picking = false;
       await wait(PICKER_MS);

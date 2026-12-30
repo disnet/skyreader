@@ -25,6 +25,19 @@
 
   let showImport = $state(false);
 
+  let body = $state<HTMLElement>();
+  let other = $state<HTMLButtonElement>();
+  // What was pressed to get to a view is gone with the last one. The start sees to itself.
+  $effect(() => {
+    if (!view || view === 'start') return;
+    const frame = requestAnimationFrame(() => {
+      if (body?.contains(document.activeElement)) return;
+      const field = body?.querySelector<HTMLElement>('input[type="text"]:not(:disabled)');
+      (field ?? other)?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  });
+
   const { openAddModal: show, closeAddModal: close } = sidebarStore;
 
   function openImport() {
@@ -41,9 +54,9 @@
   maxWidth="560px"
 >
   {#if view}
-    <div class="view">
+    <div class="view" bind:this={body}>
       {#if view !== 'start'}
-        <button type="button" class="other" onclick={() => show()}>
+        <button type="button" class="other" bind:this={other} onclick={() => show()}>
           <Icon name="chevron-left" size={14} />
           Add something else
         </button>

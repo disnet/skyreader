@@ -6,7 +6,7 @@
   import LimitNotice from '$lib/components/LimitNotice.svelte';
   import { ExtractionBlockedError, ScopeUpgradeError, UrlSaveLimitError } from '$lib/services/api';
   import { extractArticle, type ExtractedArticle } from '$lib/services/extract';
-  import { grantPermissions, permissionMessage } from '$lib/services/permissions';
+  import { grantPermissions, permissionMessage, permissionToast } from '$lib/services/permissions';
   import { saidSaved, tellIfPublic } from '$lib/services/publicSave';
   import { savesStore } from '$lib/stores/saves.svelte';
   import { sidebarStore } from '$lib/stores/sidebar.svelte';
@@ -30,8 +30,8 @@
     input: Extract<AddInput, { kind: 'link' | 'site' | 'person' }>;
     /** Read now: it's saved, so open it. */
     onread: (save: SavedItem) => void;
-    /** Done here without opening anything: put the panel away. */
-    onclose: () => void;
+    /** Done here without opening anything: put the panel away, the focus back where it was unless `false`. */
+    onclose: (refocus?: boolean) => void;
   }
 
   let { input, onread, onclose }: Props = $props();
@@ -46,6 +46,7 @@
   let looking = $state(false);
   let look: Promise<unknown> = Promise.resolve();
 
+  let asked: string | null = null;
   let busy = $state<'read' | 'save' | null>(null);
   let error = $state<string | null>(null);
   let limit = $state.raw<{ limit: number; resetsAt: string } | null>(null);
@@ -66,7 +67,7 @@
     // A typed address is looked at once it stops changing.
     const timer = setTimeout(() => {
       // Being saved already, which looks for itself.
-      if (busy) return void (looking = false);
+      if (busy && asked === address) return void (looking = false);
       look = extractArticle(address).then(
         (found) => {
           if (!stale) page = found;
@@ -125,15 +126,15 @@
 
   async function act(what: 'read' | 'save') {
     if (busy || !url) return;
-    const asked = url;
+    const address = (asked = url);
     busy = what;
     error = limit = permission = null;
     try {
       const here = await alreadyHere();
       if (!here) await look;
-      const save = here ?? (await savesStore.saveFromUrl(asked));
+      const save = here ?? (await savesStore.saveFromUrl(address));
       // Put away, or on to another address, while it saved: don't open it over that.
-      const left = gone || asked !== url;
+      const left = gone || address !== url;
       if (what === 'save' || left) {
         saySaved(save);
         if (!left) onclose();
@@ -142,8 +143,14 @@
         if (!here) void tellIfPublic(save.url);
       }
     } catch (err) {
-      if (gone || asked !== url) {
-        toastStore.update(toastStore.add(''), 'error', "That link couldn't be saved");
+      if (gone || address !== url) {
+        const toast = toastStore.add('');
+        if (err instanceof ScopeUpgradeError) {
+          const { message, action } = permissionToast(err);
+          toastStore.update(toast, 'error', message, action);
+        } else if (err instanceof UrlSaveLimitError) {
+          toastStore.update(toast, 'error', saveLimitLine(err.limit, err.resetsAt));
+        } else toastStore.update(toast, 'error', "That link couldn't be saved");
       } else if (err instanceof UrlSaveLimitError) {
         limit = { limit: err.limit, resetsAt: err.resetsAt };
       } else if (err instanceof ScopeUpgradeError) {
@@ -157,8 +164,8 @@
   }
 
   function follow() {
-    // In the Add dialog this changes what it shows; from Find it opens over it.
-    onclose();
+    // In the Add dialog this changes what it shows; from Find it opens over it, and has the focus.
+    onclose(false);
     if (input.kind === 'person') sidebarStore.openAddPerson(input.id);
     else sidebarStore.openAddFeedModal(input.url);
   }
