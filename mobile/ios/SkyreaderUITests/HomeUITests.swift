@@ -257,8 +257,9 @@ final class HomeUITests: XCTestCase {
     XCTAssertTrue(app.buttons["follow"].exists)
     snapshot("find-site-follow")
     // The card is as large in a list as in Find.
-    let clear = app.buttons["Clear"].firstMatch
-    clear.tap()
+    let clear = app.buttons["Clear"]
+    // Find has one too, further up behind this.
+    clear.allElementsBoundByIndex.max { $0.frame.minY < $1.frame.minY }?.tap()
     app.textFields["add-field"].tap()
     app.textFields["add-field"].typeText("example.net/fernsandmoss")
     XCTAssertTrue(app.staticTexts["A field guide to ferns"].waitForExistence(timeout: 10))
@@ -269,7 +270,7 @@ final class HomeUITests: XCTestCase {
 
     // Back in Find, as it was left.
     XCTAssertTrue(find.waitForExistence(timeout: 5))
-    XCTAssertTrue(clear.waitForExistence(timeout: 5))
+    XCTAssertTrue(app.textFields["add-field"].waitForNonExistence(timeout: 5))
     clear.tap()
     type("https://example.com/bark")
     XCTAssertTrue(read.waitForExistence(timeout: 5))
