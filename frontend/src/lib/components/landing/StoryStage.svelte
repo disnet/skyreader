@@ -92,7 +92,7 @@
     {#if !fit || step === 1}
       <section class="scene" class:on={step === 1}>
         <p class="status"><span class="status-dot"></span>Offline · reading from this device</p>
-        <p class="list-head">Inbox <span>Newest first</span></p>
+        <p class="list-head">Today <span>Newest first</span></p>
         <ul class="feed">
           {#each queue as row (row.title)}
             <li class="row" class:mine={'mine' in row}>

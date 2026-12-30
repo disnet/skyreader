@@ -17,7 +17,7 @@ const OUT_DIR = join(import.meta.dirname, '../frontend/static/landing');
 mkdirSync(OUT_DIR, { recursive: true });
 
 // Real publications, with articles each one actually ran (titles, links, dates
-// and summaries from its own feed), so the sidebar wears their real favicons.
+// and summaries from its own feed), so their real favicons show.
 // Picked for a reader who reads to understand: attention, notebooks, libraries.
 // Summaries only, as a feed reader shows them; no article bodies.
 type Item = { guid: string; title: string; summary: string; url: string; date: string };
@@ -138,7 +138,7 @@ const FEEDS: { key: string; url: string; title: string; items: Item[] }[] = [
   },
 ];
 
-// A few channels, so the sidebar looks like a reader's, not a fresh account's.
+// A few channels, so the app looks like a reader's, not a fresh account's.
 // Each names the feeds it reads from, so their counts differ the way a reader's would.
 const CHANNELS = [
   { name: 'Essays', feeds: ['marginalian', 'aeon', 'pdr'] },
@@ -201,16 +201,64 @@ const SAVES = [
     description: 'Formats over apps.',
     wordCount: 7000,
   },
+  {
+    url: 'https://publicdomainreview.org/essay/wonderful-weather',
+    title: 'Wonderful Weather: Floods and Foreboding in 17th-Century Britain',
+    author: 'Erik Crnkovich',
+    domain: 'publicdomainreview.org',
+    description:
+      'When the Bristol Channel flooded in 1607, it was not just one of the worst natural disasters in British history, it was also a sign, for many, that they had strayed from the path of God.',
+    wordCount: 2200,
+  },
+  {
+    url: 'https://aeon.co/essays/a-new-answer-to-why-there-is-something-rather-than-nothing',
+    title: 'Why anything exists',
+    domain: 'aeon.co',
+    description:
+      'Here’s a new answer to the old question ‘why is there something rather than nothing?’ (It’s neither simple nor easy)',
+    wordCount: 3700,
+  },
+  {
+    url: 'https://maggieappleton.com/fortune-telling',
+    title: 'Fortune Telling and Speculative Design',
+    author: 'Maggie Appleton',
+    domain: 'maggieappleton.com',
+    description:
+      'Practical tools for design engineers to explore possible futures through speculative design',
+    wordCount: 3800,
+  },
+  {
+    url: 'https://blogs.loc.gov/thesignal/2026/10/preserving-more-than-the-web-building-an-archive-of-online-resources-for-preservation-and-conservation/',
+    title:
+      'Preserving More Than the Web: Building an Archive of Online Resources for Preservation and Conservation',
+    domain: 'blogs.loc.gov',
+    description:
+      'In this interview, Jon Sweitzer-Lamme explains how web archiving is supporting the work of conservators and preservation scientists at the Library.',
+    wordCount: 950,
+  },
 ];
 
+// Hours since each was saved. Shot at five in the afternoon, three fall today, three
+// yesterday and four the day before, and each card's own "2d ago" agrees with its heading.
+const SAVED_HOURS_AGO = [1, 8, 15, 22, 29, 36, 49, 54, 59, 64];
+
+// The Queue is divided by the reader's own calendar days, so shoot from wherever
+// it's five in the afternoon: the saves then fall the same way whatever hour this runs.
+const afternoon = (() => {
+  const offset = 17 - new Date().getUTCHours();
+  const east = offset > 14 ? offset - 24 : offset;
+  // Etc zones are named backwards: Etc/GMT-3 is three hours ahead.
+  return `Etc/GMT${east > 0 ? '-' : '+'}${Math.abs(east)}`;
+})();
+
 const SHOTS = [
-  { name: 'desktop', viewport: { width: 1440, height: 860 }, scale: 2 },
+  { name: 'desktop', viewport: { width: 1440, height: 880 }, scale: 2 },
   { name: 'phone', viewport: { width: 390, height: 760 }, scale: 3 },
 ] as const;
 
 for (const shot of SHOTS) {
   test.describe(`Landing, ${shot.name}`, () => {
-    test.use({ viewport: shot.viewport, deviceScaleFactor: shot.scale });
+    test.use({ viewport: shot.viewport, deviceScaleFactor: shot.scale, timezoneId: afternoon });
 
     for (const scheme of ['light', 'dark'] as const) {
       test(`the app, ${scheme}`, async ({ authedPage, testUser }) => {
@@ -240,7 +288,7 @@ for (const shot of SHOTS) {
         for (const [i, save] of SAVES.entries()) {
           await seedSavedArticle(testUser, {
             ...save,
-            savedAt: Date.now() - (i * 7 + 1) * 3_600_000,
+            savedAt: Date.now() - SAVED_HOURS_AGO[i] * 3_600_000,
           });
         }
         try {

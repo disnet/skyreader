@@ -145,13 +145,13 @@
         media="(prefers-color-scheme: dark)"
         srcset="/landing/app-desktop-dark.jpg"
         width="2880"
-        height="1720"
+        height="1760"
       />
       <img
         src="/landing/app-desktop-light.jpg"
         width="2880"
-        height="1720"
-        alt="Skyreader's Queue: six saved articles from different sites, each with its length and when it was saved."
+        height="1760"
+        alt="Skyreader's Queue: saved articles from different sites, each with its length and when it was saved."
         fetchpriority="high"
       />
     </picture>
