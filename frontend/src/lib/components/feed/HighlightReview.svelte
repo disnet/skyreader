@@ -840,10 +840,28 @@
   let shareAnchor = $state<DOMRect | null>(null);
   let onMargin = $derived(!!live && (!!live.marginUri || marginPublishQueue.has(live.id)));
 
+  let shareButton = $state<HTMLElement>();
+  /** A press on Share itself has closed the list by the time it's a click. */
+  let pressClosedShare = false;
+
   function openShare(event: MouseEvent) {
+    const closed = pressClosedShare && event.detail > 0;
+    pressClosedShare = false;
+    if (closed) return;
     interacted = true;
     shareAnchor = (event.currentTarget as HTMLElement).getBoundingClientRect();
   }
+
+  function closeShare() {
+    shareAnchor = null;
+    shareButton?.focus({ preventScroll: true });
+  }
+
+  // The list is about the card it was opened on.
+  $effect(() => {
+    void current?.highlight.id;
+    shareAnchor = null;
+  });
 
   function handleDownloadImage() {
     if (!live) return;
@@ -1051,7 +1069,14 @@
         </div>
       {/if}
     </div>
-    <button class="action" aria-haspopup="true" onclick={openShare}>Share</button>
+    <button
+      class="action"
+      aria-haspopup="true"
+      aria-expanded={!!shareAnchor}
+      bind:this={shareButton}
+      onpointerdown={() => (pressClosedShare = !!shareAnchor)}
+      onclick={openShare}>Share</button
+    >
     <button
       class="action remove"
       onclick={openRemovePrompt}
@@ -1319,7 +1344,7 @@
     onSaveToMargin={source?.url ? handleSaveToMargin : undefined}
     onPostToBluesky={source?.url ? handlePostToBluesky : undefined}
     onDownloadImage={handleDownloadImage}
-    onClose={() => (shareAnchor = null)}
+    onClose={closeShare}
   />
 {/if}
 

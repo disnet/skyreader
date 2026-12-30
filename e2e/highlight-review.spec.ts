@@ -624,6 +624,39 @@ test.describe('highlight review', () => {
     await expect(authedPage.getByText('1 of 2')).toBeVisible({ timeout: 15_000 });
   });
 
+  test('Share has the focus while it’s open, and goes with its card', async ({
+    authedPage,
+    testUser,
+  }) => {
+    await seedHighlights(testUser, 2);
+    await authedPage.goto('/highlights/review');
+    await expect(authedPage.getByText('1 of 2')).toBeVisible({ timeout: 15_000 });
+    const share = authedPage.getByRole('button', { name: 'Share', exact: true });
+    const list = authedPage.getByRole('group', { name: 'Share this passage' });
+
+    await share.focus();
+    await authedPage.keyboard.press('Enter');
+    await expect(list).toBeFocused();
+    await authedPage.keyboard.press('Escape');
+    await expect(list).toHaveCount(0);
+    await expect(share).toBeFocused();
+
+    // Pressed again, it closes.
+    await share.click();
+    await expect(list).toBeVisible();
+    await share.click();
+    await expect(list).toHaveCount(0);
+
+    // It's about this card, so it isn't left open over the next.
+    await share.click();
+    await expect(list).toBeVisible();
+    const next = authedPage.getByRole('button', { name: 'Next', exact: true });
+    await next.focus();
+    await authedPage.keyboard.press('Enter');
+    await expect(authedPage.getByText('2 of 2')).toBeVisible();
+    await expect(list).toHaveCount(0);
+  });
+
   test('the deck steps backward as well as forward', async ({ authedPage, testUser }) => {
     await seedHighlights(testUser, 3);
 

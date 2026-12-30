@@ -249,6 +249,7 @@
   }
 
   onMount(() => {
+    if (view === 'share') menuEl?.focus({ preventScroll: true });
     document.addEventListener('keydown', handleKeydown, true);
     document.addEventListener('mousedown', handleClickOutside, true);
     document.addEventListener('touchstart', handleClickOutside, true);

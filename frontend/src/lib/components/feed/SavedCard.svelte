@@ -406,7 +406,7 @@
 
   // By touch, as in the iPhone app: left is Done, right files it.
   const swipe = useSwipe(() =>
-    selecting
+    selecting || popoverOpen || tagMenuOpen
       ? {}
       : {
           left: onArchive,
@@ -651,7 +651,9 @@
   use:swipe.row
 >
   {#if swipe.offset !== 0}
-    <span class="swipe" class:left={swipe.offset < 0} class:ready={swipe.ready}>
+    <span class="swipe" class:left={swipe.offset < 0} class:ready={swipe.ready}
+      style:width="{Math.abs(swipe.offset)}px"
+    >
       <Icon name={swipe.offset > 0 ? 'folder-plus' : isArchived ? 'inbox' : 'check'} size={18} />
       {swipe.offset > 0 ? 'Collection' : isArchived ? 'Back in Queue' : 'Done'}
     </span>
@@ -716,6 +718,7 @@
             <p class="bookmark-summary">{summaryText}</p>
           {/if}
           <div class="bookmark-meta">
+            <span class="meta-main">
             {#if faviconUrl && tile}<img src={faviconUrl} alt="" class="favicon meta-icon" />{/if}
             {#if kindLabel}<span class="meta-kind">{kindLabel}</span>{/if}
             {#if source}<span class="meta-source">{source}</span>{/if}
@@ -737,6 +740,7 @@
                 {formatReadTime(readTimeMinutes)}
               </span>
             {/if}
+            </span>
             <span class="meta-date">{formatRelativeDate(publishedAt)}</span>
             {#if savedFrom && !selecting}
               <a
@@ -819,17 +823,20 @@
   /* What letting go would do, in the room the swipe opens. */
   .swipe {
     position: absolute;
-    inset: 0 auto 0 1rem;
+    inset: 0 auto 0 0;
     display: flex;
     align-items: center;
     gap: 0.375rem;
+    box-sizing: border-box;
+    padding: 0 1rem;
+    overflow: hidden;
     font-size: var(--text-sm);
     color: var(--color-text-secondary);
     white-space: nowrap;
   }
 
   .swipe.left {
-    inset: 0 1rem 0 auto;
+    inset: 0 0 0 auto;
     flex-direction: row-reverse;
   }
 
@@ -938,6 +945,10 @@
     margin-top: 0.25rem;
     font-size: var(--text-xs);
     color: var(--color-text-secondary);
+  }
+
+  .meta-main {
+    display: contents;
   }
 
   .meta-kind,
@@ -1190,13 +1201,22 @@
 
     .tile .meta-source {
       flex: 0 1 auto;
-      max-width: 9.5rem;
+      min-width: 0;
       font-weight: inherit;
     }
 
-    /* Short of the time, which stays on the line with it. */
-    .top:not(:has(p)) ~ .row-text .meta-source {
-      max-width: 6.5rem;
+    /* One line: a long source is cut short before the time is. */
+    .tile .meta-main {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      min-width: 0;
+      max-width: 100%;
+      white-space: nowrap;
+    }
+
+    .tile .meta-main > :not(.meta-source) {
+      flex: none;
     }
 
     .tile

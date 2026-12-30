@@ -20,17 +20,17 @@ On a computer, most of Skyreader works from the keyboard. Press `?` anywhere to 
 
 ## Going to a view
 
-| Key | Opens                                                                                      |
-| --- | ------------------------------------------------------------------------------------------ |
-| `0` | Home                                                                                       |
-| `1` | Feeds                                                                                      |
-| `2` | Queue                                                                                      |
-| `3` | Linkblog (unless you've deleted it)                                                        |
-| `4` | Highlights (signed in)                                                                     |
-| `5` | Discover (signed in)                                                                       |
-| `6` | Manage Sources                                                                             |
-| `7` | Settings (signed in)                                                                       |
-| `8` | [Look back](/guide/saving-and-highlights/#look-back), once you have highlights          |
+| Key | Opens                                                                          |
+| --- | ------------------------------------------------------------------------------ |
+| `0` | Home                                                                           |
+| `1` | Feeds                                                                          |
+| `2` | Queue                                                                          |
+| `3` | Linkblog (unless you've deleted it)                                            |
+| `4` | Highlights (signed in)                                                         |
+| `5` | Discover (signed in)                                                           |
+| `6` | Manage Sources                                                                 |
+| `7` | Settings (signed in)                                                           |
+| `8` | [Look back](/guide/saving-and-highlights/#look-back), once you have highlights |
 
 ## Acting on an article
 
