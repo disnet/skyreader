@@ -115,8 +115,6 @@ struct Passage: View {
   let words: String
   var style = Font.TextStyle.body
   var lines: Int? = 9
-  /// What was searched for, underlined.
-  var found: [String] = []
 
   var body: some View {
     Text(marked).font(.system(style, design: .serif)).lineSpacing(6).lineLimit(lines)
@@ -127,15 +125,6 @@ struct Passage: View {
   private var marked: AttributedString {
     var text = AttributedString(words)
     text.backgroundColor = Color(.passage)
-    for word in found {
-      var rest = words.startIndex..<words.endIndex
-      while let place = words.range(
-        of: word, options: [.caseInsensitive, .diacriticInsensitive], range: rest)
-      {
-        if let place = Range(place, in: text) { text[place].underlineStyle = .single }
-        rest = place.upperBound..<words.endIndex
-      }
-    }
     return text
   }
 }

@@ -129,7 +129,7 @@ struct AddSheet: View {
     .saysRefusals(of: model)
     .task(id: lookup) { await look() }
     // Feeds may not have been opened yet, and it knows what's followed already.
-    .task { if feeds.fetchedAt == nil { await feeds.refresh() } }
+    .task { await feeds.refreshIfOld() }
   }
 
   // MARK: With nothing in the field

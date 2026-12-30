@@ -252,9 +252,18 @@ actor PhoneSearch {
       title = details.foldedForSearch
       shown = SearchText(details)
       about = SearchText(save.plainDescription ?? "")
-      marks = save.highlights.flatMap {
-        [($0["selector"]?["exact"]?.string, .highlight), ($0["note"]?.string, .note)]
-          .compactMap { text, source in text.map { (SearchText($0), source) } }
+      marks = save.highlights.flatMap { highlight in
+        let words = highlight["selector"]?["exact"]?.string
+        // After its words, so that those show without them unless a tag was looked for.
+        var tagged: String?
+        if case .array(let tags) = highlight["tags"], !tags.isEmpty {
+          tagged = ([words ?? ""] + tags.compactMap(\.string).map { "#" + $0 })
+            .joined(separator: " ")
+        }
+        let all: [(String?, SearchPassage.Source)] = [
+          (words, .highlight), (highlight["note"]?.string, .note), (tagged, .highlight),
+        ]
+        return all.compactMap { text, source in text.map { (SearchText($0), source) } }
       }
     }
   }

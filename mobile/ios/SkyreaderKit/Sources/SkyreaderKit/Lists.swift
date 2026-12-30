@@ -193,11 +193,6 @@ extension Save {
 }
 
 extension String {
-  /// What has to be found, for all that was typed to be.
-  var searchWords: [String] {
-    split(whereSeparator: \.isWhitespace).map { String($0).foldedForSearch }
-  }
-
   var foldedForSearch: String {
     let folded = folding(
       options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)

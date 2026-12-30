@@ -63,7 +63,6 @@ struct FeedsPage: View {
             if isFolded {
               Button("Done") { withAnimation(.snappy) { isFolded = false } }
             } else {
-              SearchButton(opened: $place.path)
               AddButton()
               AccountMenu(handle: handle)
             }
@@ -79,9 +78,7 @@ struct FeedsPage: View {
       guard isLookedAt else { return }
       await feeds.load()
       feeds.look()
-      if feeds.fetchedAt.map({ -$0.timeIntervalSinceNow > 120 }) ?? true {
-        await feeds.refresh()
-      }
+      await feeds.refreshIfOld()
       // A long read over the page is still the same visit.
       while !Task.isCancelled {
         try? await Task.sleep(for: .seconds(300))

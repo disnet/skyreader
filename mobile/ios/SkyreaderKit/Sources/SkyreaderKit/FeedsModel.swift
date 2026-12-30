@@ -106,6 +106,11 @@ public final class FeedsModel {
     await run()
   }
 
+  /// Unless they came a moment ago.
+  public func refreshIfOld() async {
+    if fetchedAt.map({ -$0.timeIntervalSinceNow > 120 }) ?? true { await refresh() }
+  }
+
   /// All of it, also what could still be undone: before the reader signs out, say.
   public func send() async {
     isUndoOver = true
