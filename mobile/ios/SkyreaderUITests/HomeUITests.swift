@@ -236,6 +236,11 @@ final class HomeUITests: XCTestCase {
       find.tap()
       find.typeText(address)
     }
+    // Find is still there behind Add to Skyreader, with the same buttons further up.
+    func front(_ label: String) -> XCUIElement? {
+      app.buttons.matching(NSPredicate(format: "label == %@", label)).allElementsBoundByIndex
+        .max { $0.frame.minY < $1.frame.minY }
+    }
     let read = app.buttons["read-now"]
     let save = app.buttons["save-to-queue"]
 
@@ -258,16 +263,15 @@ final class HomeUITests: XCTestCase {
     snapshot("find-site-follow")
     // The card is as large in a list as in Find.
     let clear = app.buttons["Clear"]
-    // Find has one too, further up behind this.
-    app.buttons.matching(NSPredicate(format: "label == 'Clear'")).allElementsBoundByIndex.max {
-      $0.frame.minY < $1.frame.minY
-    }?.tap()
+    front("Clear")?.tap()
     app.textFields["add-field"].tap()
     app.textFields["add-field"].typeText("example.net/fernsandmoss")
     XCTAssertTrue(app.staticTexts["A field guide to ferns"].waitForExistence(timeout: 10))
     sleep(1)
     snapshot("add-page")
-    XCTAssertEqual(read.frame.midY, save.frame.midY, accuracy: 1, "side by side")
+    XCTAssertEqual(
+      front("Read now")?.frame.midY ?? 0, front("Save to Queue")?.frame.midY ?? 1, accuracy: 0.5,
+      "side by side")
     app.navigationBars.buttons["Done"].tap()
 
     // Back in Find, as it was left.
