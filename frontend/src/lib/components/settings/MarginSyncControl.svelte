@@ -24,8 +24,9 @@
         highlights (the review deck) can react. */
     onImported?: (imported: number) => void;
     /** `bar`: one quiet line at the top of /highlights, shown once the reader
-        has highlights on Margin. */
-    variant?: 'settings' | 'bar';
+        has highlights on Margin. `inline`: the same line at the end of the wide
+        page's row of filters, whose flex row lays its parts out. */
+    variant?: 'settings' | 'bar' | 'inline';
   }
 
   let {
@@ -125,7 +126,7 @@
 </script>
 
 {#if visible}
-  <div class="margin-sync" class:bar={variant === 'bar'}>
+  <div class="margin-sync" class:bar={variant === 'bar'} class:inline={variant === 'inline'}>
     {#if variant === 'settings'}
       <p class="setting-label">Margin highlights</p>
       <p class="setting-description">
@@ -133,7 +134,7 @@
       </p>
     {/if}
     <p class="setting-description status">
-      {#if variant === 'bar'}Margin:{/if}
+      {#if variant !== 'settings'}Margin:{/if}
       {importNote ?? status}
       <button
         class="link-btn"
@@ -146,8 +147,8 @@
     </p>
     {#if writeAccessMissing && hasMarginHighlights}
       <p class="setting-description">
-        Editing or deleting them here needs permission to write to your Margin notes. Until you
-        allow it, an edit waits to be sent, and deleting or making one private asks first.
+        Editing or deleting Margin highlights here needs permission to write to your Margin notes.
+        Until you allow it, an edit waits to be sent, and deleting or making one private asks first.
         <button
           class="link-btn"
           onclick={grantMarginAccess}
@@ -184,6 +185,24 @@
     margin-top: 0;
   }
 
+  /* The line stands with the filters; asking for access has the row under them. */
+  .margin-sync.inline {
+    display: contents;
+  }
+
+  .inline .setting-description {
+    flex: 1 0 100%;
+    margin: 0;
+  }
+
+  .inline .setting-description.status {
+    flex: 0 1 auto;
+    max-width: 22rem;
+    padding: 0.375rem 0;
+    line-height: 1.25rem;
+    text-align: right;
+  }
+
   .link-btn {
     padding: 0;
     margin-left: 0.25rem;
@@ -193,6 +212,15 @@
     font: inherit;
     font-weight: var(--weight-medium);
     cursor: pointer;
+    text-decoration: underline;
+  }
+
+  .inline .status .link-btn {
+    text-decoration: none;
+    white-space: nowrap;
+  }
+
+  .inline .status .link-btn:hover:not(:disabled) {
     text-decoration: underline;
   }
 
