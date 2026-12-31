@@ -4,15 +4,15 @@
   // with `l`. The rest of a save's choices are in SaveToLibraryPanel.
   //
   // A click ticks and stays; Enter ticks and closes. A piece that isn't saved is
-  // saved by the first tick, not by looking.
+  // saved by the first tick, not by looking, and filed when it lands (`waitingPicks`).
   import { onMount, tick, untrack } from 'svelte';
   import Icon from '$lib/components/Icon.svelte';
   import { shelfStore } from '$lib/stores/shelf.svelte';
   import type { SavedItem, ShelfCollection } from '$lib/types';
   import { outsideDismiss } from '$lib/utils/outsideDismiss';
-  import { lastUsed, pinnedFirst } from '$lib/utils/shelf';
+  import { lastUsed, pinnedFirst, pushRecent } from '$lib/utils/shelf';
   import SaveSeen from './SaveSeen.svelte';
-  import { fileWhenLanded, takeWaiting } from './SaveToLibraryPanel.svelte';
+  import { fileWhenLanded, takeWaiting, waitingPicks } from './SaveToLibraryPanel.svelte';
 
   interface Props {
     /** The save, once there is one. */
@@ -37,18 +37,12 @@
   let inputEl = $state<HTMLInputElement | null>(null);
   let query = $state('');
   let active = $state(0);
-  let busy = $state(false);
+  // The marked row was moved to or typed for, not just the first or the last clicked.
+  let aimed = false;
 
-  // Ticked before the save landed.
-  let picks = $state<string[]>(
-    untrack(() => {
-      if (save) return [];
-      const held = takeWaiting(landingKey);
-      if (held) fileWhenLanded(landingKey, held);
-      return held?.collections ?? [];
-    })
+  let memberOf = $derived(
+    save ? shelfStore.collectionIdsFor(save) : (waitingPicks(landingKey)?.collections ?? [])
   );
-  let memberOf = $derived(save ? shelfStore.collectionIdsFor(save) : picks);
 
   // As it was on opening, so a tick doesn't move the rows.
   let recentIds = $state<string[]>([]);
@@ -85,8 +79,6 @@
 
   const isFull = (c: ShelfCollection) => !memberOf.includes(c.id) && shelfStore.roomIn(c.id) === 0;
 
-  let asked = false;
-
   /** In or out of a collection: `on` if there was a save when asked, or by `key` once it lands. */
   async function toggle(id: string, on: SavedItem | undefined, key: string) {
     if (on) {
@@ -95,34 +87,40 @@
       return;
     }
     const held = takeWaiting(key);
-    picks = picks.includes(id) ? picks.filter((p) => p !== id) : [...picks, id];
-    if (held?.done || picks.length > 0) {
-      fileWhenLanded(key, { done: held?.done ?? false, collections: $state.snapshot(picks) });
+    const was = held?.collections ?? [];
+    const collections = was.includes(id) ? was.filter((c) => c !== id) : [...was, id];
+    // With nothing left to file, the next tick may ask for the save again: it may have failed.
+    if (held?.done || collections.length > 0) {
+      fileWhenLanded(key, { done: held?.done ?? false, collections });
     }
   }
 
-  async function choose(index: number): Promise<void> {
-    if (busy || !shelfStore.canWrite) return;
+  // One change at a time, in the order asked for.
+  let last: Promise<unknown> = Promise.resolve();
+
+  function choose(index: number) {
+    if (!shelfStore.canWrite) return;
     const row = rows[index];
     if (row ? isFull(row) : !canMake) return;
-    busy = true;
     // Read, and saved, before anything is waited for: the reader may have closed this
     // or moved on by the time a new collection is made.
     const on = save;
     const key = landingKey;
-    if (!on && !asked) onSave?.();
-    asked = true;
-    try {
-      if (row) return await toggle(row.id, on, key);
-      const id = await shelfStore.create(query);
-      if (!id) return;
+    const name = query;
+    if (!on && !waitingPicks(key)) {
+      onSave?.();
+      fileWhenLanded(key, { done: false, collections: [] });
+    }
+    if (!row) {
       query = '';
       active = 0;
-      if (recentIds.length > 0) recentIds = [id, ...recentIds].slice(0, LAST_USED);
-      await toggle(id, on, key);
-    } finally {
-      busy = false;
     }
+    last = last.then(async () => {
+      const id = row ? row.id : await shelfStore.create(name);
+      if (!id) return;
+      if (!row && recentIds.length > 0) recentIds = pushRecent(recentIds, id, LAST_USED);
+      await toggle(id, on, key);
+    });
   }
 
   function close(refocus = false) {
@@ -140,15 +138,18 @@
       close(true);
     } else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && count > 0) {
       e.preventDefault();
+      aimed = true;
       active = (at + (e.key === 'ArrowDown' ? 1 : -1) + count) % count;
       void tick().then(() =>
         document.getElementById(`${uid}-${at}`)?.scrollIntoView({ block: 'nearest' })
       );
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      if (busy || !shelfStore.canWrite || count === 0) return;
-      if (at < rows.length && isFull(rows[at])) return;
-      void choose(at);
+      if (!shelfStore.canWrite || count === 0) return;
+      const row = rows[at];
+      if (row && isFull(row)) return;
+      // Only one that was aimed at is taken out.
+      if (aimed || !row || !memberOf.includes(row.id)) choose(at);
       close(true);
     }
   }
@@ -204,7 +205,8 @@
     aria-disabled={full || !shelfStore.canWrite}
     onclick={() => {
       active = i;
-      void choose(i);
+      aimed = false;
+      choose(i);
     }}
   >
     <span class="box" class:held
@@ -217,12 +219,17 @@
   </div>
 {/snippet}
 
+<!-- The field keeps the focus, whatever is pressed. -->
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div
   class="quick-collect"
   role="dialog"
   aria-label="Collections"
   tabindex="-1"
   bind:this={panelEl}
+  onmousedown={(e) => {
+    if (e.target !== inputEl) e.preventDefault();
+  }}
   onfocusout={dismiss.onFocusOut}
 >
   <div class="find">
@@ -240,20 +247,21 @@
       maxlength="100"
       bind:value={query}
       bind:this={inputEl}
-      oninput={() => (active = 0)}
+      oninput={() => {
+        active = 0;
+        aimed = query.trim() !== '';
+      }}
       onkeydown={onKeydown}
     />
   </div>
 
-  <!-- svelte-ignore a11y_interactive_supports_focus -->
   <div
     class="list"
     id="{uid}-list"
     role="listbox"
+    tabindex="-1"
     aria-label="Collections"
     aria-multiselectable="true"
-    onpointerdown={(e) => e.preventDefault()}
-    onmousedown={(e) => e.preventDefault()}
   >
     {#if recent.length > 0}<div class="group" role="presentation">Used last</div>{/if}
     {#each recent as c, i (c.id)}{@render option(c, i)}{/each}
@@ -272,7 +280,7 @@
         tabindex="-1"
         aria-selected="false"
         aria-disabled={!shelfStore.canWrite}
-        onclick={() => void choose(rows.length)}
+        onclick={() => choose(rows.length)}
       >
         <Icon name="folder-plus" size={16} />
         <span class="name">Make <b>{query.trim()}</b></span>

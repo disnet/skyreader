@@ -135,7 +135,9 @@
   import { installMarginaliaInk } from '$lib/utils/marginaliaInk';
   import CollectionMagazine from '$lib/components/feed/CollectionMagazine.svelte';
   import QuickCollect from '$lib/components/shelf/QuickCollect.svelte';
-  import SaveToLibraryPanel from '$lib/components/shelf/SaveToLibraryPanel.svelte';
+  import SaveToLibraryPanel, {
+    waitingPicks,
+  } from '$lib/components/shelf/SaveToLibraryPanel.svelte';
   import PagedView, { type PagedController } from '$lib/components/feed/PagedView.svelte';
   import { debouncedWrite, lastIndexOnOrBefore, paragraphCache } from '$lib/utils/pagedProgress';
   import { magazineThemeVars } from '$lib/utils/magazineTheme';
@@ -1062,6 +1064,14 @@
     focusControl: () => (saveAnchorEl ?? saveBtnEl)?.focus(),
   });
 
+  // What a save made from here is found by. A save's own `at://` key isn't one
+  // (see `shelfSave`): saved again, it has another.
+  let landingKey = $derived(
+    readerItem.type === 'saved'
+      ? readerItem.item.itemGuid || readerItem.item.url || itemKey
+      : itemKey || itemUrl
+  );
+
   // Which of the reader's collections it's in, or could be: said under the title and,
   // once that has scrolled away, in the short row. Not for an edition, which has a look
   // of its own. On a phone the strip says it.
@@ -1072,8 +1082,9 @@
       Boolean(comeBackSave || onToggleSave)
   );
   let collectedIn = $derived.by(() => {
-    if (!comeBackSave) return '';
-    const ids = shelfStore.collectionIdsFor(comeBackSave);
+    const ids = comeBackSave
+      ? shelfStore.collectionIdsFor(comeBackSave)
+      : (waitingPicks(landingKey)?.collections ?? []);
     return shelfStore.collections
       .filter((c) => ids.includes(c.id))
       .map((c) => c.name)
@@ -2069,6 +2080,16 @@
     if (target?.closest('.style-options') && !(stage.level > 0 && e.key === 'Escape')) return;
     // Escape puts the Save panel away (it listens for it), not the reader.
     if (savePanel.open && e.key === 'Escape') return;
+    // The collection picker's field has the keys. If the focus has got out of it, they
+    // still aren't the page's.
+    if (collectAnchorEl) {
+      e.stopPropagation();
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      collectAnchorEl.focus({ preventScroll: true });
+      collectAnchorEl = undefined;
+      return;
+    }
     // And a highlight's menu, a selection's or a selected highlight, the same way.
     if (
       e.key === 'Escape' &&
@@ -3999,7 +4020,7 @@
     <QuickCollect
       save={comeBackSave}
       onSave={!isSaved ? onToggleSave : undefined}
-      landingKey={itemKey || itemUrl}
+      {landingKey}
       anchorEl={collectAnchorEl}
       onClose={() => (collectAnchorEl = undefined)}
     />
@@ -4008,7 +4029,7 @@
   {#if savePanel.open && !mobileStore.isMobile}
     <SaveToLibraryPanel
       save={shelfSave}
-      landingKey={itemKey || itemUrl}
+      {landingKey}
       anchorEl={saveAnchorEl ?? saveBtnEl}
       onUnsave={onToggleSave ? savePanel.unsave : undefined}
       onClose={savePanel.close}
@@ -4275,6 +4296,9 @@
           <h1 class="reader-title">{title}</h1>
           {#if readerItem.type === 'saved'}
             <OtherVersions save={readerItem.item} place="header" />
+          {/if}
+          {#if saysCollections}
+            <div class="reader-meta">{@render collectButton(false)}</div>
           {/if}
           {@render pdfViewToggle()}
         </div>

@@ -51,7 +51,8 @@ test.describe('in the new design', () => {
     await expect(picker(page)).toBeVisible();
     await expect(header(page).getByRole('button', { name: 'In Course' })).toBeVisible();
 
-    // Escape puts away the picker, not the reader.
+    // Escape puts away the picker, not the reader, wherever was pressed in it.
+    await picker(page).locator('.find svg').click();
     await page.keyboard.press('Escape');
     await expect(picker(page)).toHaveCount(0);
     await expect(header(page).getByRole('button', { name: 'In Course' })).toBeFocused();
@@ -72,6 +73,32 @@ test.describe('in the new design', () => {
       'true'
     );
     await expect(picker(page)).toBeInViewport({ ratio: 1 });
+  });
+
+  test('a piece unsaved in the reader is saved again and filed', async ({
+    authedPage: page,
+    testUser,
+  }) => {
+    await open(page, testUser);
+    const { uri } = await page.evaluate(() => ({
+      uri: new URL(location.href).searchParams.get('read'),
+    }));
+    // As after a reload of a feed's article that's saved: the reader's item is the save.
+    await page.route('**/api/saved', (route) =>
+      route.request().method() === 'POST' ? undefined : route.continue()
+    );
+    await page.goto(`/feeds?read=${encodeURIComponent(uri!)}`);
+    await expect(header(page).getByRole('button', { name: 'Add to a collection' })).toBeVisible({
+      timeout: 15_000,
+    });
+    await page.keyboard.press('s');
+    await page.keyboard.press('l');
+    const done = filed(page);
+    await picker(page)
+      .getByRole('option', { name: /Course/ })
+      .click();
+    await done;
+    await expect(header(page).getByRole('button', { name: 'In Course' })).toBeVisible();
   });
 
   test('l, a name and Enter make a collection with it in', async ({

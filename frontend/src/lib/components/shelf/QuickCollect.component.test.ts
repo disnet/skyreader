@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 import { SvelteMap } from 'svelte/reactivity';
 import QuickCollect from './QuickCollect.svelte';
+import { takeWaiting } from './SaveToLibraryPanel.svelte';
 import { shelfStore } from '$lib/stores/shelf.svelte';
 
 // Saves by url, reactive as the store's rows are: a save "lands" by appearing.
@@ -34,6 +35,9 @@ vi.mock('$lib/stores/shelf.svelte', () => ({
   },
 }));
 
+// jsdom has none.
+Element.prototype.scrollIntoView = vi.fn();
+
 const URL_ = 'https://example.com/a';
 const SAVE = { rkey: 'r1', url: URL_ };
 const settle = async () => {
@@ -49,8 +53,10 @@ describe('QuickCollect', () => {
   afterEach(() => {
     if (component) unmount(component);
     component = undefined;
+    takeWaiting(URL_);
     rows.clear();
     vi.clearAllMocks();
+    vi.mocked(shelfStore.collectionIdsFor).mockReturnValue([]);
     document.body.innerHTML = '';
   });
 
@@ -143,6 +149,57 @@ describe('QuickCollect', () => {
     option('Field notes').click();
     await settle();
     expect(shelfStore.removeItem).toHaveBeenCalledWith('c1', 'r1');
-    vi.mocked(shelfStore.collectionIdsFor).mockReturnValue([]);
+  });
+
+  it('opened again while the save is on its way, keeps what was ticked and saves no second time', async () => {
+    open();
+    option('Field notes').click();
+    await settle();
+    unmount(component!);
+    open();
+    expect(option('Field notes').getAttribute('aria-selected')).toBe('true');
+    option('Course').click();
+    await settle();
+    expect(onSave).toHaveBeenCalledOnce();
+    rows.set(URL_, SAVE);
+    await settle();
+    expect(vi.mocked(shelfStore.addItems).mock.calls.map(([id]) => id)).toEqual(['c1', 'c2']);
+  });
+
+  it('asks for the save again when it was refused and the tick is made anew', async () => {
+    open();
+    for (let i = 0; i < 3; i++) {
+      option('Course').click();
+      await settle();
+    }
+    expect(onSave).toHaveBeenCalledTimes(2);
+  });
+
+  it('files a second tick made while the first is being sent', async () => {
+    rows.set(URL_, SAVE);
+    let sent = () => {};
+    vi.mocked(shelfStore.addItems).mockReturnValueOnce(new Promise((r) => (sent = () => r(true))));
+    open();
+    option('Field notes').click();
+    option('Course').click();
+    await settle();
+    expect(shelfStore.addItems).toHaveBeenCalledTimes(1);
+    sent();
+    await settle();
+    expect(vi.mocked(shelfStore.addItems).mock.calls.map(([id]) => id)).toEqual(['c1', 'c2']);
+  });
+
+  it('Enter takes it out only of one that was aimed at', async () => {
+    rows.set(URL_, SAVE);
+    vi.mocked(shelfStore.collectionIdsFor).mockReturnValue(['c1', 'c2']);
+    open();
+    press('Enter');
+    await settle();
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(shelfStore.removeItem).not.toHaveBeenCalled();
+    press('ArrowDown');
+    press('Enter');
+    await settle();
+    expect(shelfStore.removeItem).toHaveBeenCalledWith('c2', 'r1');
   });
 });
