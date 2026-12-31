@@ -70,7 +70,7 @@ You can also save PDFs and EPUBs (with the [Supporter plan](/supporter/)) and Yo
 
 ### Saving a link from inside an article
 
-Tap a link in an article to see the page's title and which site it's on before you leave. From there you can open it, copy it, save it, or put it on your Desk without losing your place.
+Tap a link in an article to see the page's title and which site it's on before you leave. If Skyreader can't tell the title, you see the link's own words. In an email newsletter you see those too, unless you've saved the page: Skyreader doesn't look at a newsletter's links for you, since some unsubscribe you just by being opened. From there you can open it, copy it, save it, or put it on your Desk without losing your place.
 
 In the reader, a link to something you've already saved has a small tray before it, so you can tell before you tap. That covers anything you've saved, wherever you saved it from.
 

@@ -160,6 +160,19 @@ describe('POST /page-titles', () => {
     expect((await post(null)).status).toBe(400);
   });
 
+  it("doesn't take a bot check for the page's title", async () => {
+    const { app } = createApp(freshDb(), {
+      ...config,
+      fetchArticlePage: async () => ({ meta: { title: 'Just a moment...' } }),
+    });
+    const res = await app.request('/page-titles', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Proxy-Secret': 'test-secret' },
+      body: JSON.stringify({ urls: ['https://x.example/p'] }),
+    });
+    expect(await res.json()).toEqual({ titles: {}, pending: false });
+  });
+
   it('answers titles for the urls, capped at 50', async () => {
     const urls = Array.from({ length: 60 }, (_, i) => `https://x.example/p${i}`);
     const res = await post({ urls: [...urls, 42] });

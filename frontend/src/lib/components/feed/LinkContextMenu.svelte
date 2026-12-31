@@ -40,7 +40,7 @@
   import { failedSaveAction, supporterAction } from '$lib/services/upgrade';
   import { saidSaved } from '$lib/services/publicSave';
   import { saveLimitLine } from '$lib/utils/limitCopy';
-  import { failedSaveLine } from '$lib/utils/saveAnywhere';
+  import { failedSaveLine, linkTitle } from '$lib/utils/saveAnywhere';
   import { deskEntryForSave, deskStore } from '$lib/stores/desk.svelte';
   import type { DeskEntry } from '$lib/utils/desk';
   import { savedItemDisplayKey } from '$lib/utils/dailyMagazine';
@@ -109,16 +109,26 @@
   let foundTitle = $state<string>();
   let pageTitle = $derived.by(() => {
     if (!webUrl) return undefined;
-    const saved = decodeEntities(savesStore.find(url)?.title ?? '').trim();
-    // A save whose page couldn't be read can be named by its address.
-    if (saved && !/^https?:\/\//i.test(saved)) return saved;
+    const save = savesStore.find(url);
+    const saved = decodeEntities(save?.title ?? '').trim();
+    // A save whose page couldn't be read is named by its address (linkTitle).
+    if (save && saved && saved !== linkTitle(save.url) && saved !== linkTitle(url)) return saved;
     return foundTitle ?? knownPageTitle(url);
   });
   // The title comes after the menu is up, and can be a line longer than what
   // stands in for it: its two lines are kept from the start, so the buttons
   // don't move under a finger. Decided once, as the menu opens.
+  // Asking makes the server fetch the page, so only for a link in something
+  // that's on the web: a newsletter's own links (it has no address) can
+  // unsubscribe or sign in whoever fetches them.
   const awaitsTitle = untrack(
-    () => !!webUrl && !!auth.user && navigator.onLine && !pageTitle && !pageTitleSettled(url)
+    () =>
+      !!webUrl &&
+      /^https?:\/\//i.test(savedFrom?.url ?? '') &&
+      !!auth.user &&
+      navigator.onLine &&
+      !pageTitle &&
+      !pageTitleSettled(url)
   );
   const titleLookup = new AbortController();
 

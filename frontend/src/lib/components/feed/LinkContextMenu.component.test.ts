@@ -198,13 +198,14 @@ describe('LinkContextMenu', () => {
     expect(document.querySelector('.link-label')?.textContent).toBe('Why reading adds up');
   });
 
+  const savedFrom = { url: 'https://example.com/the-article' };
   const shownTitle = () => document.querySelector('.link-label')?.textContent;
 
   it("shows the page's own title once it's read, and passes it on", async () => {
     const url = 'https://example.com/post/1';
     let answer!: (a: unknown) => void;
     pageTitles.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
-    open(url, 'useful post today');
+    open(url, 'useful post today', { savedFrom });
     // The link's words stand in, with room kept for a longer title.
     expect(shownTitle()).toBe('useful post today');
     expect(document.querySelector('.link-label.two-lines')).not.toBeNull();
@@ -217,7 +218,7 @@ describe('LinkContextMenu', () => {
     unmount(component!);
 
     // Known from then on: there at once, and not asked for again.
-    open(url, 'useful post today');
+    open(url, 'useful post today', { savedFrom });
     expect(shownTitle()).toBe('The Real Title');
     expect(document.querySelector('.link-label.two-lines')).toBeNull();
     expect(pageTitles).toHaveBeenCalledTimes(1);
@@ -227,22 +228,37 @@ describe('LinkContextMenu', () => {
     const url = 'https://example.com/post/1';
     savedUrls.add(url);
     savedRows.set(url, { rkey: 'r1', url, title: 'Bread &amp; Roses' });
-    open(url, 'useful post today');
+    open(url, 'useful post today', { savedFrom });
     expect(shownTitle()).toBe('Bread & Roses');
     expect(pageTitles).not.toHaveBeenCalled();
   });
 
   it('keeps the link text when the page names no title', async () => {
     pageTitles.mockResolvedValue({ titles: {}, pending: false });
-    open('https://example.com/post/1', 'useful post today');
+    open('https://example.com/post/1', 'useful post today', { savedFrom });
     await vi.waitFor(() => expect(pageTitles).toHaveBeenCalled());
     await Promise.resolve();
     flushSync();
     expect(shownTitle()).toBe('useful post today');
   });
 
+  it("doesn't have a newsletter's links fetched", () => {
+    open('https://list.example/unsubscribe?u=1', 'Unsubscribe', { savedFrom: { url: '' } });
+    expect(shownTitle()).toBe('Unsubscribe');
+    expect(pageTitles).not.toHaveBeenCalled();
+  });
+
+  it("doesn't take a save's address for its title", () => {
+    const url = 'https://www.example.com/post/1';
+    savedUrls.add(url);
+    savedRows.set(url, { rkey: 'r1', url, title: 'example.com/post/1' });
+    open(url, 'useful post today', { savedFrom });
+    expect(shownTitle()).toBe('useful post today');
+    expect(pageTitles).toHaveBeenCalledWith([url]);
+  });
+
   it('asks for no title for a link that is not a web page', () => {
-    open('mailto:someone@example.com', 'Email me');
+    open('mailto:someone@example.com', 'Email me', { savedFrom });
     expect(pageTitles).not.toHaveBeenCalled();
   });
 
