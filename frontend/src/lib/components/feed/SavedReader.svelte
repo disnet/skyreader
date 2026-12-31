@@ -71,7 +71,7 @@
   } from '$lib/components/feed/ReaderGround.svelte';
   import type { DeskEntry } from '$lib/utils/desk';
   import { pageCopy } from '$lib/utils/deskPage';
-  import type { Leaf } from '$lib/services/deskPageText';
+  import { deskItem, type Leaf } from '$lib/services/deskPageText';
   import { useReaderDesk } from '$lib/hooks/useReaderDesk.svelte';
   import { useReaderStage } from '$lib/hooks/useReaderStage.svelte';
   import { closeFootnotePreview } from '$lib/utils/footnotePreview';
@@ -382,13 +382,13 @@
   let pdfSave = $derived(
     readerItem.type === 'saved' && readerItem.item.contentType === 'pdf' ? readerItem.item : null
   );
-  let originalPdfSrc = $derived(
-    pdfSave?.rkey &&
-      (pdfSave.source === 'upload' ||
-        (Boolean(pdfSave.url) && Boolean(auth.user?.limits?.pdfSaves)))
-      ? savedFileUrl(pdfSave.rkey)
-      : null
-  );
+  const originalPdfOf = (save: SavedItem) =>
+    save.contentType === 'pdf' &&
+    save.rkey &&
+    (save.source === 'upload' || (Boolean(save.url) && Boolean(auth.user?.limits?.pdfSaves)))
+      ? savedFileUrl(save.rkey)
+      : null;
+  let originalPdfSrc = $derived(pdfSave && originalPdfOf(pdfSave));
   // Where "open in a new tab" goes: the stored file, or the PDF's own address.
   let originalPdfHref = $derived(
     pdfSave ? (pdfSave.source === 'upload' ? originalPdfSrc : pdfSave.url || null) : null
@@ -2734,6 +2734,15 @@
     along: () => desk.along,
   });
 
+  /** The title and what's under it, for a card: Back isn't on one. */
+  function headerCopy(): string {
+    const copy = articleHeaderEl?.cloneNode(true) as HTMLElement | undefined;
+    copy?.querySelector('.page-back')?.remove();
+    copy?.querySelectorAll('[id]').forEach((el) => el.removeAttribute('id'));
+    return copy?.innerHTML ?? '';
+  }
+  // However the open piece is read: a book has its own say, and isn't drawn on a card.
+  let articlesPaged = $derived(preferences.readerViewMode === 'paged');
   // The other pieces on the Desk, on either side of it.
   const desk = useReaderDesk({
     stage,
@@ -2753,7 +2762,7 @@
           r.bottom > view.top && r.top < view.bottom && r.right > view.left && r.left < view.right
         );
       };
-      paragraphTracking.flushPendingSave();
+      flushPlace();
       const paragraphs = detectReaderParagraphs();
       let first = paragraphs.findIndex(onPage);
       // Nothing but a picture, or the title: it's placed by what comes next.
@@ -2767,15 +2776,24 @@
       const before = rects.filter((r) => paged && r.right <= view.left);
       const top = Math.min(...rects.filter((r) => !before.includes(r)).map((r) => r.top));
       return {
-        ...pageCopy(readerBodyEl, paragraphs, first, paragraphs.findLastIndex(onPage)),
+        ...pageCopy(
+          readerBodyEl,
+          paragraphs,
+          first,
+          Math.max(first, paragraphs.findLastIndex(onPage))
+        ),
         top: (top - before.reduce((sum, r) => sum + r.height, 0) - view.top) / scale,
         first,
         place: savedProgress()?.paragraphIndex ?? 0,
-        header: articleHeaderEl?.innerHTML.replace(/ id="[^"]*"/g, '') ?? '',
+        header: headerCopy(),
       };
     },
     lifted: () => lifted || stage.posed,
-    paged: () => paged,
+    paged: () => articlesPaged,
+    printed: (entry) => {
+      const item = pdfViewPref === 'original' ? deskItem(entry.key) : null;
+      return item?.type === 'saved' && originalPdfOf(item.item) !== null;
+    },
   });
 
   // --- The page folded down to its highlights or its contents, where it scrolls.
@@ -4012,29 +4030,16 @@
           </p>
         {/if}
         {#if savedFrom}
-          <p class="reader-saved-from">
-            From <a
-              href={savedFrom.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              onclick={openSavedFrom}>{savedFrom.label}</a
-            >
-          </p>
+          {@render fromLine(savedFrom.url, savedFrom.label)}
         {/if}
         {#if readerItem.type === 'saved'}
           <OtherVersions save={readerItem.item} place="header" />
         {/if}
-        {@render pdfViewToggle()}
+        {#if originalPdfSrc}{@render pdfViewToggle()}{/if}
         {#if epubPicturesNote}
           <p class="reader-epub-note">{epubPicturesNote}</p>
         {/if}
-        {#if itemTags.length > 0}
-          <div class="reader-tags">
-            {#each itemTags as tag}
-              <span class="reader-tag-chip">{tag}</span>
-            {/each}
-          </div>
-        {/if}
+        {@render tagRow(itemTags)}
       </div>
 
       <div class="reader-body-wrapper" class:folded={fold.view} bind:this={foldAwayEl}>
@@ -4186,27 +4191,6 @@
       />
     {/snippet}
 
-    {#snippet pdfViewToggle()}
-      {#if originalPdfSrc}
-        <div class="reader-pdf-toggle" role="group" aria-label="Show this PDF as">
-          <button
-            type="button"
-            class:active={!showOriginalPdf}
-            aria-pressed={!showOriginalPdf}
-            onclick={() => setPdfView('text')}
-            title="Reflowed text, for reading">Text</button
-          >
-          <button
-            type="button"
-            class:active={showOriginalPdf}
-            aria-pressed={showOriginalPdf}
-            onclick={() => setPdfView('original')}
-            title="The pages as printed">Original</button
-          >
-        </div>
-      {/if}
-    {/snippet}
-
     {#if showOriginalPdf && originalPdfSrc}
       <!-- The original pages. The text body (and every hook bound to it)
            unmounts here and re-attaches on return; the pages draw the same
@@ -4274,6 +4258,8 @@
   publishedAt: string;
   minutes: number | null;
   followable: SavedItem | null;
+  /** On a card. */
+  still?: boolean;
 })}
   {@const feed = of.sub?.customTitle || of.sub?.title}
   <div class="reader-meta">
@@ -4297,16 +4283,52 @@
       <FollowSource
         url={of.followable.url}
         siteName={domainFromUrl(of.followable.url) ?? ''}
+        still={of.still}
         authorName={of.followable.author ?? ''}
       />
     {/if}
   </div>
 {/snippet}
 
+{#snippet pdfViewToggle()}
+  <div class="reader-pdf-toggle" role="group" aria-label="Show this PDF as">
+    <button
+      type="button"
+      class:active={!showOriginalPdf}
+      aria-pressed={!showOriginalPdf}
+      onclick={() => setPdfView('text')}
+      title="Reflowed text, for reading">Text</button
+    >
+    <button
+      type="button"
+      class:active={showOriginalPdf}
+      aria-pressed={showOriginalPdf}
+      onclick={() => setPdfView('original')}
+      title="The pages as printed">Original</button
+    >
+  </div>
+{/snippet}
+
+{#snippet fromLine(url: string, label: string)}
+  <p class="reader-saved-from">
+    From <a href={url} target="_blank" rel="noopener noreferrer" onclick={openSavedFrom}>{label}</a>
+  </p>
+{/snippet}
+
+{#snippet tagRow(tags: string[])}
+  {#if tags.length > 0}
+    <div class="reader-tags">
+      {#each tags as tag}
+        <span class="reader-tag-chip">{tag}</span>
+      {/each}
+    </div>
+  {/if}
+{/snippet}
+
 <!-- A Desk card's page. It's here for the page's own styles, so the two can't differ. -->
 {#snippet leafPage(leaf: Leaf, entry: DeskEntry)}
   <!-- In Pages, as PagedView's. -->
-  <div class="reader-container" style:padding-top={paged ? '0.5rem' : undefined}>
+  <div class="reader-container" style:padding-top={articlesPaged ? '0.5rem' : undefined}>
     {#if leaf.fromTop}
       <div class="reader-article-header">
         {#if typeof leaf.header === 'string'}
@@ -4325,7 +4347,16 @@
             publishedAt: of.publishedAt,
             minutes,
             followable: item.type === 'saved' && isFollowableSave(item.item) ? item.item : null,
+            still: true,
           })}
+          {#if item.type === 'saved' && item.item.savedFromUrl}
+            {@render fromLine(item.item.savedFromUrl, savedFromLabel(item.item))}
+          {/if}
+          {#if item.type === 'saved'}
+            <OtherVersions save={item.item} place="header" />
+            {#if originalPdfOf(item.item)}{@render pdfViewToggle()}{/if}
+          {/if}
+          {@render tagRow(itemLabelsStore.getTagsForItem(item.key))}
         {/if}
       </div>
     {/if}
@@ -4354,7 +4385,7 @@
     {here}
     {desk}
   />
-  <DeskCards {stage} {desk} {lifted} page={leafPage} />
+  <DeskCards {stage} {desk} {lifted} paged={articlesPaged} page={leafPage} />
   <div
     class="screen-edge"
     class:ground={lifted || stage.posed}

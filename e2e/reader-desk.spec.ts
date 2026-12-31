@@ -551,9 +551,20 @@ test('a card shows its page as it’s formatted, and nothing moves as the page t
       title: name,
       domain: `formatted${i}.example`,
       contentType: 'article',
-      content: formatted(name),
+      // An embed keeps its room, whatever is in it.
+      content:
+        (i === 2 ? '<iframe src="https://www.youtube.com/embed/x"></iframe>' : '') +
+        formatted(name),
       wordCount: 700,
     });
+    if (i === 2) {
+      await seedItemLabel(testUser, {
+        itemKey: `at://${testUser.did}/app.skyreader.feed.saved/${rkey}`,
+        itemType: 'saved',
+        label: 'tagged',
+        props: JSON.stringify({ tags: ['one', 'two'] }),
+      });
+    }
     if (i === 1) {
       await seedItemLabel(testUser, {
         itemKey: url,

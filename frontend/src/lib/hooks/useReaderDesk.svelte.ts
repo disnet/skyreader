@@ -2,6 +2,7 @@ import { onDestroy, untrack } from 'svelte';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { deskLeaf, deskPlaceIn, type Leaf } from '$lib/services/deskPageText';
 import { deskEntryForSave, deskStore, isArchived } from '$lib/stores/desk.svelte';
+import { syncStore } from '$lib/stores/sync.svelte';
 import { toastStore } from '$lib/stores/toast.svelte';
 import type { SavedItem } from '$lib/types';
 import { samePiece, type DeskEntry } from '$lib/utils/desk';
@@ -43,7 +44,10 @@ export interface ReaderDeskOptions {
   onScreen: () => Leaf | undefined;
   /** The page is lifted, or further: there may be a move along. */
   lifted: () => boolean;
+  /** Articles are read in pages. */
   paged: () => boolean;
+  /** It opens as an original PDF, which isn't drawn. */
+  printed: (entry: DeskEntry) => boolean;
 }
 
 export function useReaderDesk(options: ReaderDeskOptions) {
@@ -94,6 +98,9 @@ export function useReaderDesk(options: ReaderDeskOptions) {
     const open = options.current();
     untrack(() => {
       if (!expecting || !samePiece(open, expecting)) return;
+      // It may be there as its save now, under another key.
+      const leaf = leaves.get(expecting.key);
+      if (leaf) leaves.set(open.key, leaf);
       expecting = null;
       loading = true;
       arrived = stage.arrive();
@@ -305,16 +312,17 @@ export function useReaderDesk(options: ReaderDeskOptions) {
   // it has been read further somewhere else since.
   $effect(() => {
     if (!options.enabled() || !options.lifted() || loading || !options.ready()) return;
-    const paged = options.paged();
+    const online = syncStore.isOnline;
     for (const at of [1, -1, 2, -2]) {
       const entry = row[index + at];
-      if (!entry) continue;
+      if (!entry || options.printed(entry)) continue;
       const place = deskPlaceIn(entry.progressKeys);
-      const tried = `${entry.key}\n${place}`;
+      // Its text may be there once there's a connection.
+      const tried = `${entry.key}\n${place}\n${online}`;
       if (place === null || leaves.get(entry.key)?.place === place || undrawn.has(tried)) continue;
       let gone = false;
       const timer = setTimeout(async () => {
-        const leaf = await deskLeaf(entry, place, paged).catch(() => null);
+        const leaf = await deskLeaf(entry, place).catch(() => null);
         if (gone) return;
         if (leaf) leaves.set(entry.key, leaf);
         else undrawn.add(tried);

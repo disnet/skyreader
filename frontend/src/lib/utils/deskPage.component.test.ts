@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PLACE_ATTR, pageAt, pageCopy, pageFrom } from './deskPage';
+import { PLACE_ATTR, pageAround, pageCopy, pageFrom } from './deskPage';
 
 const para = (n: number) => `<p>Paragraph ${n}, long enough to be counted as one.</p>`;
 const many = (n: number) => Array.from({ length: n }, (_, i) => para(i)).join('');
@@ -69,20 +69,37 @@ describe('pageFrom', () => {
   });
 });
 
-describe('pageAt', () => {
+const bodyOf = (html: string) =>
+  new DOMParser().parseFromString(html, 'text/html').body as HTMLElement;
+const marked = (html: string) => bodyOf(html).querySelector(`[${PLACE_ATTR}]`)?.textContent;
+
+describe('pageAround', () => {
   it('has as much before the place as after it, and marks the place', () => {
-    const { page, fromTop } = pageAt(many(500), 200, true)!;
-    expect(page.querySelectorAll(`[${PLACE_ATTR}]`)).toHaveLength(1);
-    expect(page.querySelector(`[${PLACE_ATTR}]`)!.textContent).toContain('Paragraph 200,');
-    expect(page.textContent).toContain('Paragraph 190,');
-    expect(page.textContent).not.toContain('Paragraph 100,');
-    expect(fromTop).toBe(false);
+    const { html, fromTop, first } = pageAround(bodyOf(many(500)), 200)!;
+    expect(marked(html)).toContain('Paragraph 200,');
+    expect(html).toContain('Paragraph 190,');
+    expect(html).toContain('Paragraph 210,');
+    expect(html).not.toContain('Paragraph 50,');
+    expect({ fromTop, first }).toEqual({ fromTop: false, first: 200 });
   });
 
-  it('says when it goes back to the very top', () => {
-    const { page, fromTop } = pageAt(`<img src="a.jpg">${many(9)}`, 3, true)!;
+  it('goes back to the very top, and on to the very end, whatever is there', () => {
+    const { html, fromTop } = pageAround(bodyOf(`<hr>${many(9)}<p>Short</p>`), 3)!;
     expect(fromTop).toBe(true);
-    expect(page.querySelector('img')).not.toBeNull();
+    expect(html).toMatch(/^<hr>.*<p>Short<\/p>$/s);
+  });
+
+  it('is at the first line of a quote left at, as the reader opens it', () => {
+    const body = bodyOf(`${para(0)}<blockquote>${para(1)}${para(2)}</blockquote>`);
+    const { html, first } = pageAround(body, 1)!;
+    expect(first).toBe(2);
+    expect(marked(html)).toMatch(/^Paragraph 1,/);
+  });
+
+  it('keeps room for an embed', () => {
+    const { html } = pageAround(bodyOf(`<iframe src="https://x.test"></iframe>${para(0)}`), 0)!;
+    expect(html).not.toContain('iframe');
+    expect(html).toContain('16/9');
   });
 });
 
@@ -96,5 +113,12 @@ describe('pageCopy', () => {
     expect(html).toMatch(new RegExp(`<p ${PLACE_ATTR}="">Paragraph 4`));
     expect(fromTop).toBe(false);
     expect(body.innerHTML).toBe(was);
+  });
+
+  it('leaves out a note open in the text, and copies a page that shows no paragraph', () => {
+    const body = bodyOf(`${para(0)}<aside data-marginalia>A note</aside><hr>${para(1)}`);
+    const { html } = pageCopy(body, [...body.querySelectorAll('p')], 1, 1);
+    expect(html).not.toContain('A note');
+    expect(html).toContain('<hr>');
   });
 });

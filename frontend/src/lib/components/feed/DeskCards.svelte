@@ -19,12 +19,15 @@
     stage,
     desk,
     lifted,
+    paged,
     page,
   }: {
     stage: ReaderStage;
     desk: ReaderDeskHook;
     /** The page is lifted when it isn't small, so the cards are drawn that way too. */
     lifted: boolean;
+    /** Articles are read in pages. */
+    paged: boolean;
     /** A piece's page, drawn as the reader draws it. */
     page: Snippet<[Leaf, DeskEntry]>;
   } = $props();
@@ -50,9 +53,13 @@
 
   const usable = (at: number) => stage.level === 1 && !desk.moving && Math.abs(at) === 1;
 
+  /** About what the pager takes under a page (PagedView). */
+  const PAGER = 64;
+
   /**
    * Puts the page where it was left: its marked paragraph at `leaf.top`, or in the
-   * middle, where the reader opens a saved place. The reader then goes to where the
+   * middle, where the reader opens a saved place. In Pages that's the last paragraph
+   * on its page, so it goes at the end of the screen. The reader then goes to where the
    * card has it (SavedReader's `matchCard`), so that's kept on the leaf.
    */
   function placed(node: HTMLElement, leaf: Leaf) {
@@ -68,8 +75,9 @@
         y += el.offsetTop;
       }
       if (middle && mark) {
-        const top = (node.closest<HTMLElement>('.card')!.offsetHeight - mark.offsetHeight) / 2;
-        leaf.top = leaf.fromTop && (leaf.place === 0 || top >= y) ? undefined : top;
+        const room = node.closest<HTMLElement>('.card')!.offsetHeight - mark.offsetHeight;
+        const top = paged ? room - PAGER : room / 2;
+        leaf.top = leaf.fromTop && (leaf.first === 0 || top >= y) ? undefined : top;
       }
       const sheet = node.firstElementChild as HTMLElement;
       sheet.style.transform = `translateY(${mark && leaf.top !== undefined ? leaf.top - y : 0}px)`;

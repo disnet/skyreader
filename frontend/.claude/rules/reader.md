@@ -63,7 +63,8 @@ row, and a public one goes in `publicRows`. `/daily` still uses `ReaderBottomBar
 - **A Desk card and its page must match when the card lifts off.** The card shows the piece's own
   formatted text (`Leaf`): a copy of what was on screen when it was left, or, for one not open here yet, drawn from its
   stored text around its saved place (`deskLeaf`). `SavedReader`'s `leafPage` draws it, so it has the
-  reader's own styles: never style a card's text apart. The page then goes to the card's exact
+  reader's own styles: never style a card's text apart. In Pages
+  that place is only about where the page has it. The page then goes to the card's exact
   scroll (`matchCard`), and takes its place with no transition.
 - **Measure the text only on the page.** Rects are scaled while it's posed, so anything that goes
   somewhere in the text awaits `stage.close()` first.

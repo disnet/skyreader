@@ -10,8 +10,9 @@ import { savesStore } from '$lib/stores/saves.svelte';
 import { socialStore } from '$lib/stores/social.svelte';
 import type { SavedItem } from '$lib/types';
 import type { DeskEntry } from '$lib/utils/desk';
-import { pageAt, pageFrom } from '$lib/utils/deskPage';
+import { pageAround, pageFrom } from '$lib/utils/deskPage';
 import { getDisplayContent } from '$lib/utils/displayItem';
+import { markNoteMarkers } from '$lib/utils/footnoteNav';
 import { getDocumentEffectiveUrl, getExternalArticleLink } from '$lib/utils/linkPost';
 import { minutesToRead } from '$lib/utils/readTime';
 import { resolveReaderItem } from '$lib/utils/readerLink';
@@ -60,7 +61,7 @@ export interface Leaf {
    * left out when the page is at its very top.
    */
   top?: number;
-  /** Which paragraph that is. */
+  /** Which paragraph that is. 0 for one never open here: the page is at its top. */
   first: number;
   /** The reader's saved place then, to tell whether it has moved since. */
   place: number;
@@ -68,31 +69,20 @@ export interface Leaf {
   header: string | { item: FeedDisplayItem; minutes: number };
 }
 
-/** Where the text of a page starts in Pages (PagedView's padding). */
-const PAGE_TOP = 8;
-
 /** The page of a piece that hasn't been open here, around the place it was left. */
-export async function deskLeaf(
-  entry: DeskEntry,
-  place: number,
-  paged: boolean
-): Promise<Leaf | null> {
+export async function deskLeaf(entry: DeskEntry, place: number): Promise<Leaf | null> {
   const item = deskItem(entry.key);
   const body = item && (await textOf(item));
   if (!item || !body) return null;
   const url = urlOf(item);
-  // In Pages there's no telling what comes before it on its page: it starts one.
-  const at = pageAt(sanitizeHtml(body, url), place, !paged);
-  if (!at) return null;
-  markSavedLinks(at.page, url, (u) => savesStore.isSaved(u));
-  return {
-    html: at.page.innerHTML,
-    fromTop: at.fromTop,
-    top: paged && !at.fromTop ? PAGE_TOP : undefined,
-    first: place,
-    place,
-    header: { item, minutes: minutesToRead(body) },
-  };
+  const page = new DOMParser().parseFromString(sanitizeHtml(body, url), 'text/html').body;
+  // As the reader marks them: each can rewrap a line.
+  markNoteMarkers(page);
+  markSavedLinks(page, url, (u) => savesStore.isSaved(u));
+  // Read long ago, it opens at the top as a new reading.
+  const again = itemLabelsStore.wouldStartReading(entry.key, entry.progressKeys, Date.now());
+  const around = pageAround(page, again ? 0 : place);
+  return around && { ...around, place, header: { item, minutes: minutesToRead(body) } };
 }
 
 const urlOf = (item: FeedDisplayItem) =>
