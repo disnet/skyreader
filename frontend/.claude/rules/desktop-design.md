@@ -136,7 +136,9 @@ what covers the window already (pages, a book) has none. The old design and phon
 Keys: `g` and a letter opens a place (`PLACES`' `key`, `keyboardStore.awaitPlace`, registered in `AppShell`),
 heard before the reader's own keys; numbers and the `g` switcher are the old design's. `[` and `]` go sideways:
 the tabs of Feeds, or the row while reading (`at.along`). In the reader a key acts on the piece being read, never on
-the list behind it. `?` lists what works on this page first, from `utils/shortcutList.ts`: a new key goes there
+the list behind it. Home, the Shelf and Highlights take `j` and `k` from `hooks/usePieceKeys.svelte.ts`, which
+goes by the page's `data-step`s: a new card there needs one on its main button, with its reader key for `e`, `p`
+and `o` (empty for what isn't a piece). `?` lists what works on this page first, from `utils/shortcutList.ts`: a new key goes there
 and on the help page (`guide/keyboard-shortcuts.md`).
 
 Every change has to work with the switch on and off until the old shell goes. See

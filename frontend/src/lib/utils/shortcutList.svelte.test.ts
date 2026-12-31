@@ -11,7 +11,10 @@ describe('shortcutPage', () => {
     expect(shortcutPage(at('/feeds'), false, true)).toBe('sites');
     expect(shortcutPage(at('/feeds?feed=3'), false, false)).toBe('feeds');
     expect(shortcutPage(at('/highlights/review'), false, false)).toBe('lookBack');
-    expect(shortcutPage(at('/home'), false, false)).toBeNull();
+    expect(shortcutPage(at('/highlights'), false, false)).toBe('highlights');
+    expect(shortcutPage(at('/home'), false, false)).toBe('cards');
+    expect(shortcutPage(at('/shelf?collection=x'), false, false)).toBe('cards');
+    expect(shortcutPage(at('/discover'), false, false)).toBeNull();
   });
 });
 

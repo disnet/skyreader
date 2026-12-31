@@ -23,6 +23,7 @@
   import { isSavedItemArchived } from '$lib/utils/savedPile';
   import { decodeEntities } from '$lib/utils/entities';
   import { formatRelativeTime } from '$lib/utils/date';
+  import { savedItemDisplayKey } from '$lib/utils/dailyMagazine';
   import { SHELF_KIND_LABEL, shelfKind, type ShelfEntry } from '$lib/utils/shelf';
 
   interface Props {
@@ -82,6 +83,7 @@
   }
 
   let save = $derived(entry.save);
+  let key = $derived(savedItemDisplayKey(save));
   let title = $derived(decodeEntities(save.title || '') || save.domain || save.url || 'Untitled');
   let byline = $derived(save.author || save.domain || '');
   let kind = $derived(shelfKind(save));
@@ -226,7 +228,7 @@
   <article
     class="shelf-card"
     style:view-transition-name={transitionName}
-    data-lies={save.uri || save.itemGuid || save.rkey || save.url}
+    data-lies={key}
     class:menu-open={menuOpen}
     class:selected
   >
@@ -256,8 +258,11 @@
       {/if}
     </button>
     <div class="card-body">
-      <button class="card-title" onclick={activate} aria-pressed={selecting ? selected : undefined}
-        >{title}</button
+      <button
+        class="card-title"
+        data-step={key}
+        onclick={activate}
+        aria-pressed={selecting ? selected : undefined}>{title}</button
       >
       <div class="card-meta">
         <span class="kind">{SHELF_KIND_LABEL[kind]}</span>
@@ -280,13 +285,13 @@
     </div>
   </article>
 {:else}
-  <article
-    class="row"
-    data-lies={save.uri || save.itemGuid || save.rkey || save.url}
-    class:menu-open={menuOpen}
-    class:selected
-  >
-    <button class="row-main" onclick={activate} aria-pressed={selecting ? selected : undefined}>
+  <article class="row" data-lies={key} class:menu-open={menuOpen} class:selected>
+    <button
+      class="row-main"
+      data-step={key}
+      onclick={activate}
+      aria-pressed={selecting ? selected : undefined}
+    >
       <span class="row-icon" aria-hidden="true">
         {#if selecting}
           <SelectCheck checked={selected} />
@@ -566,6 +571,15 @@
 
   /* --- Grid, on the ground: the Queue's cards (feed/SavedCard's tile) --- */
   :global(html.new-design) {
+    .shelf-card:has(.card-title:focus-visible) {
+      outline: 2px solid var(--color-primary);
+      outline-offset: 2px;
+    }
+
+    .card-title:focus-visible {
+      outline: none;
+    }
+
     .shelf-card {
       position: relative;
       height: 17rem;

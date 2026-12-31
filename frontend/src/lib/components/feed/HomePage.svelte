@@ -125,6 +125,7 @@
   import { notificationsStore } from '$lib/stores/notifications.svelte';
   import { mobileStore } from '$lib/stores/mediaQuery.svelte';
   import { useHighlightPiece } from '$lib/hooks/useHighlightPiece.svelte';
+  import { usePieceKeys } from '$lib/hooks/usePieceKeys.svelte';
   import { useReaderStack } from '$lib/hooks/useReaderStack.svelte';
   import { useScrollDirection } from '$lib/hooks/useScrollDirection.svelte';
   import { getFaviconUrl } from '$lib/utils/favicon';
@@ -610,6 +611,7 @@
           .slice(0, CHANNEL_CAP)
           .map((item): LaneCardVM => ({
             key: item.urlNormalized,
+            url: item.url,
             title: decodeEntities(item.title || '') || item.url,
             domain: domainFromUrl(item.url),
             image: item.image ?? null,
@@ -699,6 +701,7 @@
     const read = links.filter((l) => itemLabelsStore.isRead(followLinkReadKey(l)));
     return [...unread, ...read].slice(0, FOLLOW_LANE_CAP).map((l) => ({
       key: followLinkReadKey(l),
+      url: l.url,
       title: followLinkTitle(l),
       domain: l.site,
       image: l.thumb,
@@ -1097,6 +1100,12 @@
 
   // --- Reader stack (shared with the saved list) ---
   const reader = useReaderStack();
+  usePieceKeys({
+    sourceOf: (key) => {
+      const pick = followedPickByKey.get(key);
+      return pick?.sub.customTitle || pick?.sub.title || '';
+    },
+  });
   const highlightPiece = useHighlightPiece(reader);
   let readerItem = $derived(reader.readerItem);
 

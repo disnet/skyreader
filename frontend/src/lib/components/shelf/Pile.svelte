@@ -34,7 +34,7 @@
   }
 </script>
 
-<a class="pile" {...rest} onclick={open}>
+<a class="pile" data-step="" {...rest} onclick={open}>
   <span class="stack" aria-hidden="true">
     {#each covers.toReversed() as save, i (pieceKey(save))}
       {@const picture = savedCoverUrl(save)}

@@ -15,7 +15,13 @@
 </script>
 
 <div class="welcome">
-  <button type="button" class="welcome-open" aria-describedby="home-welcome-sub" onclick={onOpen}>
+  <button
+    type="button"
+    class="welcome-open"
+    data-step=""
+    aria-describedby="home-welcome-sub"
+    onclick={onOpen}
+  >
     <span class="welcome-icon"><Icon name="book-open" size={20} /></span>
     <span class="welcome-text">
       <span class="welcome-title">New here? Start with a two-minute tour</span>

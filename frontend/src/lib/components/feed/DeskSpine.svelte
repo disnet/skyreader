@@ -55,6 +55,7 @@
   <button
     type="button"
     class="open"
+    data-step={piece.key}
     title={loose
       ? `${piece.title} (not pinned: the next piece you open takes its place)`
       : piece.title}

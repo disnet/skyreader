@@ -56,6 +56,20 @@ In Feeds as a list, there are more:
 | `Shift F` | fetch the full article, when the feed sent only a summary               |
 | `Shift S` | share to your [linkblog](/guide/sharing-and-your-linkblog/), or unshare |
 
+## On Home, the Shelf and Highlights
+
+`j` and `k` go through everything on the page in order, starting from the part you can see. The other keys act on the item you've moved to.
+
+| Key       | Does                                                                          |
+| --------- | ----------------------------------------------------------------------------- |
+| `j` / `k` | next or previous article, collection or highlight                             |
+| `Enter`   | open it (a highlight opens its article there)                                 |
+| `e`       | on Home or the Shelf: done with a saved article, or put it back in the Queue  |
+| `p`       | on Home or the Shelf: pin a saved article or a post to your Desk, or unpin it |
+| `o`       | on Home or the Shelf: open the original in a new tab                          |
+
+In a window as narrow as a phone, these don't work in Highlights.
+
 ## In the reader
 
 These act on the article you're reading, wherever you opened it from.
@@ -118,4 +132,4 @@ Most keys are the same. These are different:
 | `[` / `]`        | the feed above or below in the sidebar                                                                                                   |
 | `e` in Look back | write a note                                                                                                                             |
 
-`p`, `-`, `[` and `]` along your Desk, and `f` for full screen are only in the new design.
+`p`, `-`, `[` and `]` along your Desk, and `f` for full screen are only in the new design. So are the keys on Home, the Shelf and Highlights.

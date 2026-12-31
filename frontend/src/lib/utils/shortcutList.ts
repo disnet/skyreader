@@ -1,7 +1,7 @@
 // The new design's shortcuts as `?` lists them: what works on this page first. The keys
-// themselves are registered in AppShell, useFeedKeyboardShortcuts, SavedReader and
+// themselves are registered in AppShell, useFeedKeyboardShortcuts, usePieceKeys, SavedReader and
 // HighlightReview, so a change to one is a change here (and to the help page).
-import { FEEDS_PATH, SAVED_PATH } from '$lib/utils/viewNav';
+import { FEEDS_PATH, SAVED_PATH, SHELF_PATH } from '$lib/utils/viewNav';
 
 export interface ShortcutRow {
   /** Pressed one after the other, or either of them (`or`). */
@@ -15,12 +15,14 @@ export interface ShortcutSection {
   rows: ShortcutRow[];
 }
 
-type Page = 'reader' | 'sites' | 'feeds' | 'queue' | 'lookBack';
+type Page = 'reader' | 'sites' | 'feeds' | 'queue' | 'cards' | 'highlights' | 'lookBack';
 
 /** What the reader is looking at, when it has keys of its own. */
 export function shortcutPage(url: URL, reading: boolean, bySite: boolean): Page | null {
   if (reading) return 'reader';
   if (url.pathname === '/highlights/review') return 'lookBack';
+  if (url.pathname === '/highlights') return 'highlights';
+  if (url.pathname === '/home' || url.pathname === SHELF_PATH) return 'cards';
   // A channel of saves works as the Queue does.
   if (url.pathname === SAVED_PATH) return 'queue';
   return url.pathname === FEEDS_PATH ? (bySite ? 'sites' : 'feeds') : null;
@@ -100,6 +102,20 @@ export function shortcutSections(
         row('o', 'Open the original'),
         either('[ ]', 'In a channel, the tab to the left or right'),
       ],
+    },
+    cards: {
+      title: 'On Home and the Shelf',
+      rows: [
+        either('j k', 'Next or previous piece, or collection'),
+        row('Enter', 'Open it'),
+        row('e', 'Done with a save, or back in the Queue'),
+        row('p', 'Pin it to your Desk, or unpin it'),
+        row('o', 'Open the original'),
+      ],
+    },
+    highlights: {
+      title: 'In Highlights',
+      rows: [either('j k', 'Next or previous highlight'), row('Enter', 'Open the article there')],
     },
     lookBack: {
       title: 'In Look back',

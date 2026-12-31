@@ -32,6 +32,7 @@
   import { mobileStore } from '$lib/stores/mediaQuery.svelte';
   import { useScrollDirection } from '$lib/hooks/useScrollDirection.svelte';
   import { useHighlightPiece } from '$lib/hooks/useHighlightPiece.svelte';
+  import { usePieceKeys } from '$lib/hooks/usePieceKeys.svelte';
   import { useReaderStack } from '$lib/hooks/useReaderStack.svelte';
   import {
     saveHighlightToMargin,
@@ -338,6 +339,7 @@
   // Reader overlay — the same stack every other surface uses, so /highlights gets
   // Back-to-close, scroll restore and a `?read=` URL for free.
   const reader = useReaderStack();
+  usePieceKeys();
   let readerItem = $derived(reader.readerItem);
   const piece = useHighlightPiece(reader, () => Boolean(noteEditor || tagEditor || removePrompt));
 
@@ -675,6 +677,7 @@
     {#if row.source.displayItem || row.source.url}
       <button
         class="passage-quote"
+        data-step=""
         title="Open the article here"
         onclick={() => openSource(row.source, row.id)}
       >
@@ -1014,6 +1017,7 @@
                 <li class="pinned-card" data-pinned-card={row.id}>
                   <button
                     class="pinned-quote"
+                    data-step={newDesign.active ? '' : undefined}
                     onclick={() => openSource(row.source, newDesign.active ? row.id : undefined)}
                   >
                     <mark>{row.text}</mark>
@@ -1865,6 +1869,13 @@
     display: -webkit-box;
     -webkit-line-clamp: 9;
     line-clamp: 9;
+  }
+
+  .passage-quote:focus-visible,
+  .pinned-quote:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 4px;
+    border-radius: 4px;
   }
 
   .passage-quote:hover mark {

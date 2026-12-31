@@ -378,6 +378,12 @@ html.new-design :is(.lies-on-ground, .page-on-ground) {
   --color-error: var(--ground-danger);
 }
 
+/* A card the keys move to (usePieceKeys) stops clear of the places. */
+html.new-design .lies-on-ground [data-step]:focus-visible,
+html.new-design .lies-on-ground [data-lies]:has([data-step]:focus-visible) {
+  scroll-margin-block: calc(var(--places-bar-height) + 0.75rem) 1rem;
+}
+
 /* Cards of different heights in columns: `actions/pack-cards.ts` says where. */
 html.new-design .packed {
   display: block;

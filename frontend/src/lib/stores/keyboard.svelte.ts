@@ -12,6 +12,8 @@ export interface Shortcut {
   /** Acts on the list (moves, filters or swaps it), so it stands down while a
    *  full-screen reader covers the list. */
   listOnly?: boolean;
+  /** Held down, it's still pressed once. */
+  once?: boolean;
 }
 
 interface KeyboardState {
@@ -168,6 +170,7 @@ function createKeyboardStore() {
         return;
       }
       e.preventDefault();
+      if (e.repeat && matchedShortcut.once) return;
       matchedShortcut.action();
     }
   }
