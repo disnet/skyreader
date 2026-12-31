@@ -83,9 +83,15 @@ final class DeskTests: XCTestCase {
     desk.loosen("a")
     desk.goOn(from: "a")
     XCTAssertEqual(lie(desk), ["~a", "k"])
+    XCTAssertFalse(desk.isOnlyLookedInto("a"))
+    // A link's new page would take its place, so that keeps it.
+    var other = desk
+    other.lay("l", after: "a")
+    XCTAssertEqual(lie(other), ["a", "~l", "k"])
     // Taken off and opened again, it's as any other.
     desk.take("a")
     desk.lay("a")
+    XCTAssertTrue(desk.isOnlyLookedInto("a"))
     desk.goOn(from: "a")
     XCTAssertEqual(lie(desk), ["a", "k"])
   }

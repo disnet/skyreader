@@ -153,6 +153,17 @@ function createDeskStore() {
 
   const lying = (entry: DeskEntry) => desk.entries.find((e) => samePiece(e, entry));
 
+  /** Say that `gone` were taken off, with a way back to where they were `before`. */
+  function offerBack(gone: DeskEntry[], before: DeskEntry[], text: string) {
+    const from = owner;
+    toastStore.update(toastStore.add('', 'home'), 'success', text, {
+      label: 'Undo',
+      run: () => {
+        if (owner === from) commit(putBack(desk, gone, before));
+      },
+    });
+  }
+
   function keep(entry: DeskEntry) {
     const there = lying(entry);
     if (there?.loose) {
@@ -176,7 +187,9 @@ function createDeskStore() {
     },
     /** `entry` was opened from a link in `from`, which has been gone on from. */
     follow(entry: DeskEntry, from: DeskEntry) {
-      if (lying(from)?.loose) keep(from);
+      // One they unpinned stays so, unless the link's page is about to take its place.
+      const there = lying(from);
+      if (there?.loose && !(there.unpinned && lying(entry))) keep(from);
       link = { of: entry, from };
     },
     /** Keep a piece until it's taken off, putting it here if it isn't. */
@@ -188,8 +201,12 @@ function createDeskStore() {
     loosen(entry: DeskEntry, unpinned = false) {
       const there = lying(entry);
       if (!there || there.loose) return;
-      madeWay = desk.entries.find((e) => e.loose) ?? null;
+      const before = desk.entries;
+      madeWay = before.find((e) => e.loose) ?? null;
       commit(loosenOnDesk(desk, entry, unpinned));
+      // There's one loose place, and the reader only touched this piece.
+      if (unpinned && madeWay)
+        offerBack([madeWay], before, `Took “${madeWay.title}” off your Desk`);
     },
     /**
      * The reader goes on from `entry` to `key`, which keeps it. Going back to the
@@ -202,6 +219,9 @@ function createDeskStore() {
     },
     isLoose(entry: DeskEntry): boolean {
       return !!lying(entry)?.loose;
+    },
+    isUnpinned(entry: DeskEntry): boolean {
+      return !!lying(entry)?.unpinned;
     },
     /** It's off the Desk because another was opened, not because it was taken off. */
     hasMadeWay(entry: DeskEntry): boolean {
@@ -236,19 +256,9 @@ function createDeskStore() {
     clear(keys: readonly string[]) {
       const gone = desk.entries.filter((e) => keys.includes(e.key));
       if (!gone.length) return;
-      const [from, before] = [owner, desk.entries];
-      commit({ ...desk, entries: desk.entries.filter((e) => !gone.includes(e)) });
-      toastStore.update(
-        toastStore.add('', 'home'),
-        'success',
-        `Took ${gone.length} off your Desk`,
-        {
-          label: 'Undo',
-          run: () => {
-            if (owner === from) commit(putBack(desk, gone, before));
-          },
-        }
-      );
+      const before = desk.entries;
+      commit({ ...desk, entries: before.filter((e) => !gone.includes(e)) });
+      offerBack(gone, before, `Took ${gone.length} off your Desk`);
     },
     /**
      * Before saves are deleted, which takes them off the Desk: returns how to put

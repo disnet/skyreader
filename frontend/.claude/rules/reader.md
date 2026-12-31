@@ -124,8 +124,8 @@ while `searchOpen`, else the page's) swaps its top level to match (`useReaderSta
 reader. `SavedReader` resets scroll and the pager's page when its item changes, then restores the
 new piece's own place; a page turn still in its debounce is flushed before a switch. The piece
 opened last lies loose, and the next one opened takes its place (`layOnDesk`). It's kept by going on from it, moving or
-minimizing it, or the pin. One the reader unpinned (`unpinned`) isn't kept by going on from it, or a phone's swipe along
-the Desk would pin it again. In words it's **Pin** and **Pinned**; a loose one isn't named, only drawn at an angle. A kept piece stays, finished or not, until it's taken off, archived or unsaved, and there's no limit. One archived
+minimizing it, or the pin. One the reader unpinned (`unpinned`) isn't kept by moving along the Desk from it, or a phone's
+swipe would pin it again; a link from it to a new page still keeps it. In words it's **Pin** and **Pinned**; a loose one isn't named, only drawn at an angle. A kept piece stays, finished or not, until it's taken off, archived or unsaved, and there's no limit. One archived
 from elsewhere goes the next time the reader opens something (`tidy`), unless it was archived
 already when it was put there (`fromArchive`).
 

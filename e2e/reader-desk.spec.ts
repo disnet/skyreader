@@ -431,8 +431,8 @@ test('the small page has a pin, and an unpinned piece stays so along the Desk', 
         ),
       `skyreader-desk:${testUser.did}`
     );
-  const pin = page.getByRole('button', { name: 'Pin to your Desk' });
-  const unpin = page.getByRole('button', { name: 'Unpin from your Desk' });
+  const pin = page.getByRole('button', { name: 'Pin', exact: true });
+  const unpin = page.getByRole('button', { name: 'Pinned', exact: true });
   await open(page, NAMES[0]);
   await choose(page, NAMES[1]);
   await expect(pin.or(unpin)).toHaveCount(0);
@@ -452,7 +452,22 @@ test('the small page has a pin, and an unpinned piece stays so along the Desk', 
   expect(await desk()).toEqual([NAMES[0], `~${NAMES[1]}`]);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/beside.png` });
 
-  // The next one opened takes its place.
+  // There's one loose place: unpinning another takes it, and says so.
+  await unpin.tap();
+  await expect.poll(desk).toEqual([`~${NAMES[0]}`]);
+  await expect(page.getByText(`Took “${NAMES[1]}” off your Desk`)).toBeVisible();
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(desk).toEqual([`~${NAMES[0]}`, NAMES[1]]);
+  await pin.tap();
+  await expect.poll(desk).toEqual([NAMES[0], NAMES[1]]);
+
+  // The next one opened takes the place of the one unpinned.
+  await card(page, NAMES[1]).tap({ position: { x: 20, y: 200 } });
+  await expect(title(page)).toHaveText(NAMES[1]);
+  await settled(page);
+  await reading(page);
+  await stepBack(page);
+  await unpin.tap();
   await page.goBack();
   await page.locator('.bookmark-title', { hasText: NAMES[2] }).click();
   await expect.poll(desk).toEqual([`~${NAMES[2]}`, NAMES[0]]);
@@ -460,6 +475,13 @@ test('the small page has a pin, and an unpinned piece stays so along the Desk', 
   await stepBack(page);
   await pin.tap();
   await expect.poll(desk).toEqual([NAMES[2], NAMES[0]]);
+
+  // One unpinned was on the Desk: done with it, by a flick from its pin too, the next comes in.
+  await unpin.tap();
+  await expect(pin).toBeVisible();
+  const foot = (await pin.boundingBox())!;
+  await drag(page, [foot.x + 20, foot.y + 20], [foot.x + 20, foot.y - 180]);
+  await expect(title(page)).toHaveText(NAMES[0]);
 });
 
 test('leaving on the way to another piece closes the reader', async ({

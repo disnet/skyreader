@@ -70,6 +70,7 @@ struct HomeDesk: View {
       prompts.takeOffDesk(save, in: model)
     } label: {
       Image(systemName: "xmark").font(.footnote.weight(.semibold))
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .foregroundStyle(.secondary)
         .frame(width: 30, height: 30)
         .floats(in: .circle)

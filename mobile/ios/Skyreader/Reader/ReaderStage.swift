@@ -69,7 +69,7 @@ struct ReaderStage<Page: View>: View {
             .allowsHitTesting(step.stop != .reading && !step.isLeaving)
           }
           card(backdrop, back: back, lift: lift, along: along)
-          if canPin {
+          if hasPin {
             // Once the page has got there.
             pin(backdrop).transition(
               .asymmetric(
@@ -268,10 +268,8 @@ struct ReaderStage<Page: View>: View {
     }
   }
 
-  /// Only while the small page is at rest, so it needn't move with it.
-  private var canPin: Bool {
-    step.stop == .back && !desk.isOfPosts && !isHeld && !isPinched && touch.pull != true
-      && step.raised == 0 && step.along == 0 && !step.isMovingAlong && !step.isComingIn
+  private var hasPin: Bool {
+    step.stop == .back && !desk.isOfPosts && !step.isMovingAlong && !step.isComingIn
       && !step.isPicking && !step.isLeaving
   }
 
@@ -280,7 +278,12 @@ struct ReaderStage<Page: View>: View {
     if let save = desk.opened {
       let isPinned = desk.isOpenKept
       PinButton(save: save, isPinned: isPinned) { desk.keep(!isPinned) }
+        .accessibilityAction(.escape) { goBack() }
         .accessibilityIdentifier("desk-pin")
+        // A finger that starts on it moves the page, as anywhere else on it. It's only seen while
+        // the page is at rest, so it needn't move along.
+        .highPriorityGesture(flick(by: 0.6 * backdrop.size.width))
+        .opacity(isHeld || isPinched || touch.pull == true ? 0 : 1)
         .padding(10)
         .frame(
           width: backdrop.scale(back: 1, corner: 0) * backdrop.size.width,

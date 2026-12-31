@@ -105,6 +105,7 @@ struct PinButton: View {
     .accessibilityLabel(
       isPinned
         ? "Unpin “\(save.displayTitle)” from your Desk" : "Pin “\(save.displayTitle)” to your Desk")
+    .accessibilityInputLabels([isPinned ? "Pinned" : "Pin"])
     .accessibilityHint(
       isPinned ? "The next one you open takes its place" : "Or the next one you open takes its place")
   }

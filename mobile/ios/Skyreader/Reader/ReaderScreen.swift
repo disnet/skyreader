@@ -282,14 +282,22 @@ struct ReaderScreen: View {
         step.pick { show(next) }
       },
       keep: { isKept in
+        let desk = library.desk
         library.changeDesk { if isKept { $0.keep(open) } else { $0.loosen(open) } }
+        // There's one loose place, and the reader only touched this piece.
+        guard !isKept, let gone = desk.loose, gone != open, let save = library.library.saves[gone],
+          let place = desk.pieces.firstIndex(of: gone)
+        else { return }
+        prompts.done = Done("Took “\(save.displayTitle)” off your Desk") {
+          library.changeDesk { $0.putBack(gone, at: place, loose: false) }
+        }
       })
   }
 
   private var nextOnDesk: (rkey: String?, side: Int) {
     let desk = desk
-    // A loose one was only looked into: back to the page its link was in, or to the list.
-    if library.desk.loose == reader.rkey {
+    // Back to the page its link was in, or to the list.
+    if library.desk.isOnlyLookedInto(reader.rkey) {
       guard let linked, linked.page == reader.rkey,
         desk.pieces.contains(where: { $0.rkey == linked.source })
       else { return (nil, 0) }

@@ -3108,7 +3108,7 @@
   /** From the stepped back page, the next piece on the Desk takes its place. A loose
    *  one was only looked into, from the list it goes back to. */
   async function archiveFromStage() {
-    const next = loose ? undefined : desk.next;
+    const next = loose && !deskStore.isUnpinned(deskCurrent) ? undefined : desk.next;
     if (next && (await desk.step(next))) return;
     // Null once it's done: they left for another piece, or closed the reader, on the way.
     if (!next || archiving) archiveHere();
@@ -3203,13 +3203,15 @@
       });
     }
     if (canDesk) {
-      rows.push({
-        label: 'Pin to your Desk',
-        hint: 'Or the next thing you open takes its place',
-        icon: 'pin',
-        on: onDesk && !loose,
-        onclick: toggleKept,
-      });
+      if (canLie) {
+        rows.push({
+          label: 'Pin to your Desk',
+          hint: 'Or the next thing you open takes its place',
+          icon: 'pin',
+          on: onDesk && !loose,
+          onclick: toggleKept,
+        });
+      }
       if (deskHasOthers) {
         const others = deskStore.entries.filter((e) => e.key !== itemKey).length;
         rows.push({
@@ -4392,7 +4394,7 @@
     paged={articlesPaged}
     page={leafPage}
     pinned={onDesk && !loose}
-    onpin={toggleKept}
+    onpin={canLie ? toggleKept : undefined}
   />
   <div
     class="screen-edge"

@@ -10,6 +10,8 @@ public struct Desk: Codable, Equatable, Sendable {
   public private(set) var loose: String?
   /// Loose because the reader unpinned it, so going on from it doesn't pin it again.
   private var unpinned: String?
+  /// It was only looked into: opened, and neither kept nor unpinned.
+  public func isOnlyLookedInto(_ rkey: String) -> Bool { loose == rkey && unpinned != rkey }
   /// Those that were in the Archive already, so being there doesn't take them off.
   private var staying: Set<String> = []
   /// Links to go on it once their pages have been saved, as they're in the text.
@@ -38,7 +40,7 @@ public struct Desk: Codable, Equatable, Sendable {
 
   /// The reader goes on from one to another, which keeps it, unless they had unpinned it.
   public mutating func goOn(from rkey: String) {
-    if loose != rkey || unpinned != rkey { keep(rkey) }
+    if loose != rkey || isOnlyLookedInto(rkey) { keep(rkey) }
   }
 
   /// The reader unpins one: the next one opened takes its place.

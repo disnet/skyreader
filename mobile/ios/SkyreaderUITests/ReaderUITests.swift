@@ -286,16 +286,6 @@ final class ReaderUITests: XCTestCase {
     sleep(1)
     XCTAssertEqual(after.value as? String, "Not pinned", "going back from it hasn't kept it")
     snapshot("desk")
-    // Going on to its link kept it. The pin over its foot lets it go, and keeps it again.
-    let pin = app.buttons["desk-pin"]
-    XCTAssertTrue(pin.label.hasPrefix("Unpin"), pin.label)
-    pin.tap()
-    expectation(for: NSPredicate(format: "label BEGINSWITH 'Pin'"), evaluatedWith: pin)
-    waitForExpectations(timeout: 5)
-    snapshot("desk-unpinned")
-    pin.tap()
-    expectation(for: NSPredicate(format: "label BEGINSWITH 'Unpin'"), evaluatedWith: pin)
-    waitForExpectations(timeout: 5)
     // The strip's own is still there to be found, faded out.
     let archives = app.buttons.matching(identifier: "finish").allElementsBoundByIndex
     try XCTUnwrap(archives.first(where: \.isHittable)).tap()
@@ -326,6 +316,17 @@ final class ReaderUITests: XCTestCase {
     snapshot("desk-no-text")
     strip.tap()
     XCTAssertTrue(app.buttons["desk-before"].waitForExistence(timeout: 5))
+    // The pin over its foot lets it go, and keeps it again.
+    let pin = app.buttons["desk-pin"]
+    XCTAssertTrue(pin.waitForExistence(timeout: 5))
+    XCTAssertTrue(pin.label.hasPrefix("Unpin"), pin.label)
+    pin.tap()
+    expectation(for: NSPredicate(format: "label BEGINSWITH 'Pin'"), evaluatedWith: pin)
+    waitForExpectations(timeout: 5)
+    snapshot("desk-unpinned")
+    pin.tap()
+    expectation(for: NSPredicate(format: "label BEGINSWITH 'Unpin'"), evaluatedWith: pin)
+    waitForExpectations(timeout: 5)
     app.buttons["More"].firstMatch.tap()
     let row = app.switches["desk"]
     XCTAssertTrue(row.waitForExistence(timeout: 5))

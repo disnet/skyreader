@@ -35,7 +35,8 @@
     page: Snippet<[Leaf, DeskEntry]>;
     /** The open piece stays on the Desk. */
     pinned: boolean;
-    onpin: () => void;
+    /** Not for one that can't lie there. */
+    onpin?: () => void;
   } = $props();
 
   // Off to the side there's no telling two from three; the page itself is in the middle.
@@ -177,19 +178,22 @@
         <span class="page"></span>
       </button>
     {/if}
-    <button
-      type="button"
-      class="pin"
-      class:shown={canPin}
-      class:pinned
-      inert={!canPin}
-      aria-label={pinned ? 'Unpin from your Desk' : 'Pin to your Desk'}
-      use:stage.card={true}
-      onclick={onpin}
-    >
-      <Icon name="pin" size={16} />
-      {pinned ? 'Pinned' : 'Pin'}
-    </button>
+    {#if onpin}
+      <!-- A finger that starts on it moves the page, as anywhere else on it. -->
+      <button
+        type="button"
+        class="pin"
+        class:shown={canPin}
+        class:pinned
+        inert={!canPin}
+        aria-pressed={pinned}
+        use:stage.card
+        onclick={onpin}
+      >
+        <Icon name="pin" size={16} />
+        {pinned ? 'Pinned' : 'Pin'}
+      </button>
+    {/if}
   </div>
 {/if}
 
@@ -336,14 +340,18 @@
     font-weight: var(--weight-semibold);
     cursor: pointer;
     touch-action: none;
+    visibility: hidden;
     opacity: 0;
     -webkit-tap-highlight-color: transparent;
   }
 
   .pin.shown {
+    visibility: visible;
     opacity: 1;
     /* Once the page has got there. */
-    transition: opacity 0.2s 0.25s;
+    transition:
+      opacity 0.2s 0.25s,
+      visibility 0s 0.25s;
   }
 
   .pin.pinned :global(svg) {
