@@ -170,3 +170,55 @@ test('the link menu opens a saved link in the reader', async ({ authedPage, test
   await authedPage.goBack();
   await expect(reader.locator('.reader-body').getByText('the linked piece')).toBeVisible();
 });
+
+// The menu goes by the page's own title, not the words the article links it
+// with. It arrives after the menu is up, and mustn't move the buttons then.
+for (const viewport of [
+  { width: 1280, height: 800 },
+  { width: 390, height: 844 },
+]) {
+  test(`the link menu shows the page's title at ${viewport.width}px`, async ({
+    authedPage,
+    testUser,
+  }) => {
+    await seedSavedArticle(testUser, {
+      url: 'https://example.com/with-link',
+      title: TITLE,
+      domain: 'example.com',
+      contentType: 'article',
+      content: BODY,
+      wordCount: 200,
+    });
+    // The proxy that reads pages isn't in this stack: answer when told to.
+    let answer!: () => void;
+    const told = new Promise<void>((resolve) => (answer = resolve));
+    const pageTitle = 'A Linked Piece With Its Own Rather Longer Title';
+    await authedPage.route('**/api/page-titles', async (route) => {
+      await told;
+      await route.fulfill({
+        json: { titles: { 'https://other.example/linked-piece': pageTitle }, pending: false },
+      });
+    });
+
+    await authedPage.setViewportSize(viewport);
+    await authedPage.goto('/saved');
+    await authedPage.getByText(TITLE).first().click({ timeout: 15_000 });
+    const link = authedPage.locator('.reader-overlay .reader-body').getByText('the linked piece');
+    await link.click({ timeout: 15_000 });
+
+    const menu = authedPage.getByRole('menu', { name: 'Link actions' });
+    await expect(menu).toContainText('the linked piece');
+    const openLink = menu.getByRole('menuitem', { name: 'Open link' });
+    await expect(menu).toHaveCSS('transform', 'none');
+    const before = await openLink.boundingBox();
+
+    answer();
+    await expect(menu).toContainText(pageTitle);
+    await expect(menu).not.toContainText('the linked piece');
+    expect(await openLink.boundingBox()).toEqual(before);
+    if (process.env.LINK_MENU_SHOTS)
+      await authedPage.screenshot({
+        path: `${process.env.LINK_MENU_SHOTS}/title-${viewport.width}.png`,
+      });
+  });
+}

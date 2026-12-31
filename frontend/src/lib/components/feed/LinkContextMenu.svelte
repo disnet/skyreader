@@ -6,7 +6,7 @@
   // Saves started from a link menu and still on their way, by URL. The menu
   // closes as a save starts, and the row lands only once the page is fetched,
   // so a menu opened again on the link meanwhile waits on this one (Saving…,
-  // and Add to Desk) rather than starting a second.
+  // and Pin to your Desk) rather than starting a second.
   const pendingSaves = new SvelteMap<string, Promise<Saved & { fetchFailed?: SaveFetchFailure }>>();
 
   // Which of Semble and Margin this session may read, asked once a page load:
@@ -17,13 +17,15 @@
 </script>
 
 <script lang="ts">
-  import { onMount, onDestroy, tick } from 'svelte';
+  import { onMount, onDestroy, tick, untrack } from 'svelte';
   import { goto } from '$app/navigation';
   import Icon from '$lib/components/Icon.svelte';
   import SaveToLibraryPanel from '$lib/components/shelf/SaveToLibraryPanel.svelte';
   import { auth } from '$lib/stores/auth.svelte';
   import { savesStore } from '$lib/stores/saves.svelte';
   import { linkTitleHint } from '$lib/utils/articleLinks';
+  import { decodeEntities } from '$lib/utils/entities';
+  import { knownPageTitle, loadPageTitles, pageTitleSettled } from '$lib/utils/pageTitles';
   import { toastStore } from '$lib/stores/toast.svelte';
   import { shelfStore } from '$lib/stores/shelf.svelte';
   import { keyboardStore } from '$lib/stores/keyboard.svelte';
@@ -38,7 +40,7 @@
   import { failedSaveAction, supporterAction } from '$lib/services/upgrade';
   import { saidSaved } from '$lib/services/publicSave';
   import { saveLimitLine } from '$lib/utils/limitCopy';
-  import { failedSaveLine } from '$lib/utils/saveAnywhere';
+  import { failedSaveLine, linkTitle } from '$lib/utils/saveAnywhere';
   import { deskEntryForSave, deskStore } from '$lib/stores/desk.svelte';
   import type { DeskEntry } from '$lib/utils/desk';
   import { savedItemDisplayKey } from '$lib/utils/dailyMagazine';
@@ -102,9 +104,39 @@
 
   let host = $derived(webUrl ? webUrl.hostname.replace(/^www\./, '') : '');
 
-  // The header leads with where the link goes; the link's own text sits under
-  // it when it says something the host doesn't (not a bare URL, not empty).
+  // The page's own title: a save's, or as the server read it. The article's
+  // words for a link ("here", "useful post today") rarely say what's behind it.
+  let foundTitle = $state<string>();
+  let pageTitle = $derived.by(() => {
+    if (!webUrl) return undefined;
+    const save = savesStore.find(url);
+    const saved = decodeEntities(save?.title ?? '').trim();
+    // A save whose page couldn't be read is named by its address (linkTitle).
+    if (save && saved && saved !== linkTitle(save.url) && saved !== linkTitle(url)) return saved;
+    return foundTitle ?? knownPageTitle(url);
+  });
+  // The title comes after the menu is up, and can be a line longer than what
+  // stands in for it: its two lines are kept from the start, so the buttons
+  // don't move under a finger. Decided once, as the menu opens.
+  // Asking makes the server fetch the page, so only for a link in something
+  // that's on the web: a newsletter's own links (it has no address) can
+  // unsubscribe or sign in whoever fetches them.
+  const awaitsTitle = untrack(
+    () =>
+      !!webUrl &&
+      /^https?:\/\//i.test(savedFrom?.url ?? '') &&
+      !!auth.user &&
+      navigator.onLine &&
+      !pageTitle &&
+      !pageTitleSettled(url)
+  );
+  const titleLookup = new AbortController();
+
+  // The header leads with where the link goes, and under it the page's title.
+  // Until that's known, or when it isn't, the link's own text stands in if it
+  // says something the host doesn't (not a bare URL, not empty).
   let label = $derived.by(() => {
+    if (pageTitle) return pageTitle;
     const t = linkText.trim();
     if (t && !/^(https?:\/\/|www\.)/i.test(t)) return t;
     if (!webUrl) return url;
@@ -214,9 +246,10 @@
     onClose();
   }
 
-  // Link text makes a fallback title for a save whose page can't be fetched,
-  // but only when it reads like one: not a bare URL, not "here" or "this".
-  const titleHint = linkTitleHint;
+  // A title for a save whose page can't be fetched, or for Semble and Margin:
+  // the page's own, else the link text, but only when that reads like one (not
+  // a bare URL, not "here" or "this").
+  const titleHint = () => pageTitle ?? linkTitleHint(linkText);
 
   // A saved link opens the Save panel in the menu's place, to file it or take
   // it out; an unsaved one is saved and the menu closes, the toast saying when
@@ -284,7 +317,7 @@
   // the host clears its state and they throw.
   function save() {
     const saveUrl = url;
-    const title = titleHint(linkText);
+    const title = titleHint();
     const from = savedFrom?.url ? { url: savedFrom.url, title: savedFrom.title } : undefined;
     const id = toastStore.add('Saving to your Queue…', 'queue');
     const pending = savesStore.saveFromUrl(saveUrl, { title, from });
@@ -333,15 +366,15 @@
     if (existing) {
       deskStore.add(deskEntryForSave(existing, source), after);
       closePanel();
-      toastStore.update(toastStore.add('', 'home'), 'success', 'Added to your Desk');
+      toastStore.update(toastStore.add('', 'home'), 'success', 'Pinned to your Desk');
       return;
     }
-    const title = titleHint(linkText);
+    const title = titleHint();
     const from = savedFrom?.url ? { url: savedFrom.url, title: savedFrom.title } : undefined;
     // Saved from a link menu a moment ago and still on its way: that's this save.
     const waiting = pendingSaves.get(saveUrl);
     closePanel();
-    const id = toastStore.add('Saving to your Desk…', 'home');
+    const id = toastStore.add('Saving, then pinning to your Desk…', 'home');
     (waiting ?? savesStore.saveFromUrl(saveUrl, { title, from }))
       .then((saved) => {
         const row = savesStore.find(saveUrl) ?? (saved.url ? saved : undefined);
@@ -357,7 +390,7 @@
           void saidSaved(
             id,
             saved.url,
-            row ? 'Saved and added to your Desk' : 'Saved to your Queue'
+            row ? 'Saved and pinned to your Desk' : 'Saved to your Queue'
           );
         }
       })
@@ -399,7 +432,7 @@
   // Read the props before closing: the host clears its menu state on close, and
   // these props read through to it, so afterwards they throw instead of answering.
   function handleCollect(kind: IntegrationKind) {
-    const target = { url, title: titleHint(linkText) };
+    const target = { url, title: titleHint() };
     onClose();
     integrationSaveStore.openPicker(kind, target);
   }
@@ -409,7 +442,7 @@
   function handleConnect() {
     const source = connectFrom;
     if (!source) return;
-    const target = { url, title: titleHint(linkText) };
+    const target = { url, title: titleHint() };
     onClose();
     sembleConnectionStore.openFor(source, { target });
   }
@@ -540,6 +573,15 @@
     requestAnimationFrame(() => positionMenu());
     // For the saved link's status line: which collections hold it.
     if (alreadySaved) void shelfStore.load();
+    if (awaitsTitle) {
+      const link = url;
+      void loadPageTitles(
+        [link],
+        (urls) => api.pageTitles(urls),
+        (titles) => (foundTitle = titles[link]),
+        titleLookup.signal
+      );
+    }
     // Semble and Margin write to the reader's own repo, so only an account
     // has anything there to find.
     if (canSave && auth.user && navigator.onLine) {
@@ -551,6 +593,7 @@
 
   onDestroy(() => {
     destroyed = true;
+    titleLookup.abort();
     document.removeEventListener('keydown', handleKeydown, true);
     document.removeEventListener('click', handleClickOutside, true);
     document.removeEventListener('scroll', handleScroll, true);
@@ -590,8 +633,8 @@
           <span>{host}</span>
         </div>
       {/if}
-      {#if label}
-        <div class="link-label">{label}</div>
+      {#if label || awaitsTitle}
+        <div class="link-label" class:two-lines={awaitsTitle}>{label}</div>
       {/if}
       {#if keptLine}
         <div class="link-kept">
@@ -644,11 +687,11 @@
           class="menu-item"
           class:done={onDesk}
           role="menuitem"
-          title={onDesk ? 'On your Desk: tap to take it off' : undefined}
+          title={onDesk ? 'Pinned to your Desk: tap to take it off' : undefined}
           onclick={handleDesk}
         >
-          <Icon name={onDesk ? 'check' : 'layers'} size={16} />
-          <span>{onDesk ? 'On your Desk' : 'Add to Desk'}</span>
+          <Icon name={onDesk ? 'check' : 'pin'} size={16} />
+          <span>{onDesk ? 'Pinned to your Desk' : 'Pin to your Desk'}</span>
           {#if onDesk}
             <span class="hint">Take off</span>
           {/if}
@@ -772,6 +815,10 @@
     -webkit-box-orient: vertical;
     overflow: hidden;
     overflow-wrap: anywhere;
+  }
+
+  .link-label.two-lines {
+    min-height: 2.8em;
   }
 
   .menu-group {
