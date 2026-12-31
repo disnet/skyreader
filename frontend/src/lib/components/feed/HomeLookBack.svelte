@@ -32,6 +32,8 @@
     /** When the reader asked for a save back: "October". */
     askedWhen: (key: string) => string | null;
     onOpenSource?: (source: HighlightSource) => void;
+    /** The key of the piece `onOpenSource` is fetching. */
+    openingSource?: string | null;
     onSaveNote?: (entry: HighlightEntry, source: HighlightSource, note: string) => void;
     onOpen: (vm: LaneCardVM) => void;
     onHover?: (vm: LaneCardVM) => void;
@@ -44,6 +46,7 @@
     dueFirst = false,
     askedWhen,
     onOpenSource,
+    openingSource = null,
     onSaveNote,
     onOpen,
     onHover,
@@ -99,7 +102,9 @@
                 onclick={() => live && onOpenSource?.(live.source)}
               >
                 <span class="quote" class:short={quote.length <= 100}><mark>{quote}</mark></span>
-                <span class="source">{from}</span>
+                <span class="source"
+                  >{live && openingSource === live.source.itemKey ? 'Opening…' : from}</span
+                >
               </svelte:element>
               {#if note}<p class="note">{note}</p>{/if}
             </div>

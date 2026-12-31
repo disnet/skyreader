@@ -56,6 +56,7 @@
     resolveHighlightSource,
     type HighlightSource,
   } from '$lib/utils/highlightSource';
+  import { useHighlightPiece } from '$lib/hooks/useHighlightPiece.svelte';
   import { useReaderStack } from '$lib/hooks/useReaderStack.svelte';
 
   $effect(() => {
@@ -768,6 +769,7 @@
   // `?read=` URL on the same terms as every other surface.
   const reader = useReaderStack();
   let readerItem = $derived(reader.readerItem);
+  const piece = useHighlightPiece(reader);
 
   function openSource() {
     const target = source;
@@ -776,11 +778,7 @@
     // exactly when a late import must not redeal the deck, or closing the
     // reader would land the reader on a different card than they left.
     interacted = true;
-    if (target.displayItem) {
-      reader.openReader(target.displayItem);
-    } else if (target.url) {
-      window.open(target.url, '_blank', 'noopener,noreferrer');
-    }
+    void piece.open(target);
   }
 
   // --- Note editing (same popover the reader and the highlights list use) ---
@@ -1038,7 +1036,11 @@
       <button class="source" onclick={openSource} title="Open the article (o)">
         <span class="source-title">{src.title}</span>
         <span class="source-domain">
-          {[src.domain, reading, `Highlighted ${formatRelativeTime(shown.createdAt)}`]
+          {[
+            piece.opening === src.itemKey ? 'Opening…' : src.domain,
+            reading,
+            `Highlighted ${formatRelativeTime(shown.createdAt)}`,
+          ]
             .filter(Boolean)
             .join(' · ')}
         </span>

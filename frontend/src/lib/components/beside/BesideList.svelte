@@ -28,6 +28,7 @@
   import { getItemTitle } from '$lib/utils/displayItem';
   import { decodeEntities } from '$lib/utils/entities';
   import { followLinkTitle, openFollowLink } from '$lib/utils/followLinks';
+  import { highlightPieceForReader } from '$lib/utils/highlightPiece';
   import { buildHighlightSourceLookups, resolveHighlightSource } from '$lib/utils/highlightSource';
   import { riverItemTime } from '$lib/utils/lastVisit';
   import { markRowRead } from '$lib/utils/markRowRead';
@@ -96,8 +97,8 @@
   let asked = 0;
   function unlessMovedOn(): typeof onopen {
     const mine = ++asked;
-    return (item) => {
-      if (mine === asked) onopen(item);
+    return (...piece) => {
+      if (mine === asked) onopen(...piece);
     };
   }
   $effect(() => {
@@ -268,15 +269,17 @@
       const section = sections.get(key) ?? { id: key, title: source.title, rows: [], at: 0 };
       sections.set(key, section);
       section.at = Math.max(section.at, highlight.createdAt);
-      const { displayItem, url } = source;
       section.rows.push({
         id: highlight.id,
         title: highlight.selector.exact,
         meta: highlight.note,
         quote: true,
         open: () => {
-          if (displayItem) onopen(displayItem, highlight.id);
-          else if (url) window.open(url, '_blank', 'noopener,noreferrer');
+          if (source.displayItem) return onopen(source.displayItem, highlight.id);
+          const open = unlessMovedOn();
+          void highlightPieceForReader(source).then((piece) => {
+            if (piece) open(piece, highlight.id);
+          });
         },
       });
     }

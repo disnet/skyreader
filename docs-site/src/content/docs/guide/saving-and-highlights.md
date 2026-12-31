@@ -201,7 +201,7 @@ Every highlight you make is on your **Shelf**. Open **Shelf** and choose **Highl
 
 Each passage is there to read, marked in yellow, with your note and tags under it. Highlights you've pinned are also together at the top.
 
-**On a computer,** choose a passage to open its article right there, or the website if Skyreader doesn't have the article. Only a very long passage is cut short; **Show more** has the rest. To find something you half remember, type a word from the passage, your note or the title in the field at the top. **Newest**, beside it, changes the order: by each article's newest highlight, its oldest, or by title.
+**On a computer,** choose a passage to open its article right there, at that passage. If you never saved the article, Skyreader gets it from its website, which takes a moment. When a site won't allow that, you get a link to the page instead. Only a very long passage is cut short; **Show more** has the rest. To find something you half remember, type a word from the passage, your note or the title in the field at the top. **Newest**, beside it, changes the order: by each article's newest highlight, its oldest, or by title.
 
 **On a phone,** choose a passage to see the rest of a long one, with its buttons, and again to close it. **Expand all** opens them all at once. The menu beside it changes the order. To find one by its words, use [Search](/guide/search/).
 

@@ -293,6 +293,58 @@ test.describe('highlights library', () => {
     await expect(authedPage.locator('.highlight-popover')).toHaveCount(0);
   });
 
+  test('an article that is not on the device opens in the reader too, with its highlight', async ({
+    authedPage,
+    testUser,
+  }) => {
+    const url = 'https://example.com/never-saved';
+    await seedItemLabel(testUser, {
+      itemKey: url,
+      itemType: 'article',
+      label: 'highlights',
+      props: JSON.stringify({
+        highlights: [
+          {
+            id: 'hl-elsewhere',
+            selector: { type: 'TextQuoteSelector', exact: 'Marked on another app.' },
+            createdAt: Date.now() - DAY,
+            sourceUrl: url,
+            sourceTitle: 'Never Saved Here',
+          },
+        ],
+      }),
+    });
+    let send = () => {};
+    const sent = new Promise<void>((done) => (send = done));
+    await authedPage.route('**/api/extract', async (route) => {
+      await sent;
+      await route.fulfill({
+        json: {
+          title: 'Never Saved Here',
+          content: `<p>${'It starts elsewhere. '.repeat(20)}</p><p>Marked on another app.</p>`,
+        },
+      });
+    });
+    const tabs: string[] = [];
+    authedPage.context().on('page', (tab) => tabs.push(tab.url()));
+
+    await authedPage.goto('/highlights');
+    const card = authedPage.locator('.source-card');
+    await card.getByRole('button', { name: 'Marked on another app.' }).click({ timeout: 15_000 });
+    await expect(card.locator('.source-info')).toContainText('Opening…');
+    send();
+    const mark = authedPage.locator('.reader-body mark', { hasText: 'Marked on another app.' });
+    await expect(mark).toBeVisible();
+    expect(tabs).toEqual([]);
+
+    // Its title does the same, and Back is the page of highlights.
+    await authedPage.goBack();
+    await expect(authedPage.locator('.reader-body')).toHaveCount(0);
+    await card.getByRole('heading').getByRole('button').click();
+    await expect(mark).toBeVisible();
+    expect(tabs).toEqual([]);
+  });
+
   test('a pin and a new tag survive a reload', async ({ authedPage, testUser }) => {
     await seed(testUser);
     await authedPage.goto('/highlights');
