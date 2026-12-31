@@ -3,6 +3,7 @@
   import { onMount } from 'svelte';
   import { auth } from '$lib/stores/auth.svelte';
   import { plansStore } from '$lib/stores/plans.svelte';
+  import type { LimitKind } from '$lib/utils/limitCopy';
   import { supporterLimits } from '$lib/constants/tierLimits';
 
   /**
@@ -18,8 +19,6 @@
    * A Supporter who reaches their own (much higher) ceiling gets the sentence
    * and no upsell, so this is safe to render unconditionally at any limit.
    */
-  type LimitKind = 'feeds' | 'saves' | 'mirror';
-
   interface Props {
     kind: LimitKind;
     /** The free way out: where feeds are parked. Not for a page that has it already. */
@@ -35,6 +34,7 @@
     feeds: `Supporters get ${supporterLimits.feeds} active feeds`,
     saves: `Supporters get ${supporterLimits.saves} saves a month`,
     mirror: `Supporters get room for ${supporterLimits.mirrored} feeds in all`,
+    both: `Supporters get ${supporterLimits.feeds} active feeds, and room for ${supporterLimits.mirrored} in all`,
   };
 
   const isSupporter = $derived(auth.user?.tier === 'supporter');

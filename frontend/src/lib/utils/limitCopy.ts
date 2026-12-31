@@ -10,6 +10,15 @@ import type { SyncLimitNotice } from '$lib/services/api';
  * some feeds" tells the reader to throw away data they don't need to.
  */
 
+/** Which limit a message is about: active feeds, saves a month, feeds in all, or both of the feeds'. */
+export type LimitKind = 'feeds' | 'saves' | 'mirror' | 'both';
+
+/** One notice for all a sync ran into, so its offer covers each limit it names. */
+export function noticesKind(notices: Pick<SyncLimitNotice, 'kind'>[]): LimitKind {
+  const kinds = new Set(notices.map((n) => n.kind));
+  return kinds.size > 1 ? 'both' : kinds.has('mirror') ? 'mirror' : 'feeds';
+}
+
 /**
  * Active-feed cap. `max` comes from `auth.user.limits.maxSubscriptions`.
  *

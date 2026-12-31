@@ -147,9 +147,9 @@
       if (!here) {
         // Asked for before it was looked at: only a free reader's file has a
         // reason to wait for that.
-        await (look ?? (auth.user?.limits?.pdfSaves ? null : lookAt(address)));
+        await (look ?? (known || auth.user?.limits?.pdfSaves ? null : lookAt(address)));
         // Said here first, as it would use up a save and keep only the link.
-        if (locked && !told && !gone && address === url) return;
+        if (locked && !told && !known && !gone && address === url) return;
       }
       const save = here ?? (await savesStore.saveFromUrl(address));
       // Put away, or on to another address, while it saved: don't open it over that.

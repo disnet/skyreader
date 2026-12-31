@@ -3,6 +3,7 @@
   // outlives the screen that started the sync. See stores/syncNotices.
   import { syncNoticesStore } from '$lib/stores/syncNotices.svelte';
   import { newDesign } from '$lib/stores/newDesign.svelte';
+  import { noticesKind } from '$lib/utils/limitCopy';
   import Icon from '$lib/components/Icon.svelte';
   import LimitNotice from '$lib/components/LimitNotice.svelte';
 
@@ -14,7 +15,7 @@
     <div class="sync-banner-body">
       <!-- One notice however many limits: they have the same ways out. -->
       {#if notices.length > 0}
-        <LimitNotice kind={syncNoticesStore.feedNotices.length > 0 ? 'feeds' : 'mirror'} sources>
+        <LimitNotice kind={noticesKind(notices)} sources>
           {#each notices as notice (notice.message)}
             <p>{notice.message}</p>
           {/each}

@@ -24,7 +24,7 @@
   import { newDesign } from '$lib/stores/newDesign.svelte';
   import ImportOPMLModal from '$lib/components/ImportOPMLModal.svelte';
   import LimitNotice from '$lib/components/LimitNotice.svelte';
-  import { mergeNotices } from '$lib/utils/limitCopy';
+  import { mergeNotices, noticesKind } from '$lib/utils/limitCopy';
   import type { AppPasswordScope, SyncLimitNotice, ZoteroStatus } from '$lib/services/api';
   import { shelfStore } from '$lib/stores/shelf.svelte';
   import { formatRelativeTime } from '$lib/utils/date';
@@ -1784,7 +1784,7 @@
                 {#if syncLimitNotices.length > 0}
                   <div class="sync-warnings">
                     <LimitNotice
-                      kind={syncLimitNotices.some((n) => n.kind === 'feeds') ? 'feeds' : 'mirror'}
+                      kind={noticesKind(syncLimitNotices)}
                       sources
                     >
                       {#each syncLimitNotices as notice}

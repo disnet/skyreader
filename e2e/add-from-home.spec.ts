@@ -325,6 +325,13 @@ test.describe('Add to Skyreader', () => {
     await expect(toast).toBeVisible({ timeout: 15_000 });
     await expect(page.getByRole('link', { name: 'Become a Supporter' }).last()).toBeVisible();
     expect(saves).toBe(1);
+
+    // Saved already, it opens what's kept on the first press.
+    await openAdd(page);
+    await addField(page).fill('https://example.com/paper.pdf');
+    await expect(add(page).getByText(/Already saved/)).toBeVisible();
+    await add(page).getByRole('button', { name: 'Read now' }).click();
+    await expect(page).toHaveURL(/\/saved/);
   });
 });
 

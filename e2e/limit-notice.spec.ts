@@ -117,12 +117,13 @@ test.describe('Supporter page', () => {
     await page.getByRole('link', { name: 'Become a Supporter' }).click();
     await expect(page).toHaveURL(/\/supporter$/);
 
-    await page.route('**/api/auth/me', async (route) => {
-      const user = await (await route.fetch()).json();
-      await route.fulfill({
-        json: { ...user, tier: 'supporter', tierSource: 'polar_subscription' },
-      });
+    const user = await page.evaluate(async () => {
+      const raw = localStorage.getItem('skyreader-auth');
+      return raw ? JSON.parse(raw).user : {};
     });
+    await page.route('**/api/auth/me', (route) =>
+      route.fulfill({ json: { ...user, tier: 'supporter', tierSource: 'polar_subscription' } })
+    );
     await page.goto('/supporter?checkout=success');
 
     await expect(page.getByRole('heading', { name: 'Start here' })).toBeVisible({

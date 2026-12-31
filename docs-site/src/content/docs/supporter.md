@@ -21,7 +21,7 @@ Skyreader is independent software: no ads, no growth team, no investors to satis
 | Obsidian and Zotero sync          | —     | ✓         |
 | AI apps, such as Claude           | —     | ✓         |
 
-An **active** feed is one Skyreader checks for new posts. A **parked** feed is kept in your account but not shown until you make it active. If you follow more feeds than your plan shows at once, the extra ones are parked, not deleted, and you choose which are active on the [Sources page](https://skyreader.app/sources).
+An **active** feed is one Skyreader checks for new posts. A **parked** feed is kept in your account but not shown until you make it active. When a sync or an import brings in more than your plan shows at once, the extra ones are parked, not deleted. To follow another by hand when you're full, park one first. You choose which are active on the [Sources page](https://skyreader.app/sources).
 
 Saves you bring over from another app don't count toward the monthly number, and neither does saving an article from a feed you follow. The count starts over on the 1st of each month.
 
@@ -35,7 +35,7 @@ Current prices are on the [Supporter page](https://skyreader.app/supporter), bil
 
 Open the menu at the top right of Skyreader and choose **Become a Supporter**. Skyreader also links there when you reach a limit, or use something that comes with the plan. Once you've paid, the page lists what to set up first, such as your newsletter address or Obsidian.
 
-If you save a link to a PDF or an EPUB on the free plan, Skyreader tells you first, and keeps only the link if you save it anyway. Save it again as a Supporter to read it here.
+On the free plan, saving a link to a PDF or an EPUB keeps only the link. Save it again as a Supporter to read it here.
 
 ## Billing
 

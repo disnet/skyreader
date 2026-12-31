@@ -206,7 +206,6 @@
     // Webhook still hasn't landed after ~30s: fall back to the pitch page,
     // but say why, so a paid-up reader isn't staring at a buy button.
     confirmSlow = !isPaidTier(auth.user);
-    if (!confirmSlow) offerWayBack();
     confirming = false;
   }
 
@@ -223,8 +222,8 @@
     if (new URL(window.location.href).searchParams.get('checkout') === 'success') {
       // Strip the param so a reload or bookmark doesn't re-enter confirming.
       window.history.replaceState(window.history.state, '', '/supporter');
-      if (isPaidTier(auth.user)) offerWayBack();
-      else void confirmPurchase();
+      offerWayBack();
+      if (!isPaidTier(auth.user)) void confirmPurchase();
     }
     // Refresh tier from the server; non-blocking, offline is a no-op.
     void auth.verifySession();

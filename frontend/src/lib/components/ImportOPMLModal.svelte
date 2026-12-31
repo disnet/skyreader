@@ -291,7 +291,7 @@
       {/if}
     </dl>
     {#if results.parked > 0 || results.dropped > 0}
-      <LimitNotice kind={results.parked > 0 ? 'feeds' : 'mirror'} sources>
+      <LimitNotice kind={!results.dropped ? 'feeds' : results.parked ? 'both' : 'mirror'} sources>
         {#if results.parked > 0}
           <p>
             {syncNoticeLine({
