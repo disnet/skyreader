@@ -42,7 +42,7 @@ describe('shelfPiles', () => {
     expect(ids(piles)).toEqual(['b', 'at://x', 'at://y', 'a']);
   });
 
-  it('has one pile for a collection of theirs that they also read along with', () => {
+  it('has one pile for a collection of theirs that they show themselves reading', () => {
     const link = { provider: 'semble' as const, uri: 'at://x' };
     const piles = shelfPiles(
       [own('a', 0, { link: link as ShelfCollection['link'] })],

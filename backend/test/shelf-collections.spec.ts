@@ -455,7 +455,7 @@ describe('/api/shelf/collections', () => {
     expect((await list())[0].items.map((i) => i.rkey)).toEqual([R2]);
   });
 
-  describe('collections read along with', () => {
+  describe('other people’s collections', () => {
     const URI = 'at://did:plc:priya/network.cosmik.collection/3kshared00001';
     const places = async () => (await call('GET', '/api/shelf/collections')).body.shared;
 
@@ -468,10 +468,10 @@ describe('/api/shelf/collections', () => {
         200
       );
       expect((await list()).map((c) => c.id)).toEqual([C2, C1]);
-      expect(await places()).toEqual([{ uri: URI, position: 1, pinned: true }]);
+      expect(await places()).toEqual([{ uri: URI, position: 1, pinned: true, added: false }]);
 
       await call('PUT', '/api/shelf/shared', { uri: URI, pinned: false });
-      expect(await places()).toEqual([{ uri: URI, position: 1, pinned: false }]);
+      expect(await places()).toEqual([{ uri: URI, position: 1, pinned: false, added: false }]);
     });
 
     it('puts a new collection after them', async () => {
@@ -483,13 +483,27 @@ describe('/api/shelf/collections', () => {
 
     it('pins one with no place yet, and nobody else sees it', async () => {
       await call('PUT', '/api/shelf/shared', { uri: URI, pinned: false });
-      expect(await places()).toEqual([{ uri: URI, position: null, pinned: false }]);
+      expect(await places()).toEqual([{ uri: URI, position: null, pinned: false, added: false }]);
       const others = await env.DB.prepare(
         'SELECT COUNT(*) AS n FROM shelf_shared WHERE user_did = ?'
       )
         .bind(OTHER_DID)
         .first<{ n: number }>();
       expect(others?.n).toBe(0);
+    });
+
+    it('puts one on the Shelf, keeps its place and pin, and takes it off', async () => {
+      const change = (body: object) => call('PUT', '/api/shelf/shared', { uri: URI, ...body });
+      expect((await change({ added: true })).status).toBe(200);
+      expect(await places()).toEqual([{ uri: URI, position: null, pinned: true, added: true }]);
+      await change({ pinned: false });
+      await call('PUT', '/api/shelf/collections', { ids: [URI] });
+      await change({ added: true });
+      expect(await places()).toEqual([{ uri: URI, position: 0, pinned: false, added: true }]);
+
+      expect((await change({ added: false })).status).toBe(400);
+      expect((await call('DELETE', '/api/shelf/shared', { uri: URI })).status).toBe(200);
+      expect(await places()).toEqual([]);
     });
 
     it('takes only a Semble or Margin collection, and a session', async () => {

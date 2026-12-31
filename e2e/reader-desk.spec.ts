@@ -649,31 +649,35 @@ test('a card shows its page as it’s formatted, and nothing moves as the page t
   );
 
   // Where each block on the middle of the screen is, in the card or in the page.
-  const blocks = (root: string) =>
-    page.evaluate((root) => {
-      const found: Record<string, number[]> = {};
-      const where = [...document.querySelectorAll(root)].find(
-        (el) => Math.abs(el.getBoundingClientRect().left) < 30
-      );
-      for (const el of where?.querySelectorAll('.reader-title, h2, p, li, pre, strong') ?? []) {
-        const { top, bottom, left, width } = el.getBoundingClientRect();
-        if (bottom < 0 || top > innerHeight) continue;
-        found[`${el.tagName} ${el.textContent!.trim()}`] = [top, left, width];
-      }
-      return found;
-    }, root);
+  // `onceUnder`: in the frame the page of that name comes to its place under the card.
+  // The card fades from then, so asking after would be too late on a slow machine.
+  const blocks = async (root: string, onceUnder?: string) => {
+    const measured = await page.waitForFunction(
+      ({ root, onceUnder }) => {
+        const under = document.querySelector(
+          '.reader-overlay.covered:not(.arriving) .reader-title'
+        );
+        if (onceUnder && under?.textContent !== onceUnder) return null;
+        const found: Record<string, number[]> = {};
+        const where = [...document.querySelectorAll(root)].find(
+          (el) => Math.abs(el.getBoundingClientRect().left) < 30
+        );
+        for (const el of where?.querySelectorAll('.reader-title, h2, p, li, pre, strong') ?? []) {
+          const { top, bottom, left, width } = el.getBoundingClientRect();
+          if (bottom < 0 || top > innerHeight) continue;
+          found[`${el.tagName} ${el.textContent!.trim()}`] = [top, left, width];
+        }
+        return found;
+      },
+      { root, onceUnder },
+      { polling: 'raf' }
+    );
+    return (await measured.jsonValue())!;
+  };
   /** Along by the strip, comparing the card in the middle with the page under it. */
   const along = async (from: number, to: number, name: string) => {
     const swiped = drag(page, [from, 805], [to, 805]);
-    // The page is unseen until it's at its place; then the card fades off it.
-    await page.waitForFunction(
-      (name) =>
-        document.querySelector('.reader-overlay.covered:not(.arriving) .reader-title')
-          ?.textContent === name,
-      name,
-      { polling: 'raf' }
-    );
-    const card = await blocks('.desk-cards .card:not(.slot)');
+    const card = await blocks('.desk-cards .card:not(.slot)', name);
     await swiped;
     await settled(page);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/formatted-${name}.png` });

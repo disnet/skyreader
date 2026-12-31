@@ -598,6 +598,27 @@ describe('POST /api/rooms/join', () => {
     expect(putRecord).not.toHaveBeenCalled();
   });
 
+  it('stays on the Shelf, privately, when asked to keep it, however full that is', async () => {
+    pdsWithRecords({ success: true, data: [] });
+    await env.DB.prepare(
+      `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 200)
+       INSERT INTO shelf_shared (user_did, collection_uri) SELECT ?, 'at://x/' || i FROM n`
+    )
+      .bind(DID)
+      .run();
+    const { status } = await call(
+      request('/api/rooms/join', { collectionUri: OTHER_COLLECTION, keep: true }, 'DELETE')
+    );
+    expect(status).toBe(200);
+    const left = await env.DB.prepare(
+      'SELECT user_did, pinned, added FROM shelf_shared WHERE collection_uri = ?'
+    )
+      .bind(OTHER_COLLECTION)
+      .all();
+    await env.DB.prepare('DELETE FROM shelf_shared').run();
+    expect(left.results).toEqual([{ user_did: DID, pinned: 1, added: 1 }]);
+  });
+
   it('forgets where it lay on the Shelf on leaving, for this reader and collection only', async () => {
     pdsWithRecords({ success: true, data: [] });
     const place = (did: string, uri: string) =>

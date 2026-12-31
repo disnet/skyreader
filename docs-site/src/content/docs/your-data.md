@@ -20,7 +20,7 @@ Most of the public things live in your **PDS**: the part of your Atmosphere acco
 | Highlights and notes      | Skyreader's servers + your devices (+ a private space on your PDS)           | Private; a highlight you publish is public |
 | Shared links (linkblog)   | Your PDS                                                                     | Always public                              |
 | Recommends                | Your PDS                                                                     | Always public                              |
-| Shared collections        | Your PDS (sharing, reading along); Skyreader's servers (reads)               | Public; reads are an anonymous count       |
+| Shared collections        | Your PDS (sharing, showing you're reading); Skyreader's servers (the rest)   | Public; what's on your Shelf is private    |
 | Links from your follows   | Skyreader's servers, for a week                                              | Private                                    |
 | Bluesky likes/bookmarks   | Skyreader's servers (the links in them)                                      | Private                                    |
 
@@ -104,7 +104,7 @@ Recommending an article writes a public record to your PDS, so anyone can see wh
 
 Sharing a collection puts its name, description and links in a public Semble or Margin collection in your PDS. Your uploads, highlights and notes aren't in it. Choosing **Only you** ends the connection, but the public collection stays until you delete it in that app.
 
-Reading along with a collection writes a public record to your PDS, so anyone can see you're reading along. **Stop reading along** deletes it. The pieces you add to one are public too. What you read there shows up only as an anonymous count, stored on Skyreader. Which collections you've pinned, and their order on your Shelf, are private. See [Shared collections](/guide/shared-collections/).
+Adding someone's collection to your Shelf is private, and stored on Skyreader. **Show you're reading** writes a public record to your PDS, so anyone can see it. **Stop showing you're reading** deletes it. The pieces you add to a collection are public too. What you read there shows up only as an anonymous count, stored on Skyreader. Which collections you've pinned, and their order, are private. See [Shared collections](/guide/shared-collections/).
 
 ## Links from your follows
 
@@ -134,7 +134,7 @@ You have two accounts in play: your Skyreader account, and the Atmosphere accoun
 
 **What stays, in your Atmosphere account:**
 
-- Anything you made public: the links you shared, your recommends, the collections you shared or read along with, and your feed list if you published it. Other apps can still show these. Your page at linkblogs.skyreader.app closes, but the posts behind it stay on your PDS. To remove them too, use **Settings → Linkblog → Delete linkblog** before you delete your account.
+- Anything you made public: the links you shared, your recommends, the collections you shared or show you're reading, and your feed list if you published it. Other apps can still show these. Your page at linkblogs.skyreader.app closes, but the posts behind it stay on your PDS. To remove them too, use **Settings → Linkblog → Delete linkblog** before you delete your account.
 - Your [private space](#your-private-space), if you have one: its copy of your saves, feed list and highlights. It's still private to you and the apps you allow.
 - Anything in Semble or Margin, which stays with that app.
 

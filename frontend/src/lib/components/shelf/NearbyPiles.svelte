@@ -161,11 +161,11 @@
             if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || !onMore) return;
             e.preventDefault();
             onMore();
-          }}>More to read along with</a
+          }}>More public collections</a
         >
       {/if}
     </div>
-    <p>Open one to look around. It goes on your Shelf if you read along.</p>
+    {#if !all}<p>Open one to look around. Nobody sees that you did.</p>{/if}
     <PileGrid aria-label="People you follow are reading">
       {#each followedShown as r (r.subject)}
         {#if about[r.subject]?.name}{@render pile(r.subject, r.readers)}{/if}
@@ -179,10 +179,10 @@
 {#if featured.some((uri) => about[uri]?.name)}
   <section>
     <div class="head">
-      <h2>To read along with</h2>
+      <h2>To start with</h2>
     </div>
-    <p>Collections anyone can join. Open one to look around.</p>
-    <PileGrid aria-label="To read along with">
+    <p>Collections anyone can read.</p>
+    <PileGrid aria-label="To start with">
       {#each featured as uri (uri)}
         {#if about[uri]?.name}{@render pile(uri, [])}{/if}
       {/each}
@@ -201,6 +201,11 @@
     align-items: baseline;
     justify-content: space-between;
     gap: 0.25rem 1rem;
+    margin-bottom: 1rem;
+  }
+
+  .head:has(+ p) {
+    margin-bottom: 0;
   }
 
   h2 {

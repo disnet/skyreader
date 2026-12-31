@@ -1,5 +1,7 @@
 import { api } from '$lib/services/api';
 import { auth } from './auth.svelte';
+import { readingAlongStore } from './readingAlong.svelte';
+import { shelfStore } from './shelf.svelte';
 import { toastStore } from './toast.svelte';
 import { fetchMyRooms } from '$lib/services/rooms';
 import {
@@ -11,9 +13,12 @@ import {
 } from '$lib/services/roomCache';
 import type { RoomInfo, RoomItem } from '$lib/types';
 
-// The collections this reader reads along with, each with its pieces: their piles
-// on the Shelf, their lanes on Home, and the Save panel's shared rows. (The code
-// calls one a room, which the app once did.)
+// Other people's collections on this reader's Shelf, each with its pieces: their
+// piles there, their lanes on Home, and the Save panel's shared rows. (The code
+// calls one a room, which the app once did.) One is there because they added it,
+// which only they know (shelfStore.shared), or because they show themselves
+// reading it (`shown`), which is a public record; one of their own that they show
+// themselves on is here as well.
 //
 // Two layers, both stale-while-revalidate. The IndexedDB snapshot paints on the
 // first load of a cold tab, so the piles and lanes are there before any request
@@ -21,7 +26,7 @@ import type { RoomInfo, RoomItem } from '$lib/types';
 // result back. In-memory on top of that: loaded once per session (per account),
 // so a mount after the first render costs nothing. `refresh()` refetches on
 // demand; an open collection (hooks/useSharedCollection.svelte.ts) keeps its own
-// copy here in step through `put`.
+// copy here in step through `update`.
 
 export interface JoinedRoom {
   /** the collection at-uri — the room's identity */
@@ -29,13 +34,16 @@ export interface JoinedRoom {
   name: string | null;
   items: RoomItem[];
   info: RoomInfo;
+  /** anyone can see they're reading it */
+  shown: boolean;
 }
 
-const joinedRoom = (subject: string, info: RoomInfo): JoinedRoom => ({
+const joinedRoom = (subject: string, info: RoomInfo, shown: boolean): JoinedRoom => ({
   subject,
   name: info.name ?? null,
   items: info.items,
   info,
+  shown,
 });
 
 function createRoomsStore() {
@@ -44,12 +52,12 @@ function createRoomsStore() {
   // What was cached here has been read, so the Shelf knows whether to expect any.
   let ready = $state(false);
   let loadedForDid = $state<string | null>(null);
-  // Joined or left while a load was out: its answer may be from before.
+  // Put on or taken off while a load was out: its answer may be from before.
   let changed = new Map<string, JoinedRoom | null>();
 
   /** The cached rooms for this account: the snapshots of the rooms the cached
-   *  join list says are theirs, in that list's order. A room whose snapshot is
-   *  missing (joined on another device, never opened here) is skipped — the
+   *  list says are on their Shelf, in that list's order. A room whose snapshot is
+   *  missing (added on another device, never opened here) is skipped — the
    *  network pass a moment later is what fills it in. */
   async function fromCache(did: string): Promise<JoinedRoom[]> {
     const subjects = await readJoinedRoomsCache(did);
@@ -57,7 +65,7 @@ function createRoomsStore() {
     const snapshots = await readRoomSnapshots(subjects, did);
     return subjects.flatMap((subject) => {
       const cached = snapshots.get(subject);
-      return cached ? [joinedRoom(subject, cached.room)] : [];
+      return cached ? [joinedRoom(subject, cached.room, cached.joined)] : [];
     });
   }
 
@@ -78,41 +86,49 @@ function createRoomsStore() {
       }
       ready = true;
 
-      const mine = await fetchMyRooms(user.did, user.pdsUrl);
-      // Null is "the PDS didn't answer", not "you left every room" — keep what
-      // we're showing rather than clearing Home's lanes on a blip.
-      if (mine === null) return;
+      const [records] = await Promise.all([fetchMyRooms(user.did, user.pdsUrl), shelfStore.load()]);
+      // Null is "the PDS didn't answer", not "you left every room": what's up
+      // stays, rather than clearing Home's lanes on a blip. The same when the Shelf
+      // didn't load, which is where the ones added privately are.
+      const sure = records !== null && shelfStore.known;
+      const here = sure ? [] : rooms.map((r) => r.subject);
+      const shown = new Set(records?.map((r) => r.subject));
+      const added = shelfStore.shared.flatMap((s) => (s.added ? [s.uri] : []));
+      const mine = [...new Set([...shown, ...added])].filter((uri) => !here.includes(uri));
 
-      const infos = await Promise.allSettled(mine.map((r) => api.getRoom(r.subject)));
+      const infos = await Promise.allSettled(mine.map((uri) => api.getRoom(uri)));
       const fresh = await Promise.all(
-        mine.map(async (r, i) => {
+        mine.map(async (uri, i) => {
           const res = infos[i];
           if (res.status === 'fulfilled') {
-            void writeRoomSnapshot(r.subject, user.did, res.value, true);
-            return joinedRoom(r.subject, res.value);
+            // With no answer about who's shown, what's cached of that stands.
+            if (records) void writeRoomSnapshot(uri, user.did, res.value, shown.has(uri));
+            return joinedRoom(uri, res.value, shown.has(uri));
           }
           // One room failing to load is not a reason to drop its lane: fall
           // back to its snapshot and try again next refresh.
-          const cached = await readRoomSnapshot(r.subject, user.did);
-          return cached ? joinedRoom(r.subject, cached.room) : null;
+          const cached = await readRoomSnapshot(uri, user.did);
+          return cached ? joinedRoom(uri, cached.room, shown.has(uri)) : null;
         })
       );
       rooms = [
-        ...fresh.filter((r): r is JoinedRoom => r !== null && !changed.has(r.subject)),
+        ...rooms.filter((r) => here.includes(r.subject) && !changed.has(r.subject)),
+        ...fresh
+          .filter((r): r is JoinedRoom => r !== null && !changed.has(r.subject))
+          // Shown or hidden here while this was out.
+          .map((r) => ({ ...r, shown: readingAlongStore.mine(r.subject) ?? r.shown })),
         ...[...changed.values()].filter((r): r is JoinedRoom => r !== null),
       ];
+      if (!sure) return;
       loadedForDid = user.did;
-      void writeJoined(
-        mine.map((r) => r.subject),
-        user.did
-      );
+      void writeJoined(mine, user.did);
     } finally {
       loading = false;
       ready = true;
     }
   }
 
-  /** The cached join list: what the PDS said, and what has changed here since. */
+  /** The cached list: what the PDS and the server said, and what has changed here since. */
   function writeJoined(subjects: string[], did: string): Promise<void> {
     return writeJoinedRoomsCache(did, [
       ...subjects.filter((s) => !changed.has(s)),
@@ -120,11 +136,14 @@ function createRoomsStore() {
     ]);
   }
 
-  /** They read along with it now. */
-  function noteJoined(info: RoomInfo): void {
-    const room = joinedRoom(info.uri, info);
-    changed.set(info.uri, room);
-    rooms = [...rooms.filter((r) => r.subject !== info.uri), room];
+  function changeTo(subject: string, room: JoinedRoom | null): void {
+    changed.set(subject, room);
+    const at = rooms.findIndex((r) => r.subject === subject);
+    const info = (room ?? rooms[at])?.info;
+    if (auth.user && info)
+      void writeRoomSnapshot(subject, auth.user.did, info, Boolean(room?.shown));
+    if (!room) rooms = rooms.filter((r) => r.subject !== subject);
+    else rooms = at < 0 ? [...rooms, room] : rooms.with(at, room);
     if (auth.user)
       void writeJoined(
         rooms.map((r) => r.subject),
@@ -132,21 +151,22 @@ function createRoomsStore() {
       );
   }
 
-  /** They stopped. */
-  function noteLeft(subject: string): void {
-    changed.set(subject, null);
-    rooms = rooms.filter((r) => r.subject !== subject);
-    if (auth.user)
-      void writeJoined(
-        rooms.map((r) => r.subject),
-        auth.user.did
-      );
+  /** It's on their Shelf now, and they're `shown` reading it or not. */
+  function put(info: RoomInfo, { shown }: { shown: boolean }): void {
+    changeTo(info.uri, joinedRoom(info.uri, info, shown));
+  }
+
+  /** Off their Shelf. */
+  const remove = (subject: string) => changeTo(subject, null);
+
+  function setShown(subject: string, shown: boolean): void {
+    const room = rooms.find((r) => r.subject === subject);
+    if (room) changeTo(subject, { ...room, shown });
   }
 
   /** What an open one holds now, if it's one of these. */
-  function put(info: RoomInfo): void {
-    if (!rooms.some((r) => r.subject === info.uri)) return;
-    rooms = rooms.map((r) => (r.subject === info.uri ? joinedRoom(info.uri, info) : r));
+  function update(info: RoomInfo): void {
+    rooms = rooms.map((r) => (r.subject === info.uri ? joinedRoom(info.uri, info, r.shown) : r));
   }
 
   /** `item` was just added to one of these. */
@@ -154,13 +174,13 @@ function createRoomsStore() {
     const room = rooms.find((r) => r.subject === subject);
     if (!room || room.items.some((i) => i.urlNormalized === item.urlNormalized)) return;
     const info = { ...room.info, items: [...room.items, item] };
-    put(info);
-    if (auth.user) void writeRoomSnapshot(subject, auth.user.did, info, true);
+    update(info);
+    if (auth.user) void writeRoomSnapshot(subject, auth.user.did, info, room.shown);
   }
 
   function applyRead(subject: string, urlNormalized: string, readByMe: boolean, delta: number) {
     const room = rooms.find((r) => r.subject === subject);
-    if (room) put(withRead(room.info, urlNormalized, readByMe, delta));
+    if (room) update(withRead(room.info, urlNormalized, readByMe, delta));
     void persistRead(subject, urlNormalized, readByMe, delta);
   }
 
@@ -210,9 +230,10 @@ function createRoomsStore() {
     load,
     refresh: () => load(true),
     find: (subject: string) => rooms.find((r) => r.subject === subject),
+    update,
     put,
-    noteJoined,
-    noteLeft,
+    remove,
+    setShown,
     noteAdded,
     markRead,
   };

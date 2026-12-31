@@ -9,7 +9,7 @@ import { eachOnce, pieceAsSave, pieceKey } from '$lib/utils/sharedCollection';
 export const EVERYTHING = 'everything';
 /** Put on the Shelf by hand, when it held only what was put there, and in no collection. */
 export const KEPT = 'kept';
-/** Collections to read along with. */
+/** Where to find public collections. */
 export const READ_ALONG = 'read-along';
 
 /** What shows in a pile: up to three, the top one first, those with a picture before the rest. */
@@ -37,7 +37,7 @@ export function sharedPieces(items: RoomItem[]): SavedItem[] {
   return eachOnce(pieces, pieceKey);
 }
 
-/** A pile on the Shelf: a collection of their own, or someone's they read along with. */
+/** A pile on the Shelf: a collection of their own, or someone else's. */
 export interface ShelfPile {
   /** the collection's id, or the shared one's at-uri */
   id: string;
@@ -47,7 +47,7 @@ export interface ShelfPile {
   room?: JoinedRoom;
 }
 
-/** One of their own that they also read along with is one pile: theirs. */
+/** One of their own that they show themselves reading is one pile: theirs. */
 export function sharedByOthers<T extends { subject: string }>(
   rooms: T[],
   collections: Pick<ShelfCollection, 'link'>[]

@@ -45,7 +45,7 @@ On a computer, everything is listed down the left side. On a phone, tap the name
 
 - **Home** is the front page: your reading, resumable where you left off. On a new account, it starts with a box to paste a link to save, then the links people you follow are sharing. After that, the box stays at the top of Home.
 - **Feeds** is everything you follow, in one list, or [by site](/guide/reading/#feeds-by-site) if you choose **Sites**. Your channels and sources are listed with it.
-- **Library** holds everything you've saved, from your feeds or from anywhere on the web. It's all on your **Shelf**, and the **Queue** is the part you still have to read; switch between them at the top of the page. See [Your Library](/guide/your-library/). You can also [share a collection](/guide/shared-collections/) from your Shelf, or read along with someone else's.
+- **Library** holds everything you've saved, from your feeds or from anywhere on the web. It's all on your **Shelf**, and the **Queue** is the part you still have to read; switch between them at the top of the page. See [Your Library](/guide/your-library/). You can also [share a collection](/guide/shared-collections/) from your Shelf, or keep someone else's on it.
 - **Daily** is your magazine, built from your saves. See [The daily magazine](/guide/reading/#the-daily-magazine).
 - **Highlights** collects every passage you've highlighted, and **Look back** brings you a few old ones at a time. See [Saving and highlights](/guide/saving-and-highlights/#your-highlights).
 - **Linkblog** is where your shared links live. See [Sharing](/guide/sharing-and-your-linkblog/).

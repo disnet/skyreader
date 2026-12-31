@@ -145,7 +145,7 @@
           onclick={() => refreshCopy('copyLibrary')}>Copy them in</button
         >
       {/if}
-      <a class="text-btn" href={sharedPath(linked.collectionUri)}> Who’s reading along </a>
+      <a class="text-btn" href={sharedPath(linked.collectionUri)}> Who’s reading </a>
     </div>
   </div>
 {/if}

@@ -1903,16 +1903,23 @@ class ApiClient {
     });
   }
 
-  /** Pin a collection the reader reads along with, or not. */
-  async pinShelfShared(uri: string, pinned: boolean): Promise<{ success: boolean }> {
+  /** Put someone else's collection on the reader's Shelf, privately, or pin it there or not. */
+  async setShelfShared(
+    uri: string,
+    change: { added: true } | { pinned: boolean }
+  ): Promise<{ success: boolean }> {
     return this.fetch('/api/shelf/shared', {
       method: 'PUT',
-      body: JSON.stringify({ uri, pinned }),
+      body: JSON.stringify({ uri, ...change }),
     });
   }
 
+  async removeShelfShared(uri: string): Promise<{ success: boolean }> {
+    return this.fetch('/api/shelf/shared', { method: 'DELETE', body: JSON.stringify({ uri }) });
+  }
+
   /** Set the order of the collections themselves, top first: their ids, and the
-   *  at-uris of those the reader reads along with. */
+   *  at-uris of other people's. */
   async reorderShelfCollections(ids: string[]): Promise<{ success: boolean }> {
     return this.fetch('/api/shelf/collections', {
       method: 'PUT',
@@ -2687,10 +2694,11 @@ class ApiClient {
     });
   }
 
-  async leaveRoom(collectionUri: string): Promise<{ joined: boolean }> {
+  /** `keep`: it stays on their Shelf, privately. */
+  async leaveRoom(collectionUri: string, keep = false): Promise<{ joined: boolean }> {
     return this.fetch('/api/rooms/join', {
       method: 'DELETE',
-      body: JSON.stringify({ collectionUri }),
+      body: JSON.stringify({ collectionUri, keep }),
     });
   }
 

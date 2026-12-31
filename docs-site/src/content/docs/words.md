@@ -33,4 +33,4 @@ Skyreader borrows a few words from the open network it runs on, and has a few of
 - **Look back**: A small handful of your old highlights at a time, so they come back to you. See [Look back](/guide/saving-and-highlights/#look-back).
 - **Linkblog**: Your public page of links you've shared, each with what you had to say. See [Sharing and your linkblog](/guide/sharing-and-your-linkblog/).
 - **Recommend**: A one-tap, public "this is worth reading", with no note.
-- **Shared collection**: A collection on someone's Shelf that anyone can read along with. It shows who's reading along. See [Shared collections](/guide/shared-collections/).
+- **Shared collection**: A collection on someone's Shelf that anyone can open and add to their own. It shows the people who chose to say they're reading it. See [Shared collections](/guide/shared-collections/).

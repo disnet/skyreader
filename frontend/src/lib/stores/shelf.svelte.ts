@@ -47,11 +47,6 @@ const SHARED_CACHE_KEY = 'shelfShared';
 /** How many saves a collection holds (routes/shelf.ts MAX_ITEMS_PER_COLLECTION). */
 export const MAX_COLLECTION_ITEMS = 2000;
 
-/** "1 uploaded file stays" / "3 uploaded files stay", for a linked collection. */
-export function uploadsStay(n: number): string {
-  return n === 1 ? '1 uploaded file stays' : `${n.toLocaleString()} uploaded files stay`;
-}
-
 /** How many back-to-back syncs finish writing a big collection over there. */
 const MAX_SYNC_ROUNDS = 25;
 /** Waiting out a sync another request is running. */
@@ -71,8 +66,8 @@ function sortCollections(list: ShelfCollection[]): ShelfCollection[] {
 
 function createShelfStore() {
   let collections = $state<ShelfCollection[]>([]);
-  // Where the collections they read along with (stores/rooms.svelte.ts) lie among these.
-  // One not in it goes last, pinned.
+  // Other people's collections (stores/rooms.svelte.ts): which they've added, and where
+  // those on the Shelf lie among these. One not in it goes last, pinned.
   let shared = $state<ShelfSharedPlace[]>([]);
   let orderSend: Promise<unknown> = Promise.resolve();
   let loadedFor = $state<string | null>(null);
@@ -281,20 +276,43 @@ function createShelfStore() {
     return shared.find((s) => s.uri === uri) ?? { uri, position: null, pinned: true };
   }
 
-  /** Pin a collection read along with, by its at-uri. */
+  /** Pin someone else's collection, by its at-uri. */
   async function setSharedPinned(uri: string, pinned: boolean) {
     const place = placeOf(uri);
     if (place.pinned === pinned) return true;
     return mutate(
       () => (shared = [...shared.filter((s) => s.uri !== uri), { ...place, pinned }]),
-      () => api.pinShelfShared(uri, pinned),
+      () => api.setShelfShared(uri, { pinned }),
       pinned ? "Couldn't pin the collection" : "Couldn't unpin the collection"
     );
   }
 
-  /** They stopped reading along: the server has forgotten its place too. */
-  function forgetShared(uri: string) {
-    shared = shared.filter((s) => s.uri !== uri);
+  const without = (uri: string) => shared.filter((s) => s.uri !== uri);
+  const withAdded = (uri: string) => [...without(uri), { ...placeOf(uri), added: true }];
+
+  /** Put someone else's collection on the Shelf. Nobody else can see that. */
+  async function addShared(uri: string) {
+    // A load that's out would put back what it was.
+    if (inflight) await inflight;
+    return mutate(
+      () => (shared = withAdded(uri)),
+      () => api.setShelfShared(uri, { added: true }),
+      "Couldn't add it to your Shelf"
+    );
+  }
+
+  async function removeShared(uri: string) {
+    if (inflight) await inflight;
+    return mutate(
+      () => (shared = without(uri)),
+      () => api.removeShelfShared(uri),
+      "Couldn't take it off your Shelf"
+    );
+  }
+
+  /** They stopped showing they read it, and the server kept it here, or didn't. */
+  function noteHidden(uri: string, kept: boolean) {
+    shared = kept ? withAdded(uri) : without(uri);
     void persist();
   }
 
@@ -439,7 +457,7 @@ function createShelfStore() {
     );
   }
 
-  /** Put the collections in a new order, top first: ids, and at-uris of those read along with. */
+  /** Put the collections in a new order, top first: ids, and at-uris of other people's. */
   async function reorderCollections(order: string[]) {
     const index = new Map(order.map((id, i) => [id, i]));
     return mutate(
@@ -735,7 +753,9 @@ function createShelfStore() {
     },
     placeOf,
     setSharedPinned,
-    forgetShared,
+    addShared,
+    removeShared,
+    noteHidden,
     /** The collections are theirs as they are now, not a cached copy or none after a failure. */
     get known() {
       return loadedFor !== null;
