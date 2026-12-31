@@ -115,8 +115,10 @@
   let titles = $state<Record<string, string>>({});
 
   // Unfolded, look up the real titles of the links a save doesn't already name.
+  // Not a newsletter's (it has no address): the server fetches each page, and
+  // some of its links unsubscribe or sign in whoever does.
   $effect(() => {
-    if (!open || links.length === 0) return;
+    if (!open || links.length === 0 || !/^https?:\/\//i.test(url ?? '')) return;
     const urls = untrack(() =>
       links.map((l) => l.url).filter((u) => !savesStore.getByUrl(u)?.title)
     );

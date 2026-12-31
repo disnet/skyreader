@@ -5,15 +5,22 @@ import LinkContextMenu from './LinkContextMenu.svelte';
 import { savesStore } from '$lib/stores/saves.svelte';
 import { toastStore } from '$lib/stores/toast.svelte';
 import type { DeskEntry } from '$lib/utils/desk';
+import { forgetPageTitles } from '$lib/utils/pageTitles';
 
 const authState = { signedIn: true };
 const openFor = vi.fn();
 const savedUrls = new Set<string>();
 const openPicker = vi.fn();
 const memberships = vi.fn();
+const pageTitles = vi.fn((_urls: string[]): Promise<unknown> =>
+  Promise.resolve({ titles: {}, pending: false })
+);
 const scopeStatus = vi.fn(() => Promise.resolve({ scopeStatus: { semble: true, margin: true } }));
 // Reactive, as the store's rows are: the panel picks the save up when it lands.
-const savedRows = new SvelteMap<string, { rkey: string; url: string; uri?: string }>();
+const savedRows = new SvelteMap<
+  string,
+  { rkey: string; url: string; uri?: string; title?: string }
+>();
 // The Desk's rows, by key: reactive, as the store's are.
 type DeskRow = { key: string; source: string; progressKeys?: string[] };
 const deskRows = new SvelteMap<string, DeskRow>();
@@ -124,6 +131,7 @@ vi.mock('$lib/services/api', () => ({
   api: {
     getIntegrationMemberships: (...args: unknown[]) => memberships(...args),
     getIntegrationStatus: () => scopeStatus(),
+    pageTitles: (urls: string[]) => pageTitles(urls),
   },
 }));
 
@@ -138,6 +146,8 @@ describe('LinkContextMenu', () => {
     savedUrls.clear();
     openPicker.mockReset();
     memberships.mockReset();
+    pageTitles.mockReset();
+    forgetPageTitles();
     vi.mocked(toastStore.update).mockClear();
     vi.mocked(toastStore.add).mockClear();
     vi.mocked(savesStore.saveFromUrl).mockClear();
@@ -186,6 +196,70 @@ describe('LinkContextMenu', () => {
     expect(document.querySelector('.link-host')?.textContent).toContain('example.com');
     expect(document.querySelector('.link-host')?.textContent).not.toContain('www.');
     expect(document.querySelector('.link-label')?.textContent).toBe('Why reading adds up');
+  });
+
+  const savedFrom = { url: 'https://example.com/the-article' };
+  const shownTitle = () => document.querySelector('.link-label')?.textContent;
+
+  it("shows the page's own title once it's read, and passes it on", async () => {
+    const url = 'https://example.com/post/1';
+    let answer!: (a: unknown) => void;
+    pageTitles.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+    open(url, 'useful post today', { savedFrom });
+    // The link's words stand in, with room kept for a longer title.
+    expect(shownTitle()).toBe('useful post today');
+    expect(document.querySelector('.link-label.two-lines')).not.toBeNull();
+    expect(pageTitles).toHaveBeenCalledWith([url]);
+
+    answer({ titles: { [url]: 'The Real Title' }, pending: false });
+    await vi.waitFor(() => expect(shownTitle()).toBe('The Real Title'));
+    item('Save to Semble')!.click();
+    expect(openPicker).toHaveBeenLastCalledWith('semble', { url, title: 'The Real Title' });
+    unmount(component!);
+
+    // Known from then on: there at once, and not asked for again.
+    open(url, 'useful post today', { savedFrom });
+    expect(shownTitle()).toBe('The Real Title');
+    expect(document.querySelector('.link-label.two-lines')).toBeNull();
+    expect(pageTitles).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows a saved link's title without asking", () => {
+    const url = 'https://example.com/post/1';
+    savedUrls.add(url);
+    savedRows.set(url, { rkey: 'r1', url, title: 'Bread &amp; Roses' });
+    open(url, 'useful post today', { savedFrom });
+    expect(shownTitle()).toBe('Bread & Roses');
+    expect(pageTitles).not.toHaveBeenCalled();
+  });
+
+  it('keeps the link text when the page names no title', async () => {
+    pageTitles.mockResolvedValue({ titles: {}, pending: false });
+    open('https://example.com/post/1', 'useful post today', { savedFrom });
+    await vi.waitFor(() => expect(pageTitles).toHaveBeenCalled());
+    await Promise.resolve();
+    flushSync();
+    expect(shownTitle()).toBe('useful post today');
+  });
+
+  it("doesn't have a newsletter's links fetched", () => {
+    open('https://list.example/unsubscribe?u=1', 'Unsubscribe', { savedFrom: { url: '' } });
+    expect(shownTitle()).toBe('Unsubscribe');
+    expect(pageTitles).not.toHaveBeenCalled();
+  });
+
+  it("doesn't take a save's address for its title", () => {
+    const url = 'https://www.example.com/post/1';
+    savedUrls.add(url);
+    savedRows.set(url, { rkey: 'r1', url, title: 'example.com/post/1' });
+    open(url, 'useful post today', { savedFrom });
+    expect(shownTitle()).toBe('useful post today');
+    expect(pageTitles).toHaveBeenCalledWith([url]);
+  });
+
+  it('asks for no title for a link that is not a web page', () => {
+    open('mailto:someone@example.com', 'Email me', { savedFrom });
+    expect(pageTitles).not.toHaveBeenCalled();
   });
 
   it('shows the raw path when it cannot be decoded', () => {
@@ -458,7 +532,7 @@ describe('LinkContextMenu', () => {
     const order = Array.from(document.querySelectorAll('.menu-item')).map(
       (b) => b.getAttribute('aria-label') ?? b.textContent?.trim()
     );
-    const desk = order.indexOf('Add to Desk');
+    const desk = order.indexOf('Pin to your Desk');
     expect(desk).toBeGreaterThanOrEqual(0);
     expect(order[desk + 1]).toBe('Connect on Semble…');
     item('Connect on Semble…')!.click();
@@ -501,21 +575,21 @@ describe('LinkContextMenu', () => {
     expect(item('Connect on Semble')).toBeUndefined();
   });
 
-  describe('Add to Desk', () => {
+  describe('Pin to your Desk', () => {
     const url = 'https://www.example.com/post/1';
 
     it('puts a saved link on the Desk under its save key', () => {
       savedUrls.add(url);
       savedRows.set(url, { rkey: 'r1', url, uri: 'at://did:plc:reader/saved/r1' });
       const onClose = open(url);
-      item('Add to Desk')!.click();
+      item('Pin to your Desk')!.click();
       expect(savesStore.saveFromUrl).not.toHaveBeenCalled();
       expect(deskAdd).toHaveBeenCalledWith(
         expect.objectContaining({ key: 'at://did:plc:reader/saved/r1', source: 'example.com' }),
         undefined
       );
       expect(onClose).toHaveBeenCalledTimes(1);
-      expect(toastStore.update).toHaveBeenLastCalledWith('toast', 'success', 'Added to your Desk');
+      expect(toastStore.update).toHaveBeenLastCalledWith('toast', 'success', 'Pinned to your Desk');
     });
 
     it('saves an unsaved link first, then puts it on the Desk', async () => {
@@ -524,10 +598,10 @@ describe('LinkContextMenu', () => {
         return Promise.resolve({ url } as never);
       });
       const onClose = openThrowing(url);
-      item('Add to Desk')!.click();
+      item('Pin to your Desk')!.click();
       // The menu goes at once; the toast follows the save.
       expect(onClose).toHaveBeenCalledTimes(1);
-      expect(toastStore.add).toHaveBeenLastCalledWith('Saving to your Desk…', 'home');
+      expect(toastStore.add).toHaveBeenLastCalledWith('Saving, then pinning to your Desk…', 'home');
       expect(savesStore.saveFromUrl).toHaveBeenLastCalledWith(url, {
         title: 'A long enough link title',
       });
@@ -535,7 +609,7 @@ describe('LinkContextMenu', () => {
         expect(toastStore.update).toHaveBeenLastCalledWith(
           'toast',
           'success',
-          'Saved and added to your Desk',
+          'Saved and pinned to your Desk',
           undefined
         )
       );
@@ -548,7 +622,7 @@ describe('LinkContextMenu', () => {
     it('puts nothing on the Desk when the save fails', async () => {
       vi.mocked(savesStore.saveFromUrl).mockImplementation(() => Promise.reject(new Error('x')));
       open(url);
-      item('Add to Desk')!.click();
+      item('Pin to your Desk')!.click();
       await vi.waitFor(() =>
         expect(toastStore.update).toHaveBeenLastCalledWith(
           'toast',
@@ -571,7 +645,7 @@ describe('LinkContextMenu', () => {
         )
       );
       open(url);
-      item('Add to Desk')!.click();
+      item('Pin to your Desk')!.click();
       await vi.waitFor(() =>
         expect(toastStore.update).toHaveBeenLastCalledWith(
           'toast',
@@ -589,9 +663,9 @@ describe('LinkContextMenu', () => {
       savedRows.set(url, { rkey: 'r1', url, uri: key });
       deskRows.set(key, { key, source: 'example.com' });
       const onClose = open(url);
-      const row = item('On your Desk')!;
+      const row = item('Pinned to your Desk')!;
       expect(row.classList.contains('done')).toBe(true);
-      expect(item('Add to Desk')).toBeUndefined();
+      expect(item('Pin to your Desk')).toBeUndefined();
       row.click();
       expect(deskRemove).toHaveBeenCalledWith(key);
       expect(onClose).toHaveBeenCalledTimes(1);
@@ -603,7 +677,7 @@ describe('LinkContextMenu', () => {
       savedRows.set(url, { rkey: 'r1', url, uri: 'at://did:plc:reader/saved/r1' });
       const deskAfter = { key: 'k3', title: 'K3', source: '', progressKeys: ['k3'] };
       open(url, undefined, { deskAfter });
-      item('Add to Desk')!.click();
+      item('Pin to your Desk')!.click();
       expect(deskAdd).toHaveBeenCalledWith(
         expect.objectContaining({ key: 'at://did:plc:reader/saved/r1' }),
         deskAfter
@@ -634,14 +708,14 @@ describe('LinkContextMenu', () => {
       unmount(component!);
       document.body.innerHTML = '';
       open(url);
-      item('Add to Desk')!.click();
+      item('Pin to your Desk')!.click();
       expect(savesStore.saveFromUrl).toHaveBeenCalledTimes(1);
       land();
       await vi.waitFor(() =>
         expect(toastStore.update).toHaveBeenCalledWith(
           'toast',
           'success',
-          'Saved and added to your Desk',
+          'Saved and pinned to your Desk',
           undefined
         )
       );
@@ -661,14 +735,14 @@ describe('LinkContextMenu', () => {
       } as never);
       deskRows.set('feed-guid', { key: 'feed-guid', source: 'A feed' });
       open(url);
-      item('On your Desk')!.click();
+      item('Pinned to your Desk')!.click();
       expect(deskRemove).toHaveBeenCalledWith('feed-guid');
       expect(deskAdd).not.toHaveBeenCalled();
     });
 
     it('is not offered for a non-web link', () => {
       open('mailto:someone@example.com', 'Email me');
-      expect(item('Add to Desk')).toBeUndefined();
+      expect(item('Pin to your Desk')).toBeUndefined();
     });
   });
 });
