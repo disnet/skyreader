@@ -202,4 +202,27 @@ describe('QuickCollect', () => {
     await settle();
     expect(shelfStore.removeItem).toHaveBeenCalledWith('c2', 'r1');
   });
+
+  it('lists the pinned first, then the ones used last, then the others', () => {
+    rows.set(URL_, SAVE);
+    const few = shelfStore.collections;
+    const of = (id: string, createdAt: number, pinned = false) =>
+      ({ id, name: `Named ${id}`, createdAt, pinned, items: [] }) as any;
+    const many = [of('a', 1), of('b', 9, true), of('c', 2), of('d', 5), of('e', 4), of('f', 3)];
+    Object.assign(shelfStore, { collections: [...many, of('g', 1, true)] });
+    const names = () => options().map((o) => o.querySelector('.name')!.textContent!.slice(-1));
+    try {
+      open();
+      expect(names().join('')).toBe('bgdefac');
+      expect([...document.querySelectorAll('.group')].map((g) => g.textContent)).toEqual([
+        'Pinned',
+        'Used last',
+        'Others',
+      ]);
+      type('named');
+      expect(names().slice(0, 2)).toEqual(['b', 'g']);
+    } finally {
+      Object.assign(shelfStore, { collections: few });
+    }
+  });
 });

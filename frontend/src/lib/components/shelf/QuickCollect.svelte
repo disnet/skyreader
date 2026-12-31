@@ -49,26 +49,36 @@
   $effect(() => {
     if (!shelfStore.ready || recentIds.length > 0) return;
     if (shelfStore.collections.length < LAST_USED_AT) return;
-    recentIds = untrack(() => lastUsed(shelfStore.collections, LAST_USED).map((c) => c.id));
+    recentIds = untrack(() =>
+      lastUsed(
+        shelfStore.collections.filter((c) => !c.pinned),
+        LAST_USED
+      ).map((c) => c.id)
+    );
   });
 
   let q = $derived(query.trim().toLowerCase());
+  // Pinned first, as on the Shelf. In groups once some are set apart as used last.
+  let pinned = $derived(
+    q || recentIds.length === 0 ? [] : shelfStore.collections.filter((c) => c.pinned)
+  );
   let recent = $derived(
     q
       ? []
       : recentIds.flatMap((id) => {
           const c = shelfStore.collections.find((c) => c.id === id);
-          return c ? [c] : [];
+          return c && !c.pinned ? [c] : [];
         })
   );
   let others = $derived.by(() => {
-    if (!q) return pinnedFirst(shelfStore.collections.filter((c) => !recentIds.includes(c.id)));
+    const set = [...pinned, ...recent];
+    if (!q) return pinnedFirst(shelfStore.collections.filter((c) => !set.includes(c)));
     const starts = (c: ShelfCollection) => (c.name.toLowerCase().startsWith(q) ? 0 : 1);
-    return shelfStore.collections
+    return pinnedFirst(shelfStore.collections)
       .filter((c) => c.name.toLowerCase().includes(q))
       .sort((a, b) => starts(a) - starts(b));
   });
-  let rows = $derived([...recent, ...others]);
+  let rows = $derived([...pinned, ...recent, ...others]);
   let canMake = $derived(
     q !== '' &&
       !shelfStore.loading &&
@@ -263,12 +273,14 @@
     aria-label="Collections"
     aria-multiselectable="true"
   >
+    {#if pinned.length > 0}<div class="group" role="presentation">Pinned</div>{/if}
+    {#each pinned as c, i (c.id)}{@render option(c, i)}{/each}
     {#if recent.length > 0}<div class="group" role="presentation">Used last</div>{/if}
-    {#each recent as c, i (c.id)}{@render option(c, i)}{/each}
+    {#each recent as c, i (c.id)}{@render option(c, pinned.length + i)}{/each}
     {#if recent.length > 0 && others.length > 0}
-      <div class="group" role="presentation">All</div>
+      <div class="group" role="presentation">Others</div>
     {/if}
-    {#each others as c, i (c.id)}{@render option(c, recent.length + i)}{/each}
+    {#each others as c, i (c.id)}{@render option(c, pinned.length + recent.length + i)}{/each}
     {#if canMake}
       <!-- svelte-ignore a11y_click_events_have_key_events -->
       <div
