@@ -140,6 +140,11 @@ test.describe('A place beside the page', () => {
     await expect(
       reader(page).locator('.reader-body p', { hasText: 'Paragraph 30 of' })
     ).toBeInViewport();
+
+    // The bar's Shelf is its collections again.
+    await place(page, 'Queue').click();
+    await place(page, 'Shelf').click();
+    await expect(row(page, /^Rivers/)).toBeVisible();
   });
 
   test('a post opened from the list in Feeds brings the list along', async ({

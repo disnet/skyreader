@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
   import { formatReadingWhen, readingIndexAt, readingName } from '$lib/utils/readings';
   import { marginPublishQueue } from '$lib/stores/marginPublishQueue.svelte';
   import { appScrollTo } from '$lib/utils/appScroll';
@@ -36,7 +35,6 @@
   import { mobileStore } from '$lib/stores/mediaQuery.svelte';
   import { subscriptionsStore } from '$lib/stores/subscriptions.svelte';
   import { preferences } from '$lib/stores/preferences.svelte';
-  import { shelfSide } from '$lib/stores/shelfSide.svelte';
   import {
     saveHighlightToMargin,
     deleteHighlight,
@@ -59,9 +57,6 @@
     type HighlightSource,
   } from '$lib/utils/highlightSource';
   import { useReaderStack } from '$lib/hooks/useReaderStack.svelte';
-
-  // The bar's Shelf goes back to the highlights these are from.
-  onMount(() => shelfSide.set('highlights'));
 
   $effect(() => {
     viewTitleStore.set('Look back');

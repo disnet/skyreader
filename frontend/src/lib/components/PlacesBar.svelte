@@ -10,7 +10,6 @@
   import { toastStore } from '$lib/stores/toast.svelte';
   import { searchStore } from '$lib/stores/search.svelte';
   import { useNewInFeeds } from '$lib/hooks/useNewInFeeds.svelte';
-  import { shelfSide } from '$lib/stores/shelfSide.svelte';
   import { PLACES, placeFor, type Place } from '$lib/utils/newDesign';
 
   let current = $derived(placeFor($page.url));
@@ -36,7 +35,7 @@
         class="place"
         class:lit={toastStore.hangsFrom === place}
         data-place={place}
-        href={place === 'shelf' ? shelfSide.href : href}
+        {href}
         aria-current={current === place && !(besideStore.offered && besideStore.place)
           ? 'page'
           : undefined}

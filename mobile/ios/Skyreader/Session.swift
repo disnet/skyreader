@@ -62,7 +62,6 @@ final class Session {
       if CommandLine.arguments.contains("--sample-library") {
         UserDefaults.standard.removeObject(forKey: "home")
         UserDefaults.standard.removeObject(forKey: "feeds.longList")
-        UserDefaults.standard.removeObject(forKey: ShelfSide.key)
         RecentSearches.clear()
         let sample = SampleServer()
         let client = SkyreaderClient(baseURL: Server.local.url, transport: sample)

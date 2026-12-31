@@ -14,7 +14,6 @@
   import { newDesign } from '$lib/stores/newDesign.svelte';
   import { useNewInFeeds } from '$lib/hooks/useNewInFeeds.svelte';
   import { PLACES, placeFor } from '$lib/utils/newDesign';
-  import { shelfSide } from '$lib/stores/shelfSide.svelte';
   import { bottomRail } from '$lib/stores/bottomRail.svelte';
   import { bottomBarInset } from '$lib/stores/bottomBarInset.svelte';
 
@@ -113,8 +112,7 @@
     bind:clientHeight={barHeight}
   >
     <nav class="places" aria-label="Places">
-      {#each PLACES as { place, label, href: front, icon } (place)}
-        {@const href = place === 'shelf' ? shelfSide.href : front}
+      {#each PLACES as { place, label, href, icon } (place)}
         <a
           {href}
           class:lit={toastStore.hangsFrom === place}

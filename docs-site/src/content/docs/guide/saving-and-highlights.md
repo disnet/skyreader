@@ -197,7 +197,7 @@ Click a highlight in the reader and choose **Share**, then **Connect on Semble**
 
 ## Your highlights
 
-Every highlight you make is on your **Shelf**. Open **Shelf** and choose **Highlights** at the top, beside **Collections**; next time, the Shelf opens on whichever you left. There's a card for each article. Choose an article's title to open it.
+Every highlight you make is on your **Shelf**. Open **Shelf** and choose **Highlights** at the top, beside **Collections**. There's a card for each article. Choose an article's title to open it.
 
 Each passage is there to read, marked in yellow, with your note under it. Choose one to see the rest of a long passage, with its tags and buttons, and again to close it. **Expand all** opens them all at once. Highlights you've pinned are also on a shelf of their own at the top.
 

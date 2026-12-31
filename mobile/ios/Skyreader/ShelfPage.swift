@@ -1,10 +1,8 @@
 import SkyreaderKit
 import SwiftUI
 
-/// Its two sides, by what they're called. It opens at the one it was left at.
+/// Its two sides, by what they're called. It opens at its collections.
 enum ShelfSide: String, CaseIterable {
-  static let key = "shelf-side"
-
   case collections = "Collections"
   case highlights = "Highlights"
 }
@@ -21,7 +19,7 @@ struct ShelfPage: View {
   /// How often each has been asked for so far: the page comes back without being asked again.
   @State private var timesDoneShown = 0
   @State private var timesHighlightsShown = 0
-  @AppStorage(ShelfSide.key) private var side = ShelfSide.collections
+  @Binding var side: ShelfSide
   @Environment(LibraryPrompts.self) private var prompts
   /// Two across on a phone, and one when the text is very large.
   @ScaledMetric(relativeTo: .headline) private var width = 140.0

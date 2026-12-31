@@ -36,7 +36,6 @@
   import ShelfCollectionNav from './ShelfCollectionNav.svelte';
   import ShelfPiles from './ShelfPiles.svelte';
   import ShelfSwitch from './ShelfSwitch.svelte';
-  import { shelfSide } from '$lib/stores/shelfSide.svelte';
   import NewCollection from './NewCollection.svelte';
   import ReadAlong from './ReadAlong.svelte';
   import SharedHead from './SharedHead.svelte';
@@ -253,11 +252,6 @@
     kind = 'all';
     sortChoice = null;
     untrack(() => librarySelection.end());
-  });
-
-  // Again once a page read over it closes: the list beside that has both sides.
-  $effect(() => {
-    if (!readerItem) shelfSide.set('collections');
   });
 
   // Leaving the Shelf ends the selection, so the Queue doesn't open in it.

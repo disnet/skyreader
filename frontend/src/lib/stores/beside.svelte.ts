@@ -1,6 +1,7 @@
 import type { Place } from '$lib/utils/newDesign';
 
 export type BesidePlace = Exclude<Place, 'home'>;
+export type ShelfSide = 'collections' | 'highlights';
 
 /**
  * The place standing beside the page being read, as a narrow list (the new
@@ -9,6 +10,7 @@ export type BesidePlace = Exclude<Place, 'home'>;
  */
 function createBesideStore() {
   let place = $state<BesidePlace | null>(null);
+  let shelfSide = $state<ShelfSide>('collections');
   let offered = $state(false);
   let listUnder = $state(false);
 
@@ -29,10 +31,19 @@ function createBesideStore() {
     setListUnder(to: boolean) {
       listUnder = to;
     },
+    /** Which side of the Shelf its list shows. Its collections, each time it opens. */
+    get shelfSide() {
+      return shelfSide;
+    },
+    showShelf(side: ShelfSide) {
+      shelfSide = side;
+    },
     open(to: BesidePlace) {
+      shelfSide = 'collections';
       place = to;
     },
     toggle(to: BesidePlace) {
+      shelfSide = 'collections';
       place = place === to ? null : to;
     },
     close() {
