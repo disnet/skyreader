@@ -99,3 +99,40 @@ test.describe('Limit notice', () => {
     await expect(notice.getByRole('link', { name: 'Become a Supporter' })).toHaveCount(0);
   });
 });
+
+test.describe('Supporter page', () => {
+  test('offers a free reader the features that send them there', async ({ authedPage }) => {
+    await authedPage.goto('/supporter');
+    const list = authedPage.locator('.plan-features');
+    for (const name of ['AI apps', 'Obsidian and Zotero sync', 'Newsletters by email', 'PDFs']) {
+      await expect(list).toContainText(name);
+    }
+    await expect(authedPage.getByRole('heading', { level: 1 })).toHaveText('Become a Supporter');
+  });
+
+  test('after paying: first steps, and the way back', async ({ authedPage: page }) => {
+    await page.goto('/settings/library');
+    // A navigation within the app, as every limit's link is.
+    await page.getByRole('button', { name: 'Account and more' }).click();
+    await page.getByRole('link', { name: 'Become a Supporter' }).click();
+    await expect(page).toHaveURL(/\/supporter$/);
+
+    await page.route('**/api/auth/me', async (route) => {
+      const user = await (await route.fetch()).json();
+      await route.fulfill({
+        json: { ...user, tier: 'supporter', tierSource: 'polar_subscription' },
+      });
+    });
+    await page.goto('/supporter?checkout=success');
+
+    await expect(page.getByRole('heading', { name: 'Start here' })).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(page.getByRole('link', { name: 'Get your address' })).toHaveAttribute(
+      'href',
+      '/settings/newsletters'
+    );
+    await page.getByRole('link', { name: 'Back to where you were' }).click();
+    await expect(page).toHaveURL(/\/settings\/library$/);
+  });
+});

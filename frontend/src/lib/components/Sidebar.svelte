@@ -699,7 +699,7 @@
           onclick={() => sidebarStore.closeMobile()}
         >
           <span class="nav-icon"><Icon name="heart" /></span>
-          <span class="nav-label">Support Skyreader</span>
+          <span class="nav-label">Become a Supporter</span>
         </a>
       {/if}
 

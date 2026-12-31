@@ -1,5 +1,7 @@
 import { api } from '$lib/services/api';
 import type { SaveWatch, SavedItem, WatchRefusal } from '$lib/types';
+import { supporterLimits } from '$lib/constants/tierLimits';
+import { supporterAction } from '$lib/services/upgrade';
 import { auth } from './auth.svelte';
 import { syncStore } from './sync.svelte';
 import { toastStore } from './toast.svelte';
@@ -31,10 +33,17 @@ function sameWatches(a: Map<string, SaveWatch>, b: Map<string, SaveWatch>): bool
 }
 
 /** What the reader is told when a save can't be watched. */
-export function refusalMessage(reason: WatchRefusal, limit: number, count = 1): string {
+export function refusalMessage(
+  reason: WatchRefusal,
+  limit: number,
+  count = 1,
+  canUpgrade = false
+): string {
   switch (reason) {
     case 'limit':
-      return `You can watch ${limit} saves on your plan. Stop watching one to watch another.`;
+      return canUpgrade
+        ? `You can watch ${limit} saves at once. Supporters can watch ${supporterLimits.watchedSaves}.`
+        : `You can watch ${limit.toLocaleString()} saves at once. Stop watching one to watch another.`;
     case 'no_url':
       return count === 1
         ? 'An uploaded file has no page to watch.'
@@ -163,7 +172,13 @@ function createSavedWatchesStore() {
       const reasons = new Map<WatchRefusal, number>();
       for (const { reason } of res.refused) reasons.set(reason, (reasons.get(reason) ?? 0) + 1);
       const [reason, count] = [...reasons.entries()].sort((a, b) => b[1] - a[1])[0];
-      toastStore.update(toastStore.add(refusalMessage(reason, res.limit, count)), 'error');
+      const way = reason === 'limit' ? supporterAction() : undefined;
+      toastStore.update(
+        toastStore.add(refusalMessage(reason, res.limit, count, Boolean(way))),
+        'error',
+        undefined,
+        way
+      );
       if (res.watched.length > 0) void load(true);
     } catch (e) {
       console.error('[savedWatches] Failed to update:', e);

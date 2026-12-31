@@ -112,6 +112,7 @@ interface SavedRow {
   saved_from_url: string | null;
   saved_from_title: string | null;
   original_url?: string | null;
+  imported_from?: string | null;
   doi?: string | null;
 }
 
@@ -1434,7 +1435,7 @@ export async function handleGetSaved(
     const result = await env.DB.prepare(
       `SELECT id, rkey, record_uri, url, title, author, description, content_type, domain, image,
               word_count, published_at, saved_at, created_at, source, item_guid, updated_at,
-              saved_from_url, saved_from_title, doi, original_url
+              saved_from_url, saved_from_title, doi, original_url, imported_from
        FROM saved_articles WHERE ${where} ORDER BY saved_at DESC, id DESC LIMIT ?`
     )
       .bind(...bindings)
@@ -1489,6 +1490,8 @@ function rowToListItem(row: Omit<SavedRow, 'content' | 'user_did'>) {
     savedFromTitle: row.saved_from_title ?? null,
     // The tracking link it was saved from, so that link still reads as saved.
     originalUrl: row.original_url ?? null,
+    // Brought from another app, so not counted against the monthly saves.
+    importedFrom: row.imported_from ?? null,
     // Tells a paper's versions apart (the frontend's utils/paperVersions.ts).
     doi: row.doi ?? null,
   };
@@ -1600,7 +1603,7 @@ export async function handleGetSavedUpdates(request: Request, env: Env): Promise
     const result = await env.DB.prepare(
       `SELECT id, rkey, record_uri, url, title, author, description, content_type, domain, image,
               word_count, published_at, saved_at, created_at, source, item_guid, updated_at,
-              saved_from_url, saved_from_title, doi, original_url
+              saved_from_url, saved_from_title, doi, original_url, imported_from
        FROM saved_articles
        WHERE user_did = ? AND updated_at IS NOT NULL
          AND (updated_at > ? OR (updated_at = ? AND id > ?))

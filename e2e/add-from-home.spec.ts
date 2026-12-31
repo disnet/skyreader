@@ -297,6 +297,35 @@ test.describe('Add to Skyreader', () => {
     await add(page).getByRole('button', { name: 'Save to Queue' }).click();
     await expect(page.getByText(/Saved the link only/)).toBeVisible({ timeout: 15_000 });
   });
+
+  // It would use up a save and keep only the link, so the card says so first, even
+  // to someone who pressed Enter before the address was looked at.
+  test('a PDF on the free plan says what it needs before saving', async ({ authedPage: page }) => {
+    let saves = 0;
+    page.on('request', (r) => {
+      if (r.method() === 'POST' && new URL(r.url()).pathname === '/api/saved') saves++;
+    });
+    await page.route('**/api/extract', (route) =>
+      route.fulfill({
+        status: 422,
+        json: { error: 'A Supporter feature.', pdf: true, code: 'upgrade_required' },
+      })
+    );
+    await page.goto('/feeds');
+    await openAdd(page);
+    await addField(page).fill('https://example.com/paper.pdf');
+    await addField(page).press('Enter');
+    await expect(add(page).getByText(/Reading PDFs here comes with Supporter/)).toBeVisible();
+    await expect(add(page).getByRole('link', { name: 'Become a Supporter' })).toBeVisible();
+    await expect(add(page).getByRole('button', { name: 'Read now' })).toHaveCount(0);
+    expect(saves).toBe(0);
+
+    await add(page).getByRole('button', { name: 'Save the link' }).click();
+    const toast = page.getByText(/Saved the link only/);
+    await expect(toast).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('link', { name: 'Become a Supporter' }).last()).toBeVisible();
+    expect(saves).toBe(1);
+  });
 });
 
 test('Add and Find on a phone', async ({ authedPage, testUser }) => {

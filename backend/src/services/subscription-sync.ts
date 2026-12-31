@@ -1264,9 +1264,8 @@ export async function syncSubscriptions(
         count: parkedOnPull,
         limit: maxSubscriptions,
         message:
-          `${parkedOnPull} feed${parkedOnPull === 1 ? '' : 's'} over your plan's active limit of ${maxSubscriptions} ` +
-          `${parkedOnPull === 1 ? 'was' : 'were'} parked, still saved to your account and just not shown. ` +
-          `Reactivate from Manage feeds.`,
+          `${parkedOnPull} feed${parkedOnPull === 1 ? ' was' : 's were'} parked, kept but not shown. ` +
+          `Your plan shows ${maxSubscriptions} at a time.`,
       });
     }
 
@@ -1277,9 +1276,9 @@ export async function syncSubscriptions(
         count: droppedOverCap,
         limit: maxMirrored,
         message:
-          `${droppedOverCap} feed${droppedOverCap === 1 ? '' : 's'} over your plan's mirror limit of ${maxMirrored} ` +
-          `${droppedOverCap === 1 ? 'was' : 'were'} not synced to this device. ` +
-          `${droppedOverCap === 1 ? 'It is' : 'They are'} still on your PDS.`,
+          `${droppedOverCap} feed${droppedOverCap === 1 ? " wasn't" : "s weren't"} brought in. ` +
+          `Your plan has room for ${maxMirrored} in all, active and parked. ` +
+          `${droppedOverCap === 1 ? "It's" : "They're"} still in your Atmosphere account.`,
       });
     }
 

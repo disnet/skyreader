@@ -4,10 +4,17 @@
   import { onDestroy, untrack } from 'svelte';
   import { goto } from '$app/navigation';
   import LimitNotice from '$lib/components/LimitNotice.svelte';
-  import { ExtractionBlockedError, ScopeUpgradeError, UrlSaveLimitError } from '$lib/services/api';
+  import {
+    ExtractionBlockedError,
+    PdfExtractionError,
+    ScopeUpgradeError,
+    UrlSaveLimitError,
+  } from '$lib/services/api';
   import { extractArticle, type ExtractedArticle } from '$lib/services/extract';
   import { grantPermissions, permissionMessage, permissionToast } from '$lib/services/permissions';
   import { saidSaved, tellIfPublic } from '$lib/services/publicSave';
+  import { failedSaveAction, supporterAction } from '$lib/services/upgrade';
+  import { auth } from '$lib/stores/auth.svelte';
   import { savesStore } from '$lib/stores/saves.svelte';
   import { sidebarStore } from '$lib/stores/sidebar.svelte';
   import { syncStore } from '$lib/stores/sync.svelte';
@@ -19,7 +26,6 @@
   import {
     blockedSaveAction,
     BLOCKED_SAVE_LINE,
-    extensionCanHelp,
     failedSaveLine,
     hasReadableContent,
     isFailedSaveBody,
@@ -43,8 +49,10 @@
   // and the proxy keeps what it fetched for the save.
   let page = $state.raw<ExtractedArticle | null>(null);
   let trouble = $state<string | null>(null);
+  // A file this reader's plan can't open: saving it keeps only the link.
+  let locked = $state<'PDF' | 'EPUB' | null>(null);
   let looking = $state(false);
-  let look: Promise<unknown> = Promise.resolve();
+  let look: Promise<void> | null = null;
 
   let asked: string | null = null;
   let busy = $state<'read' | 'save' | null>(null);
@@ -58,33 +66,36 @@
   let wanted = $derived(input.kind === 'link' ? input.url : null);
   $effect(() => {
     const address = wanted;
-    page = trouble = error = limit = permission = null;
+    page = trouble = locked = error = limit = permission = null;
     looking = false;
-    look = Promise.resolve();
+    look = null;
     if (!address || !syncStore.isOnline || untrack(() => known)) return;
     looking = true;
-    let stale = false;
     // A typed address is looked at once it stops changing.
     const timer = setTimeout(() => {
       // Being saved already, which looks for itself.
       if (busy && asked === address) return void (looking = false);
-      look = extractArticle(address).then(
-        (found) => {
-          if (!stale) page = found;
-        },
-        (err) => {
-          if (!stale) trouble = err instanceof ExtractionBlockedError ? BLOCKED_SAVE_LINE : null;
-        }
-      );
-      void look.then(() => {
-        if (!stale) looking = false;
+      void lookAt(address).then(() => {
+        if (address === wanted) looking = false;
       });
     }, 300);
-    return () => {
-      stale = true;
-      clearTimeout(timer);
-    };
+    return () => clearTimeout(timer);
   });
+
+  function lookAt(address: string): Promise<void> {
+    return (look = extractArticle(address).then(
+      (found) => {
+        if (address === wanted) page = found;
+      },
+      (err) => {
+        if (address !== wanted) return;
+        if (err instanceof ExtractionBlockedError) trouble = BLOCKED_SAVE_LINE;
+        else if (err instanceof PdfExtractionError && err.upgradeRequired) {
+          locked = err.format === 'epub' ? 'EPUB' : 'PDF';
+        }
+      }
+    ));
+  }
 
   let title = $derived(known ? known.title || known.url : page?.title);
   let words = $derived(known ? known.wordCount : page?.wordCount);
@@ -118,9 +129,10 @@
       toastStore.add(line, 'queue'),
       save.url,
       line,
-      save.fetchFailed && extensionCanHelp(save.fetchFailed)
-        ? blockedSaveAction()
-        : { label: 'Read', run: () => void open(save) }
+      (save.fetchFailed && failedSaveAction(save.fetchFailed)) || {
+        label: 'Read',
+        run: () => void open(save),
+      }
     );
   }
 
@@ -128,10 +140,17 @@
     if (busy || !url) return;
     const address = (asked = url);
     busy = what;
+    const told = locked;
     error = limit = permission = null;
     try {
       const here = await alreadyHere();
-      if (!here) await look;
+      if (!here) {
+        // Asked for before it was looked at: only a free reader's file has a
+        // reason to wait for that.
+        await (look ?? (auth.user?.limits?.pdfSaves ? null : lookAt(address)));
+        // Said here first, as it would use up a save and keep only the link.
+        if (locked && !told && !gone && address === url) return;
+      }
       const save = here ?? (await savesStore.saveFromUrl(address));
       // Put away, or on to another address, while it saved: don't open it over that.
       const left = gone || address !== url;
@@ -149,7 +168,12 @@
           const { message, action } = permissionToast(err);
           toastStore.update(toast, 'error', message, action);
         } else if (err instanceof UrlSaveLimitError) {
-          toastStore.update(toast, 'error', saveLimitLine(err.limit, err.resetsAt));
+          toastStore.update(
+            toast,
+            'error',
+            saveLimitLine(err.limit, err.resetsAt),
+            supporterAction()
+          );
         } else toastStore.update(toast, 'error', "That link couldn't be saved");
       } else if (err instanceof UrlSaveLimitError) {
         limit = { limit: err.limit, resetsAt: err.resetsAt };
@@ -173,6 +197,7 @@
   /** Enter in the field does the card's first button. */
   export function first() {
     if (input.kind !== 'link') follow();
+    else if (locked && !known) void goto('/supporter');
     else if (syncStore.isOnline || known) void act('read');
   }
 </script>
@@ -192,6 +217,10 @@
     {#if trouble}
       {@const way = blockedSaveAction()}
       <p class="note">{trouble} You can still save the link. {way.hint}</p>
+    {:else if locked && !known}
+      <p class="note">
+        Reading {locked}s here comes with Supporter. Without it, only the link is saved.
+      </p>
     {/if}
   {/if}
 
@@ -216,6 +245,8 @@
     <div class="acts">
       {#if input.kind !== 'link'}
         <button type="button" class="main" onclick={follow} disabled={!!busy}>Follow</button>
+      {:else if locked && !known}
+        <a class="main" href="/supporter" onclick={() => onclose(false)}>Become a Supporter</a>
       {:else}
         <button
           type="button"
@@ -228,7 +259,7 @@
       {/if}
       {#if url && !known}
         <button type="button" onclick={() => act('save')} disabled={!!busy || !syncStore.isOnline}>
-          {busy === 'save' ? 'Saving…' : 'Save to Queue'}
+          {busy === 'save' ? 'Saving…' : locked ? 'Save the link' : 'Save to Queue'}
         </button>
       {/if}
     </div>
@@ -284,7 +315,10 @@
     margin-top: 0.75rem;
   }
 
-  .acts button {
+  .acts :is(button, a) {
+    display: inline-flex;
+    align-items: center;
+    box-sizing: border-box;
     min-height: 2.25rem;
     padding: 0.375rem 0.75rem;
     border: 1px solid var(--color-border);
@@ -294,6 +328,7 @@
     font: inherit;
     font-size: var(--text-md);
     font-weight: var(--weight-medium);
+    text-decoration: none;
     cursor: pointer;
   }
 
@@ -308,7 +343,7 @@
     cursor: default;
   }
 
-  .acts button:focus-visible {
+  .acts :is(button, a):focus-visible {
     outline: 2px solid var(--color-primary);
     outline-offset: 2px;
   }
@@ -324,7 +359,7 @@
   }
 
   @media (hover: none) and (pointer: coarse) {
-    .acts button {
+    .acts :is(button, a) {
       min-height: 2.75rem;
     }
   }

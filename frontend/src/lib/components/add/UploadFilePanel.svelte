@@ -110,7 +110,9 @@
     ondrop={handleDrop}
   >
     <p class="modal-desc">
-      Upload a PDF or EPUB to keep it on your Shelf, ready to read and highlight.
+      {canUpload
+        ? 'Upload a PDF or EPUB to keep it on your Shelf, ready to read and highlight.'
+        : 'With Supporter, a PDF or EPUB you upload stays on your Shelf, to read, highlight and search like any article.'}
     </p>
     {#if canUpload}
       <input
@@ -142,10 +144,6 @@
         drop a file anywhere in Skyreader.
       </p>
     {:else}
-      <p class="upsell">
-        Saving PDFs and EPUBs is a Supporter feature. Read, highlight, and search them like any
-        article.
-      </p>
       <a class="upsell-btn" href="/supporter" onclick={onclose}>Become a Supporter</a>
     {/if}
   </div>
@@ -235,12 +233,6 @@
     margin: 0;
     font-size: var(--text-xs);
     color: var(--color-error, #dc2626);
-  }
-
-  .upsell {
-    margin: 0;
-    font-size: var(--text-md);
-    color: var(--color-text-secondary);
   }
 
   .upsell-btn {

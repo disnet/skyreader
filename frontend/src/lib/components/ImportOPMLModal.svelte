@@ -8,7 +8,7 @@
   import { fetchNewSubscriptionFeeds } from '$lib/services/feedFetcher';
   import Modal from '$lib/components/common/Modal.svelte';
   import LimitNotice from '$lib/components/LimitNotice.svelte';
-  import { mirrorLimitLine } from '$lib/utils/limitCopy';
+  import { mirrorLimitLine, syncNoticeLine } from '$lib/utils/limitCopy';
 
   interface Props {
     open: boolean;
@@ -278,11 +278,11 @@
         <dd>{results.skipped}</dd>
       {/if}
       {#if results.parked > 0}
-        <dt>Parked (over active limit)</dt>
+        <dt>Parked</dt>
         <dd>{results.parked}</dd>
       {/if}
       {#if results.dropped > 0}
-        <dt>Not imported (over mirror limit)</dt>
+        <dt>Not imported</dt>
         <dd>{results.dropped}</dd>
       {/if}
       {#if results.failed.length > 0}
@@ -290,36 +290,26 @@
         <dd>{results.failed.length}</dd>
       {/if}
     </dl>
-    <!-- An import can hit both caps at once, and they raise separately. One
-         notice would have to pick a single upsell, quoting the raise for the
-         active limit under a sentence about the mirror limit (or the reverse),
-         so each cap gets its own block with its own pitch. -->
     {#if results.parked > 0 || results.dropped > 0}
-      <div class="limit-notices">
+      <LimitNotice kind={results.parked > 0 ? 'feeds' : 'mirror'} sources>
         {#if results.parked > 0}
-          <LimitNotice kind="feeds">
-            <p>
-              {results.parked} feed{results.parked === 1 ? '' : 's'} went over your
-              {subscriptionsStore.maxSubscriptions}-feed active limit and {results.parked === 1
-                ? 'was'
-                : 'were'} parked. Nothing was lost: park or remove an active feed and reactivate
-              {results.parked === 1 ? 'it' : 'them'} from Sources.
-            </p>
-          </LimitNotice>
+          <p>
+            {syncNoticeLine({
+              kind: 'feeds',
+              subject: 'feeds',
+              count: results.parked,
+              limit: subscriptionsStore.maxSubscriptions,
+              message: '',
+            })}
+          </p>
         {/if}
         {#if results.dropped > 0}
-          <LimitNotice kind="mirror">
-            <p>
-              {results.dropped}
-              {results.parked > 0 ? 'more' : `feed${results.dropped === 1 ? '' : 's'}`}
-              {results.dropped === 1 ? 'was' : 'were'} over your mirror limit and
-              {results.dropped === 1 ? "wasn't" : "weren't"} imported. {mirrorLimitLine(
-                auth.user?.limits?.maxMirroredSubscriptions ?? 1000
-              )}
-            </p>
-          </LimitNotice>
+          <p>
+            {results.dropped} feed{results.dropped === 1 ? " wasn't" : "s weren't"} imported.
+            {mirrorLimitLine(auth.user?.limits?.maxMirroredSubscriptions ?? 1000)}
+          </p>
         {/if}
-      </div>
+      </LimitNotice>
     {/if}
     {#if results.failed.length > 0}
       <details class="failed-list">
@@ -529,12 +519,6 @@
 
   .results dt {
     font-weight: var(--weight-medium);
-  }
-
-  .limit-notices {
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
   }
 
   .failed-list {

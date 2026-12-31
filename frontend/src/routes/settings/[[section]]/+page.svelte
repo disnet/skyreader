@@ -302,10 +302,6 @@
   // which is a green line: "12 of your feeds were parked" is not good news, and
   // appending it to a success message is how it went unread.
   let syncLimitNotices = $state<SyncLimitNotice[]>([]);
-  // Grouped by which cap was hit, so each group carries the raise that applies:
-  // an active-feed wall must not be answered with the mirror number.
-  const syncFeedNotices = $derived(syncLimitNotices.filter((n) => n.kind === 'feeds'));
-  const syncMirrorNotices = $derived(syncLimitNotices.filter((n) => n.kind === 'mirror'));
   // Everything else the sync wants to report — a failed PDS write, a graph
   // listing that was too big to read. These are not plan problems, so they get
   // no upgrade prompt: the backend tells the two apart, we don't guess.
@@ -1350,7 +1346,7 @@
               {#if auth.user.tier !== 'supporter'}
                 <p class="row-desc">
                   Supporters get {supporterLimits.feeds} feeds, {supporterLimits.saves} saves a month,
-                  and keep Skyreader independent.
+                  newsletters by email, PDFs and EPUBs, and sync to Obsidian and Zotero.
                 </p>
                 <a href="/supporter" class="btn btn-primary">Become a Supporter</a>
               {:else if grantedSupporter}
@@ -1785,20 +1781,13 @@
                   <p class="status-success">{syncSuccess}</p>
                 {/if}
 
-                {#if syncFeedNotices.length > 0}
+                {#if syncLimitNotices.length > 0}
                   <div class="sync-warnings">
-                    <LimitNotice kind="feeds">
-                      {#each syncFeedNotices as notice}
-                        <p>{notice.message}</p>
-                      {/each}
-                    </LimitNotice>
-                  </div>
-                {/if}
-
-                {#if syncMirrorNotices.length > 0}
-                  <div class="sync-warnings">
-                    <LimitNotice kind="mirror">
-                      {#each syncMirrorNotices as notice}
+                    <LimitNotice
+                      kind={syncLimitNotices.some((n) => n.kind === 'feeds') ? 'feeds' : 'mirror'}
+                      sources
+                    >
+                      {#each syncLimitNotices as notice}
                         <p>{notice.message}</p>
                       {/each}
                     </LimitNotice>

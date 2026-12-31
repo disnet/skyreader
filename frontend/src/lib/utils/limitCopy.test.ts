@@ -83,8 +83,7 @@ describe('syncNoticeLine', () => {
       limit: 100,
       message: '',
     });
-    expect(line).toContain('1 feed over');
-    expect(line).toContain('was parked');
+    expect(line).toContain('1 feed was parked');
   });
 
   // Nothing is destroyed at a cap, and copy that implies otherwise tells the

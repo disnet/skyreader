@@ -4,19 +4,14 @@
   import { page } from '$app/stores';
   import { auth } from '$lib/stores/auth.svelte';
   import { permissionMessage } from '$lib/services/permissions';
+  import { failedSaveAction } from '$lib/services/upgrade';
   import { isPublicSave } from '$lib/services/publicSave';
   import { savesStore } from '$lib/stores/saves.svelte';
   import { ScopeUpgradeError, UrlSaveLimitError } from '$lib/services/api';
   import Logo from '$lib/assets/logo.svg';
   import LimitNotice from '$lib/components/LimitNotice.svelte';
   import { saveLimitLine } from '$lib/utils/limitCopy';
-  import {
-    blockedSaveAction,
-    extensionCanHelp,
-    failedSaveLine,
-    type BlockedSaveAction,
-    type SaveFetchFailure,
-  } from '$lib/utils/saveAnywhere';
+  import { failedSaveLine, type SaveFetchFailure } from '$lib/utils/saveAnywhere';
   import type { SavedItem, ScopeFeature } from '$lib/types';
 
   // Lightweight share-target / bookmarklet endpoint. An Apple Shortcut (or a
@@ -34,10 +29,10 @@
   let errorMessage = $state<string | null>(null);
   let limitInfo = $state<{ limit: number; resetsAt: string } | null>(null);
   // Set when the save kept only the link (the article couldn't be fetched):
-  // the success screen then says so and offers the extension.
+  // the success screen then says so and offers the way through.
   let isPublic = $state(false);
   let fetchFailed = $state<SaveFetchFailure | null>(null);
-  let blockedAction = $state<BlockedSaveAction | null>(null);
+  let blockedAction = $state<ReturnType<typeof failedSaveAction>>();
 
   // Pull a clean http(s) URL out of a shared string. A Shortcut/bookmarklet
   // sends a bare URL; the Web Share Target on Android often delivers it inside
@@ -98,7 +93,7 @@
       saved = result;
       if (result.fetchFailed) {
         fetchFailed = result.fetchFailed;
-        blockedAction = extensionCanHelp(result.fetchFailed) ? blockedSaveAction() : null;
+        blockedAction = failedSaveAction(result.fetchFailed);
       }
       status = 'success';
       isPublic = await isPublicSave(result.url);
@@ -128,7 +123,7 @@
     status = 'working';
     errorMessage = null;
     fetchFailed = null;
-    blockedAction = null;
+    blockedAction = undefined;
     run();
   }
 
