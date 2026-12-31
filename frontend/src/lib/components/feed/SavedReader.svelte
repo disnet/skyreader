@@ -119,7 +119,7 @@
   import { toastStore } from '$lib/stores/toast.svelte';
   import { shareTargetForDisplayItem } from '$lib/utils/shareTarget';
   import { askAgentMenuItems } from '$lib/utils/askAgentMenu';
-  import { isSavedItemSaved } from '$lib/utils/readerSave';
+  import { isSavedItemSaved, toggleItemSave } from '$lib/utils/readerSave';
   import { readProgressKeys } from '$lib/utils/readProgressKeys';
   import {
     PARAGRAPH_MIN_TEXT,
@@ -191,8 +191,26 @@
   // would act on a save that doesn't exist, or make one, so it gets none.
   let isWelcome = $derived(isWelcomeKey(readerItem.key));
   let onArchive = $derived(isWelcome ? undefined : onArchiveProp);
-  let onRemove = $derived(isWelcome ? undefined : onRemoveProp);
-  let onToggleSave = $derived(isWelcome ? undefined : onToggleSaveProp);
+  // A `'saved'` item is keyed by the save's `at://` record uri, which the saves
+  // store indexes by neither guid nor url — asking about that key would answer
+  // "Save" for something plainly already saved. Ask about the save itself.
+  let isSaved = $derived(
+    readerItem.type === 'saved'
+      ? isSavedItemSaved(readerItem.item)
+      : itemLabelsStore.isSaved(readerItem.key)
+  );
+  // The save itself, or a feed's post or a link's page, which may not be one.
+  let isSaveRow = $derived(readerItem.type === 'saved' && Boolean(readerItem.item.rkey));
+  let onRemove = $derived(isWelcome || (!isSaved && !isSaveRow) ? undefined : onRemoveProp);
+  // The Desk carries unsaved pieces to pages that only expect saves (Home, the Queue),
+  // which give no way to make one. Once saved, a page that can remove it does so itself.
+  let onToggleSave = $derived.by(() => {
+    if (isWelcome) return undefined;
+    if (onToggleSaveProp) return onToggleSaveProp;
+    if (isSaved && (isSaveRow || onRemove)) return undefined;
+    const item = readerItem;
+    return () => void toggleItemSave(item);
+  });
 
   // Saving out to Semble / Margin. The picker is global (mounted in AppShell),
   // so the reader offers these wherever it is hosted rather than only on the
@@ -931,15 +949,6 @@
     switchDesk(previous.key);
     return true;
   }
-  // A `'saved'` item is keyed by the save's `at://` record uri, which the saves
-  // store indexes by neither guid nor url — asking about that key would answer
-  // "Save" for something plainly already saved. Ask about the save itself.
-  let isSaved = $derived(
-    readerItem.type === 'saved'
-      ? isSavedItemSaved(readerItem.item)
-      : itemLabelsStore.isSaved(itemKey)
-  );
-
   // The live save behind this item, for the Shelf actions — the same pair the
   // Saved list's ⋯ menu offers. Looked up by guid/url (never the display key, see
   // `readerSave.ts`) so it tracks an unsave or a re-save under a new rkey.

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import type { SavedItem } from '$lib/types';
+import type { Article, SavedItem, SocialDocument } from '$lib/types';
 
 // A stand-in saves store: the real one drags in Dexie, the API client and the
 // sync queue. What's under test is the identity logic on top of it — which key a
@@ -36,10 +36,12 @@ vi.mock('$lib/stores/saves.svelte', () => ({
   },
 }));
 
+const toggleSave = vi.fn(async () => {});
+vi.mock('$lib/stores/itemLabels.svelte', () => ({ itemLabelsStore: { toggleSave } }));
 vi.mock('$lib/services/publicSave', () => ({ tellIfPublic: vi.fn(async () => {}) }));
 
 const { savesStore } = await import('$lib/stores/saves.svelte');
-const { isSavedItemSaved, toggleSavedItemSave } = await import('./readerSave');
+const { isSavedItemSaved, toggleItemSave, toggleSavedItemSave } = await import('./readerSave');
 
 function save(partial: Partial<SavedItem> = {}): SavedItem {
   return {
@@ -136,5 +138,37 @@ describe('toggleSavedItemSave', () => {
 
     expect(savesStore.remove).toHaveBeenLastCalledWith('fresh-rkey');
     expect(saves).toHaveLength(0);
+  });
+});
+
+describe('toggleItemSave', () => {
+  it('saves a post under its guid and a document under its record', async () => {
+    const article = { guid: 'g', subscriptionId: 1, url: 'https://a.example/1', title: 'Post' };
+    await toggleItemSave({ type: 'article', item: article as unknown as Article, key: 'g' });
+    expect(toggleSave).toHaveBeenLastCalledWith(
+      'g',
+      'article',
+      article.url,
+      'Post',
+      expect.objectContaining({ type: 'article', ...article })
+    );
+
+    const doc = {
+      recordUri: 'at://x/site.doc/1',
+      canonicalUrl: 'https://d.example/',
+      title: 'Doc',
+    };
+    await toggleItemSave({
+      type: 'document',
+      item: doc as unknown as SocialDocument,
+      key: doc.recordUri,
+    });
+    expect(toggleSave).toHaveBeenLastCalledWith(
+      doc.recordUri,
+      'document',
+      doc.canonicalUrl,
+      'Doc',
+      expect.objectContaining({ type: 'document', recordUri: doc.recordUri, url: doc.canonicalUrl })
+    );
   });
 });

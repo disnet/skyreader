@@ -1,6 +1,13 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
-import { seedSavedArticle, seedShelfCollection, type TestUser } from './seed';
+import {
+  cleanupFeedItems,
+  seedFeedItems,
+  seedSavedArticle,
+  seedShelfCollection,
+  seedSubscription,
+  type TestUser,
+} from './seed';
 
 /**
  * Putting the open article in a collection: the line under its title says what it's in,
@@ -99,6 +106,43 @@ test.describe('in the new design', () => {
       .click();
     await done;
     await expect(header(page).getByRole('button', { name: 'In Course' })).toBeVisible();
+  });
+
+  test('an unsaved post come back to from the Desk can still be filed', async ({
+    authedPage: page,
+    testUser,
+  }) => {
+    const feed = `https://collect-${Date.now()}.example/feed.xml`;
+    await seedShelfCollection(testUser, { id: '3readercoll001', name: 'Field notes', position: 0 });
+    await seedSubscription(testUser, { feedUrl: feed, title: 'Collect Feed' });
+    await seedFeedItems(feed, [
+      { guid: `${feed}#1`, title: 'Only Read', content: '<p>A post nobody saved.</p>' },
+    ]);
+    const add = header(page).getByRole('button', { name: 'Add to a collection' });
+    try {
+      await page.goto('/feeds');
+      await page.getByRole('button', { name: 'Reader', exact: true }).click({ timeout: 20_000 });
+      await expect(add).toBeVisible({ timeout: 15_000 });
+      await page.keyboard.press('Escape');
+      await expect(reader(page)).toHaveCount(0);
+
+      await page.getByRole('navigation', { name: 'Places' }).getByText('Home').click();
+      await page
+        .getByRole('button', { name: /Only Read/ })
+        .first()
+        .click();
+      await expect(add).toBeVisible({ timeout: 15_000 });
+      await expect(row(page).getByRole('button', { name: 'Save', exact: true })).toBeVisible();
+      await add.click();
+      const done = filed(page);
+      await picker(page)
+        .getByRole('option', { name: /Field notes/ })
+        .click();
+      expect((await done).status()).toBe(200);
+      await expect(header(page).getByRole('button', { name: 'In Field notes' })).toBeVisible();
+    } finally {
+      await cleanupFeedItems(feed);
+    }
   });
 
   test('l, a name and Enter make a collection with it in', async ({

@@ -12,9 +12,8 @@
   import InfiniteScrollSentinel from '$lib/components/common/InfiniteScrollSentinel.svelte';
   import { feedViewStore, type FeedDisplayItem } from '$lib/stores/feedView.svelte';
   import { shareDraftsStore } from '$lib/stores/shareDrafts.svelte';
-  import { itemLabelsStore } from '$lib/stores/itemLabels.svelte';
   import { useReaderStack } from '$lib/hooks/useReaderStack.svelte';
-  import { toggleSavedItemSave } from '$lib/utils/readerSave';
+  import { toggleItemSave } from '$lib/utils/readerSave';
   import { getDocumentEffectiveUrl } from '$lib/utils/linkPost';
   import type { ShareDraft } from '$lib/types';
 
@@ -73,25 +72,6 @@
     posts.sort((a, b) => (newestFirst ? b.at - a.at : a.at - b.at));
     return [...drafts, ...posts];
   });
-
-  function handleReaderSave(open: FeedDisplayItem) {
-    if (open.type === 'saved') {
-      // A post opened from its `?read=` URL (reload, Forward, a link) comes back
-      // as the save it already is, not as the document — see readerSave.
-      void toggleSavedItemSave(open.item);
-      return;
-    }
-    if (open.type !== 'document') return;
-    const doc = open.item;
-    itemLabelsStore.toggleSave(doc.recordUri, 'document', getDocumentEffectiveUrl(doc), doc.title, {
-      type: 'document',
-      recordUri: doc.recordUri,
-      url: getDocumentEffectiveUrl(doc),
-      title: doc.title,
-      description: doc.description,
-      publishedAt: doc.publishedAt,
-    });
-  }
 </script>
 
 {#if readerItem}
@@ -100,7 +80,7 @@
       <SavedReader
         readerItem={item}
         onClose={() => reader.closeItem(item)}
-        onToggleSave={() => handleReaderSave(item)}
+        onToggleSave={() => void toggleItemSave(item)}
       />
     {/snippet}
   </ReaderPages>
