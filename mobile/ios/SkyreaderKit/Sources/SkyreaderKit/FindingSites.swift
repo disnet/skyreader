@@ -38,6 +38,11 @@ public struct NamedSite: Codable, Hashable, Identifiable, Sendable {
 public struct FoundSites: Codable, Equatable, Sendable {
   public var found: [FoundSite]
   public var named: [NamedSite]
+
+  public init(found: [FoundSite], named: [NamedSite] = []) {
+    self.found = found
+    self.named = named
+  }
 }
 
 /// To be said to the reader.

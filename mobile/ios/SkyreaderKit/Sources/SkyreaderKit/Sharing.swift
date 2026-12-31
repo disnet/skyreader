@@ -292,10 +292,16 @@ extension SkyreaderClient {
       .split(whereSeparator: \.isWhitespace).count
   }
 
+  func extract(_ url: String) async throws -> SharedPage.Article {
+    try await post("/api/extract", ["url": url])
+  }
+
   /// The page as Skyreader reads it. Nil if it can't: the link is saved all the same.
   private func read(_ url: String) async throws -> SharedPage.Article? {
     do {
-      return try await post("/api/extract", ["url": url])
+      return try await extract(url)
+    } catch SkyreaderError.blocked {
+      return nil
     } catch SkyreaderError.http(let status, _) where ![429, 503].contains(status) {
       return nil
     } catch SkyreaderError.unreadable {

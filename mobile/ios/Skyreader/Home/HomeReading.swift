@@ -149,7 +149,8 @@ final class HomeReading {
   /// Puts what was found in the Desk's empty place, and opens it from there.
   func choose(_ rkey: String, on model: LibraryModel) {
     guard isPicking else { return }
-    model.changeDesk { $0.put(rkey) }
+    // A link can be to one that's on it already, which stays where it is.
+    model.changeDesk { if $0.pieces.contains(rkey) { $0.keep(rkey) } else { $0.put(rkey) } }
     isPicking = false
     centered = rkey
     Task {

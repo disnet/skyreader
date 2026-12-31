@@ -104,7 +104,8 @@ struct DeskDots: View {
   }
 }
 
-/// In the empty place beside the page: what was saved lately, or looked for.
+/// In the empty place beside the page: what was saved lately, or looked for. A link pasted here is
+/// read or saved instead.
 struct DeskPicker: View {
   let library: LibraryModel
   /// Those that needn't be found.
@@ -115,7 +116,9 @@ struct DeskPicker: View {
   let leading: Double
   let choose: (String) -> Void
   let close: () -> Void
+  @Environment(LibraryPrompts.self) private var prompts
   @State private var sought = ""
+  @State private var submissions = 0
 
   private var found: [Save] {
     let there = Set(there.map(\.rkey))
@@ -126,16 +129,31 @@ struct DeskPicker: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      FindField("Search your saves", text: $sought, id: "find-piece")
+      FindField("Search, or paste a link", text: $sought, id: "find-piece", offersPaste: true)
+        .onSubmit { submissions += 1 }
         .padding(.horizontal, 12).padding(.top, 12)
       ScrollView {
         LazyVStack(alignment: .leading, spacing: 0) {
+          let input = AddInput(sought)
+          let isAddress = ![.empty, .words].contains(input)
+          if isAddress {
+            AddressCard(
+              input: input, submissions: submissions, read: { choose($0.rkey) }, saved: close,
+              follow: {
+                // Over this, which something added there can then be read from.
+                prompts.adding = Adding(text: sought, isToFollow: true, read: choose)
+              }
+            )
+            .id(input)
+            .padding(.vertical, 14)
+            Divider()
+          }
           if sought.isEmpty {
             Text("Recently saved").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
               .padding(.top, 10).padding(.bottom, 4).accessibilityAddTraits(.isHeader)
           }
           let found = found
-          if found.isEmpty {
+          if found.isEmpty, !isAddress {
             Text(
               sought.isEmpty
                 ? "Nothing else in your Queue." : "Nothing you’ve saved matches that."

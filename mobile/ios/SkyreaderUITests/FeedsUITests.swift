@@ -145,8 +145,8 @@ final class FeedsUITests: XCTestCase {
     XCTAssertFalse(post("The bridge that moved").exists, "it has no room")
     snapshot("feeds-long-list")
 
-    app.buttons["Find a site"].tap()
-    let field = app.textFields["find-site"]
+    app.buttons["Add"].tap()
+    let field = app.textFields["add-field"]
     XCTAssertTrue(field.waitForExistence(timeout: 5))
     field.tap()
     field.typeText("tide")

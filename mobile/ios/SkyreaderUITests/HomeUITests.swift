@@ -216,6 +216,78 @@ final class HomeUITests: XCTestCase {
     XCTAssertTrue(app.staticTexts["Back again"].waitForExistence(timeout: 5))
   }
 
+  /// One that's saved opens, a site is followed in Add to Skyreader, and a new one is saved.
+  func testALinkInFind() {
+    launch()
+    let empty = app.buttons["home-empty-place"]
+    let find = app.textFields["find-piece"]
+    func look(for address: String) {
+      // By its frame: one that's off the screen can't be asked whether it's hittable.
+      for _ in 0..<4 where empty.frame.midX > app.frame.width {
+        let desk = empty.frame.midY / app.frame.height
+        at(0.8, desk).press(forDuration: 0.01, thenDragTo: at(0.1, desk))
+        sleep(1)
+      }
+      empty.tap()
+      XCTAssertTrue(find.waitForExistence(timeout: 5))
+      type(address)
+    }
+    func type(_ address: String) {
+      find.tap()
+      find.typeText(address)
+    }
+    // Find is still there behind Add to Skyreader, with the same buttons further up.
+    func front(_ label: String) -> XCUIElement? {
+      app.buttons.matching(NSPredicate(format: "label == %@", label)).allElementsBoundByIndex
+        .max { $0.frame.minY < $1.frame.minY }
+    }
+    let read = app.buttons["read-now"]
+    let save = app.buttons["save-to-queue"]
+
+    look(for: "example.net/ferns")
+    XCTAssertTrue(app.staticTexts["A field guide to ferns"].waitForExistence(timeout: 10))
+    XCTAssertTrue(read.exists)
+    snapshot("find-link")
+    save.tap()
+    XCTAssertTrue(app.staticTexts["Saving to your Queue"].waitForExistence(timeout: 5))
+    XCTAssertFalse(find.exists)
+    snapshot("find-saved")
+
+    look(for: "tide.example")
+    let follow = app.buttons["address-follow"]
+    XCTAssertTrue(follow.waitForExistence(timeout: 5))
+    snapshot("find-site")
+    follow.tap()
+    XCTAssertTrue(app.staticTexts["Low water"].waitForExistence(timeout: 10))
+    XCTAssertTrue(app.buttons["follow"].exists)
+    snapshot("find-site-follow")
+    // The card is as large in a list as in Find.
+    let clear = app.buttons["Clear"]
+    front("Clear")?.tap()
+    app.textFields["add-field"].tap()
+    app.textFields["add-field"].typeText("example.net/fernsandmoss")
+    XCTAssertTrue(app.staticTexts["A field guide to ferns"].waitForExistence(timeout: 10))
+    sleep(1)
+    snapshot("add-page")
+    XCTAssertEqual(
+      front("Read now")?.frame.midY ?? 0, front("Save to Queue")?.frame.midY ?? 1, accuracy: 0.5,
+      "side by side")
+    app.navigationBars.buttons["Done"].tap()
+
+    // Back in Find, as it was left.
+    XCTAssertTrue(find.waitForExistence(timeout: 5))
+    XCTAssertTrue(app.textFields["add-field"].waitForNonExistence(timeout: 5))
+    clear.tap()
+    type("https://example.com/bark")
+    XCTAssertTrue(read.waitForExistence(timeout: 5))
+    XCTAssertFalse(save.exists)
+    snapshot("find-saved-already")
+    read.tap()
+    waitForPage()
+    swipeBack()
+    XCTAssertTrue(piece("How bark heals").waitForExistence(timeout: 5))
+  }
+
   /// By the switch itself, at the end of its row.
   private func turn(_ row: XCUIElement, to value: String) {
     let control = row.switches.firstMatch
@@ -257,7 +329,8 @@ final class HomeUITests: XCTestCase {
   func testALaneForEachPinnedCollection() {
     launch()
     let lane = app.buttons.matching(identifier: "home-lane-collection:3kshelfbbbbbb")
-    let card = lane
+    let card =
+      lane
       .matching(NSPredicate(format: "label BEGINSWITH 'Walking'")).firstMatch
     let first = lane.firstMatch
     scroll(to: first)

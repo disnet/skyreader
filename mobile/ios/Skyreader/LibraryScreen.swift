@@ -24,6 +24,8 @@ struct LibraryScreen: View {
   @State private var acts: PublicActs
   @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverOn
   @State private var isLosingChanges = false
+  /// What was found in Add to Skyreader, to be opened once that has gone.
+  @State private var readAdded: (() -> Void)?
   @Environment(\.scenePhase) private var scenePhase
 
   init(reader: Reader) {
@@ -48,7 +50,7 @@ struct LibraryScreen: View {
     if let done = prompts.done {
       VStack(alignment: .leading, spacing: 0) {
         HStack(spacing: 4) {
-          Text(done.text)
+          Text(done.text).padding(.trailing, done.undo == nil ? 20 : 0).frame(minHeight: 48)
           if done.offersShelf {
             Button("Show") {
               prompts.done = nil
@@ -58,13 +60,15 @@ struct LibraryScreen: View {
             .padding(.leading, 14).frame(minHeight: 48).contentShape(.rect)
             .layoutPriority(1)
           }
-          Button("Undo") {
-            done.undo()
-            prompts.done = nil
+          if let undo = done.undo {
+            Button("Undo") {
+              undo()
+              prompts.done = nil
+            }
+            .fontWeight(.semibold).foregroundStyle(Color.accentColor)
+            .padding(.horizontal, 14).frame(minHeight: 48).contentShape(.rect)
+            .layoutPriority(1)
           }
-          .fontWeight(.semibold).foregroundStyle(Color.accentColor)
-          .padding(.horizontal, 14).frame(minHeight: 48).contentShape(.rect)
-          .layoutPriority(1)
         }
         if let more = done.more {
           Button(more.title) {
@@ -92,13 +96,7 @@ struct LibraryScreen: View {
 
   var body: some View {
     screen
-      .alert(
-        "That didn’t work",
-        isPresented: .init(get: { model.refusal != nil }, set: { _ in model.refusal = nil })
-      ) {
-      } message: {
-        Text(model.refusal ?? "")
-      }
+      .saysRefusals(of: model, isOn: prompts.adding == nil)
       .confirmationDialog(
         "Delete this?",
         isPresented: .init(
@@ -156,6 +154,16 @@ struct LibraryScreen: View {
       .overlay { OpenedPage(home: home) }
       .overlay(alignment: .bottom) { undo }
       .sheet(item: $prompts.filing) { FilingSheet(filing: $0) }
+      .sheet(item: $prompts.adding) {
+        readAdded?()
+        readAdded = nil
+      } content: { adding in
+        AddSheet(adding) { save in
+          let rkey = save.rkey
+          // It has no place to grow out of.
+          readAdded = { (adding.read ?? { home.open($0, at: .desk($0)) })(rkey) }
+        }
+      }
       .animation(.easeOut(duration: 0.25), value: prompts.done?.id)
       .environment(model)
       .environment(feeds)
@@ -288,6 +296,7 @@ final class LibraryPrompts {
   /// Saves whose collections are being chosen from a list. Up here, as the list may give way to
   /// something else while they are.
   var filing: Filing?
+  var adding: Adding?
   var isSigningOut = false
   var isDeletingAccount = false
   var loadFailed = false
@@ -296,7 +305,8 @@ final class LibraryPrompts {
 struct Done: Identifiable {
   let id = UUID()
   let text: String
-  let undo: () -> Void
+  /// Nil if it only says what happened.
+  let undo: (() -> Void)?
   /// Something else it may have been about.
   var more: More?
   /// It's among what's done with, on the Shelf.
@@ -309,7 +319,7 @@ struct Done: Identifiable {
     let act: () -> Void
   }
 
-  init(_ text: String, undo: @escaping () -> Void) {
+  init(_ text: String, undo: (() -> Void)? = nil) {
     self.text = text
     self.undo = undo
   }
@@ -409,7 +419,6 @@ private struct QueuePage: View {
   @Environment(LibraryPrompts.self) private var prompts
   @State private var opened: [Opened] = []
   @State private var picking = Picking()
-  @State private var adding: Adding?
   @AppStorage("queue.oldestFirst") private var isOldestFirst = false
 
   var body: some View {
@@ -452,13 +461,12 @@ private struct QueuePage: View {
           if picking.isOn {
             PickingTools(saves: all, picking: $picking)
           } else {
-            AddMenu(adding: $adding)
+            AddButton()
             AccountMenu(handle: handle)
           }
         }
       }
       .picks($picking, from: saves, offersShelf: true)
-      .adds($adding) { opened = [.save($0.rkey)] }
       .opensSaves(of: model, $opened)
     }
   }

@@ -10,7 +10,7 @@ struct SearchPage: View {
   let lookBack: () -> Void
   @AppStorage private var recent: RecentSearches
   @Environment(LibraryModel.self) private var model
-  @State private var isFinding = false
+  @Environment(LibraryPrompts.self) private var prompts
   @State private var text = ""
   /// Before iOS 26.
   @State private var isTyping = false
@@ -59,7 +59,6 @@ struct SearchPage: View {
     }
     // Each time the reader comes to the tab.
     .onAppear { isTyping = true }
-    .sheet(isPresented: $isFinding) { FindSite() }
   }
 
   private var results: some View {
@@ -126,7 +125,9 @@ struct SearchPage: View {
         if !model.library.highlightsToLookBackOn(1).isEmpty {
           way("Look back", "rectangle.stack", Text("A few you haven’t seen in a while"), lookBack)
         }
-        way("Find a site", "plus", Text("Something new to follow in Feeds")) { isFinding = true }
+        way("Find a site", "plus", Text("Something new to follow in Feeds")) {
+          prompts.adding = Adding()
+        }
       } header: {
         heading("Look around")
       }

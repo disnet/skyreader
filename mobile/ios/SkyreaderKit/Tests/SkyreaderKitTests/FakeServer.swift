@@ -28,6 +28,8 @@ final class FakeServer: HTTPTransport, @unchecked Sendable {
   private(set) var posted: [[String: JSONValue]] = []
   /// What a file is answered, in place of being saved.
   var uploadAnswer: (Int, String)?
+  /// What it says of a page it can't read.
+  var refusedArticle = "{}"
   private(set) var uploads: [(name: String, bytes: Data)] = []
   /// Pictures Skyreader has, by the query that asks for them.
   var pictures: [String: String] = [:]
@@ -95,7 +97,7 @@ final class FakeServer: HTTPTransport, @unchecked Sendable {
       }
       if request.url!.path == "/api/extract" {
         let url = try JSONDecoder().decode([String: String].self, from: request.httpBody!)["url"]!
-        return articles[url].map { (200, Data($0.utf8)) } ?? (502, Data("{}".utf8))
+        return articles[url].map { (200, Data($0.utf8)) } ?? (502, Data(refusedArticle.utf8))
       }
       return (200, try answer(request))
     }

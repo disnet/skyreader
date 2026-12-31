@@ -130,9 +130,10 @@ extension SharedPage {
   /// The link in what the reader typed or pasted, which may have words around it, or lack its
   /// "https://".
   public static func address(in text: String) -> String? {
-    if let link = text.firstMatch(of: /https?:\/\/[^\s\/?#]\S*/.ignoresCase()) {
+    if let link = text.firstMatch(of: /https?:\/\/[\p{L}\p{N}\[]\S*/.ignoresCase()) {
       var link = link.0
-      while let last = link.last {
+      // On its own it's taken as it is.
+      while link != text.trimmed, let last = link.last {
         // One it was in, not one of its own.
         let isOpened = [")": "(", "]": "["][last].map(link.contains) ?? false
         guard ".,;:!?>)]\"'’”»".contains(last), !isOpened else { break }
@@ -141,11 +142,11 @@ extension SharedPage {
       return String(link)
     }
     let typed = text.trimmed
-    guard
-      typed.wholeMatch(of: /[^\s\/:@?#]+\.[^\s\/:@?#.\d][^\s\/:@?#.]+(:\d+)?([\/?#]\S*)?/) != nil
-    else {
-      return nil
-    }
+    let isAddress = typed.wholeMatch(
+      of:
+        /([\p{L}\p{N}]([\p{L}\p{N}\-]*[\p{L}\p{N}])?\.)+(\p{L}{2,}|xn--[a-z0-9\-]+)(:\d+)?([\/?#]\S*)?/
+        .ignoresCase())
+    guard isAddress != nil else { return nil }
     return "https://" + typed
   }
 }
