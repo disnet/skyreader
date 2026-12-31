@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Opening a shared collection to read along with. One field does both jobs, because both
+  // Opening a public collection. One field does both jobs, because both
   // are the same intent: paste its link, or click in and pick
   // one of your own Semble/Margin collections. A collection you already keep IS
   // a room, so the list you curate elsewhere is the shortest way into one — no

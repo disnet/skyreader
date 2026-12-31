@@ -64,7 +64,7 @@ To change their order, choose **Move left** or **Move right** from a pile's **â‹
 
 A collection holds up to 2,000 items. Collections are private unless you share or link one, and need an account and a connection.
 
-Collections you [read along with](/guide/shared-collections/) are piles on your Shelf too, with the faces of the people reading. You can move and pin them like your own.
+[Other people's collections](/guide/shared-collections/) that you add are piles on your Shelf too, with the faces of anyone who shows they're reading. Adding one is private. You can move and pin them like your own.
 
 ### Working on many at once
 
@@ -84,7 +84,7 @@ If you've [made all your saves public](/guide/saving-and-highlights/#who-can-see
 
 Beside each collection's name is who can see it. Every collection starts as **Only you**. To change that, press it, or choose **Share**.
 
-**Anyone** makes the collection public. Anyone with its link can read it, and read along with you. [Shared collections](/guide/shared-collections/#sharing-a-collection-of-yours) has how to share one, what people see and what stays private.
+**Anyone** makes the collection public. Anyone with its link can read it, and add it to their own Shelf. [Shared collections](/guide/shared-collections/#sharing-a-collection-of-yours) has how to share one, what people see and what stays private.
 
 **Everything** has the same choice, for [all your saves at once](/guide/saving-and-highlights/#who-can-see-your-saves). While Everything is public, so is each article in your private collections, and those collections say **Articles public**. Which collection you put an article in stays private.
 
@@ -122,7 +122,7 @@ Your tags are listed with your collections in both places above: **Bring one in 
 - An article you add here gets the tag. If you already have a bookmark for it, Skyreader adds the tag to that bookmark; if not, it makes a new bookmark with just that tag.
 - An article you take out here loses the tag. Its other tags stay, and so does the bookmark, unless Skyreader made the bookmark and it has no tags left.
 
-A collection kept this way is public, but people can't read along with it here. Making it private again leaves your bookmarks and their tags as they are, and public.
+A collection kept this way is public, but it has no link to share here. Making it private again leaves your bookmarks and their tags as they are, and public.
 
 ## New connections from Semble
 

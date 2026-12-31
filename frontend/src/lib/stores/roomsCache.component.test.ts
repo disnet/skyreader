@@ -49,6 +49,8 @@ vi.mock('$lib/services/api', () => ({ api }));
 vi.mock('./auth.svelte', () => ({
   auth: { user: { did: ME, pdsUrl: 'https://pds.example' } },
 }));
+const shelf = { shared: [] as { uri: string; added: boolean }[], load: vi.fn(async () => {}) };
+vi.mock('./shelf.svelte', () => ({ shelfStore: shelf }));
 vi.mock('./toast.svelte', () => ({
   toastStore: { add: vi.fn(() => 1), update: vi.fn() },
 }));
@@ -87,6 +89,7 @@ async function freshStore() {
 beforeEach(() => {
   snapshots.clear();
   joinedCache = null;
+  shelf.shared = [];
   vi.clearAllMocks();
 });
 
@@ -181,7 +184,7 @@ describe('roomsStore caching', () => {
     });
   });
 
-  it('keeps a collection joined while the list was loading, and drops one left', async () => {
+  it('keeps a collection added while the list was loading, and drops one taken off', async () => {
     joinedCache = [ROOM_A];
     seedSnapshot(ROOM_A, 'Cached A');
     let release: (rooms: Array<{ subject: string }>) => void = () => {};
@@ -191,12 +194,44 @@ describe('roomsStore caching', () => {
     const store = await freshStore();
     const loading = store.load();
     await vi.waitFor(() => expect(store.ready).toBe(true));
-    store.noteLeft(ROOM_A);
-    store.noteJoined(room(ROOM_B, 'Just joined'));
+    store.remove(ROOM_A);
+    store.put(room(ROOM_B, 'Just added'), { shown: false });
     release([{ subject: ROOM_A }]);
     await loading;
-    expect(store.rooms.map((r) => r.name)).toEqual(['Just joined']);
+    expect(store.rooms.map((r) => r.name)).toEqual(['Just added']);
     expect(joinedCache).toEqual([ROOM_B]);
+  });
+
+  it('has the ones added privately beside the ones they are shown on', async () => {
+    shelf.shared = [
+      { uri: ROOM_B, added: true },
+      // Only pinned: they've stopped being on it elsewhere.
+      { uri: 'at://did:plc:owner/network.cosmik.collection/gone', added: false },
+    ];
+    fetchMyRooms.mockResolvedValue([{ subject: ROOM_A }]);
+    api.getRoom.mockImplementation(async (uri: string) => room(uri, uri));
+    const store = await freshStore();
+    await store.load();
+    expect(store.rooms.map((r) => [r.subject, r.shown])).toEqual([
+      [ROOM_A, true],
+      [ROOM_B, false],
+    ]);
+    expect(snapshots.get(`${ME}|${ROOM_B}`)?.joined).toBe(false);
+  });
+
+  it('has the ones added privately when the PDS does not answer', async () => {
+    joinedCache = [ROOM_A];
+    seedSnapshot(ROOM_A, 'Cached A');
+    shelf.shared = [{ uri: ROOM_B, added: true }];
+    fetchMyRooms.mockResolvedValue(null);
+    api.getRoom.mockImplementation(async (uri: string) => room(uri, 'Fresh'));
+    const store = await freshStore();
+    await store.load();
+    expect(store.rooms.map((r) => [r.name, r.shown])).toEqual([
+      ['Cached A', true],
+      ['Fresh', false],
+    ]);
+    expect(store.known).toBe(false);
   });
 
   it('is ready without a local store', async () => {

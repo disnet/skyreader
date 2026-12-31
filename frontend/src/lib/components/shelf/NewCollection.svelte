@@ -10,7 +10,7 @@
     place?: boolean;
     onCreated: (id: string) => void;
     onImport: () => void;
-    /** To the page for joining a shared one. */
+    /** To the page for finding a public one. */
     onReadAlong: () => void;
   }
 
@@ -75,7 +75,7 @@
   <button class="import" onclick={onImport} disabled={!shelfStore.canWrite}>
     Bring one in from another app
   </button>
-  <button class="import" onclick={onReadAlong}>Read along from a link</button>
+  <button class="import" onclick={onReadAlong}>Open one from a link</button>
 </div>
 
 <style>

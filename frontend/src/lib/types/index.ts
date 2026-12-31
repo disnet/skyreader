@@ -1522,6 +1522,8 @@ export interface ShelfSharedPlace {
   /** on the same scale as a collection's; null goes last */
   position: number | null;
   pinned: boolean;
+  /** put on the Shelf, which only they know; else they show themselves reading it */
+  added?: boolean;
 }
 
 export interface ShelfCollection {

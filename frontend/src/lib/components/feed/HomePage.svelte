@@ -928,7 +928,7 @@
       id: roomSectionId(room.subject),
       label: room.name ?? 'Untitled',
       icon: 'users',
-      kind: 'Reading along',
+      kind: 'Someone else’s',
     })),
     ...shelfStore.collections.map((c): HomeSectionOption => ({
       id: collectionSectionId(c.id),
@@ -953,7 +953,7 @@
   });
   let pinnedCollections = $derived(
     new Set([
-      // One they share and read along with counts as pinned: a room they'd started had a lane.
+      // One they show themselves reading counts as pinned: a room they'd started had a lane.
       ...shelfStore.collections
         .filter((c) => c.pinned || (c.link && roomsStore.find(c.link.uri)))
         .map((c) => collectionSectionId(c.id)),
@@ -1945,7 +1945,7 @@
 {#if readerItem}
   <ReaderPages {reader}>
     {#snippet children(item)}
-      <!-- From a collection they read along with: mostly not a save of theirs, so
+      <!-- From someone else's collection: mostly not a save of theirs, so
            Remove would act on one that doesn't exist. -->
       {@const shared = roomRefOf(item)}
       {@const finish = shared

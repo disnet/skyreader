@@ -1,130 +1,107 @@
 <script lang="ts">
-  // Under a shared collection's name: who's reading along, whose it is and who can
-  // add, and the way to join. Its owner's page has it too.
+  // Under a public collection's name: whose it is, who's shown reading it, and for
+  // someone else's, putting it on the Shelf. That it's public is said once, by its
+  // owner's **Anyone** button; the rest is in the page's menu and behind the faces.
   import Icon from '$lib/components/Icon.svelte';
   import Modal from '$lib/components/common/Modal.svelte';
   import RoomAddBox from '$lib/components/rooms/RoomAddBox.svelte';
   import type { useSharedCollection } from '$lib/hooks/useSharedCollection.svelte';
   import { auth } from '$lib/stores/auth.svelte';
   import { readingAlongStore } from '$lib/stores/readingAlong.svelte';
-  import { integrationLabel, type RoomInfo, type RoomItem } from '$lib/types';
+  import { shelfStore } from '$lib/stores/shelf.svelte';
+  import type { RoomInfo, RoomItem } from '$lib/types';
   import { urlKey } from '$lib/utils/urlKey';
-  import {
-    copySharedLink,
-    nameOf,
-    ownerLabel,
-    readingAlongLabel,
-  } from '$lib/utils/sharedCollection';
+  import { nameOf, readingLabel } from '$lib/utils/sharedCollection';
+  import { tick } from 'svelte';
   import Faces from './Faces.svelte';
 
   interface Props {
     common: ReturnType<typeof useSharedCollection>;
     room: RoomInfo;
     /** Its owner's page: the urls already on it, which the network may not have yet. */
-    urls: string[];
+    urls?: string[];
+    /** One of the reader's own collections, or Everything: nothing to put on the Shelf. */
+    own?: boolean;
+    /** The box to add an article is showing. */
+    adding: boolean;
     onAdded: (item: RoomItem) => void;
   }
 
-  let { common, room, urls, onAdded }: Props = $props();
+  let { common, room, urls = [], own = false, adding = $bindable(), onAdded }: Props = $props();
 
   let mine = $derived(room.ownerDid === auth.user?.did);
   let along = $derived(readingAlongStore.of(room.uri));
-  let total = $derived(Math.max(along?.total ?? 0, common.joined ? 1 : 0));
+  let total = $derived(Math.max(along?.total ?? 0, common.shown ? 1 : 0));
+  // Alone on their own, there's nobody to tell them about.
+  let readers = $derived(total > (mine && common.shown ? 1 : 0) ? total : 0);
   let whoOpen = $state(false);
   let keys = $derived(
     new Set([...room.items.map((i) => i.urlNormalized), ...urls.map((url) => urlKey(url) ?? url)])
   );
-  let owner = $derived(nameOf(common.people.get(room.ownerDid)));
-  let rule = $derived(
-    room.open
-      ? 'Anyone can add'
-      : mine
-        ? 'Only you add'
-        : room.canAdd
-          ? 'You can add'
-          : owner
-            ? `Only ${owner} adds`
-            : null
-  );
-  let about = $derived(
-    [
-      ownerLabel(room, common.people, auth.user?.did),
-      `Public on ${integrationLabel(room.provider)}`,
-      // Not told, on a copy cached before it was sent.
-      room.open === undefined ? null : rule,
-    ].filter((part) => part !== null)
-  );
+  let owner = $derived(mine ? 'you' : nameOf(common.people.get(room.ownerDid)));
+  let canKeep = $derived(!own && common.shownKnown && shelfStore.ready && !common.onShelf);
+  let canAdd = $derived(!own && room.canAdd && !adding);
+
+  let box = $state<HTMLDivElement>();
+  $effect(() => {
+    if (adding) void tick().then(() => box?.querySelector('input')?.focus());
+  });
 </script>
 
-<div class="shared-head">
-  <div class="who">
-    {#if total > 0}
-      <button
-        type="button"
-        class="people"
-        aria-haspopup="dialog"
-        onclick={() => (whoOpen = true)}
-        disabled={!along?.readers.length}
-      >
-        {#if along?.readers.length}<Faces people={along.readers} max={5} size="1.75rem" />{/if}
-        {readingAlongLabel(total)}
-      </button>
-    {:else if along}
-      <span>Nobody is reading along yet</span>
+{#if !own || readers > 0 || adding || !room.complete}
+  <div class="shared-head">
+    {#if (!own && owner) || readers > 0}
+      <div class="who">
+        {#if !own && owner}<span>By {owner}</span>{/if}
+        {#if readers > 0}
+          <button
+            type="button"
+            class="people"
+            aria-haspopup="dialog"
+            onclick={() => (whoOpen = true)}
+            disabled={!along?.readers.length}
+          >
+            {#if along?.readers.length}<Faces people={along.readers} max={5} size="1.75rem" />{/if}
+            {readingLabel(readers)}
+          </button>
+        {/if}
+      </div>
     {/if}
-    <span class="about">{about.join(' · ')}</span>
-  </div>
 
-  {#if common.joinedKnown && !common.joined}
-    <p>
-      {mine
-        ? 'This is already public, but you’re not shown on it. Reading along is public: anyone can see you’re on it.'
-        : 'Reading along puts it on your Shelf. It is public: anyone can see you’re on it.'}
-    </p>
-  {/if}
-  {#if !room.complete}
-    <p>Some of it hasn’t come in yet. Come back in a minute for the rest.</p>
-  {/if}
+    {#if !room.complete}
+      <p>Some of it hasn’t come in yet. Come back in a minute for the rest.</p>
+    {/if}
 
-  <div class="acts">
-    {#if common.joinedKnown && !common.joined}
-      <button
-        type="button"
-        class="btn btn-primary"
-        onclick={() => void common.setJoined(true)}
-        disabled={common.busy}
-      >
-        <Icon name="users" size={16} />
-        {common.busy ? 'Joining…' : 'Read along'}
-      </button>
+    {#if canKeep || canAdd}
+      <div class="acts">
+        {#if canKeep}
+          <button
+            type="button"
+            class="btn btn-primary"
+            onclick={() => void common.add()}
+            disabled={common.busy || !shelfStore.canWrite}
+          >
+            {common.busy ? 'Adding…' : 'Add to my Shelf'}
+          </button>
+        {/if}
+        {#if canAdd}
+          <button type="button" class="btn btn-secondary" onclick={() => (adding = true)}>
+            <Icon name="plus" size={16} />
+            Add an article
+          </button>
+        {/if}
+      </div>
     {/if}
-    <button type="button" class="btn btn-secondary" onclick={() => void copySharedLink(room.uri)}>
-      <Icon name="link" size={16} />
-      Copy link
-    </button>
-    {#if common.joined}
-      <button
-        type="button"
-        class="quiet"
-        onclick={() => void common.setJoined(false)}
-        disabled={common.busy}
-      >
-        {common.busy ? 'Stopping…' : 'Stop reading along'}
-      </button>
-    {/if}
-    {#if common.link}
-      <a class="quiet" href={common.link.url} target="_blank" rel="noopener noreferrer">
-        Open on {common.link.provider}
-      </a>
+
+    {#if room.canAdd && adding}
+      <div class="add" bind:this={box}>
+        <RoomAddBox collectionUri={room.uri} existingKeys={keys} {onAdded} />
+      </div>
     {/if}
   </div>
+{/if}
 
-  {#if room.canAdd}
-    <div class="add"><RoomAddBox collectionUri={room.uri} existingKeys={keys} {onAdded} /></div>
-  {/if}
-</div>
-
-<Modal open={whoOpen} onclose={() => (whoOpen = false)} title="Reading along" maxWidth="360px">
+<Modal open={whoOpen} onclose={() => (whoOpen = false)} title="Reading" maxWidth="360px">
   <ul>
     {#each along?.readers ?? [] as person (person.did)}
       <li>
@@ -140,6 +117,21 @@
   </ul>
   {#if along && along.total > along.readers.length}
     <p class="rest">And {(along.total - along.readers.length).toLocaleString()} more.</p>
+  {/if}
+  {#if common.shownKnown}
+    <div class="show">
+      <span>
+        {common.shown ? 'Anyone can see you here.' : 'Show you’re reading? Anyone can see it.'}
+      </span>
+      <button
+        type="button"
+        class="btn btn-secondary"
+        onclick={() => void (common.shown ? common.hide() : common.show())}
+        disabled={common.busy}
+      >
+        {common.shown ? 'Stop showing me' : 'Show me too'}
+      </button>
+    </div>
   {/if}
 </Modal>
 
@@ -199,20 +191,6 @@
     gap: 0.375rem;
   }
 
-  .quiet {
-    padding: 0.375rem 0;
-    border: none;
-    background: none;
-    color: inherit;
-    font: inherit;
-    text-decoration: none;
-    cursor: pointer;
-  }
-
-  .quiet:hover {
-    color: var(--color-text);
-  }
-
   button:focus-visible,
   a:focus-visible {
     outline: 2px solid var(--color-primary);
@@ -222,6 +200,20 @@
 
   .add {
     max-width: 36rem;
+  }
+
+  .show {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-top: 0.75rem;
+    font-size: var(--text-md);
+    color: var(--color-text-secondary);
+  }
+
+  .show button {
+    flex: none;
   }
 
   ul {

@@ -598,6 +598,17 @@ describe('POST /api/rooms/join', () => {
     expect(putRecord).not.toHaveBeenCalled();
   });
 
+  it('stays on the Shelf, privately, when asked to keep it', async () => {
+    pdsWithRecords({ success: true, data: [] });
+    const { status } = await call(
+      request('/api/rooms/join', { collectionUri: OTHER_COLLECTION, keep: true }, 'DELETE')
+    );
+    expect(status).toBe(200);
+    const left = await env.DB.prepare('SELECT user_did, pinned, added FROM shelf_shared').all();
+    await env.DB.prepare('DELETE FROM shelf_shared').run();
+    expect(left.results).toEqual([{ user_did: DID, pinned: 1, added: 1 }]);
+  });
+
   it('forgets where it lay on the Shelf on leaving, for this reader and collection only', async () => {
     pdsWithRecords({ success: true, data: [] });
     const place = (did: string, uri: string) =>

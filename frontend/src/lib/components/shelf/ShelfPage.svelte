@@ -39,6 +39,7 @@
   import NewCollection from './NewCollection.svelte';
   import ReadAlong from './ReadAlong.svelte';
   import SharedHead from './SharedHead.svelte';
+  import ShowReading from './ShowReading.svelte';
   import WhoCanSee from './WhoCanSee.svelte';
   import { whoCanSee } from './whoCanSee';
   import {
@@ -51,7 +52,6 @@
     sharedPieces,
   } from './pile';
   import PopoverMenu from '$lib/components/PopoverMenu.svelte';
-  import { formatRelativeTime } from '$lib/utils/date';
   import LibraryIntro from '$lib/components/library/LibraryIntro.svelte';
   import NewConnections from '$lib/components/library/NewConnections.svelte';
   import WatchedUpdates from '$lib/components/library/WatchedUpdates.svelte';
@@ -62,7 +62,7 @@
   import { savedCoverUrl } from '$lib/services/api';
   import { getFaviconUrl } from '$lib/utils/favicon';
   import { formatTimeLeft } from '$lib/utils/readTime';
-  import { shelfStore, uploadsStay } from '$lib/stores/shelf.svelte';
+  import { shelfStore } from '$lib/stores/shelf.svelte';
   import { itemLabelsStore } from '$lib/stores/itemLabels.svelte';
   import { saveBackingStore } from '$lib/stores/saveBacking.svelte';
   import { savesStore } from '$lib/stores/saves.svelte';
@@ -70,7 +70,7 @@
   import { savedWatchesStore } from '$lib/stores/savedWatches.svelte';
   import { type FeedDisplayItem } from '$lib/stores/feedView.svelte';
   import { finishShared, setDone, toggleDone } from '$lib/services/finish';
-  import { leaveQuietly, stopReadingAlong } from '$lib/services/readAlong';
+  import { hideReading, leaveQuietly, showReading, takeOffShelf } from '$lib/services/readAlong';
   import { roomsStore, type JoinedRoom } from '$lib/stores/rooms.svelte';
   import { auth } from '$lib/stores/auth.svelte';
   import { syncStore } from '$lib/stores/sync.svelte';
@@ -232,6 +232,8 @@
         kind = 'all';
       }
       asking = null;
+      showing = null;
+      adding = false;
       loadedCount = PAGE_SIZE;
       librarySelection.end();
     }
@@ -491,8 +493,8 @@
 
   // --- A piece read in a shared collection ---
   let sharedName = $derived(collection?.name ?? room?.name ?? 'Untitled');
-  // Someone else's counts whoever reads it. On their own, only once they read along.
-  let counted = $derived(!!room && (Boolean(sharedUri) || common.joined));
+  // Someone else's counts whoever reads it. On their own, only once they show they read it.
+  let counted = $derived(!!room && (Boolean(sharedUri) || common.shown));
   let opening = $state<string | null>(null);
   // Which piece each open page is of: one that's a save opens under the save's own key.
   let openPieces = $state<Record<string, string>>({});
@@ -672,25 +674,85 @@
     ];
   }
 
-  /** And to one of someone else's that they read along with. */
-  function sharedMenu({ subject }: JoinedRoom): Parameters<typeof PopoverMenu>[1]['items'] {
-    const { pinned } = shelfStore.placeOf(subject);
+  /** And to one of someone else's on their Shelf. */
+  function sharedMenu({
+    subject,
+    info,
+    shown,
+  }: JoinedRoom): Parameters<typeof PopoverMenu>[1]['items'] {
     return [
+      pinItem(subject),
+      copyItem(subject),
+      showItem(
+        shown,
+        { adds: false, onShow: () => showReading(info) },
+        () => void hideReading(subject, true)
+      ),
       {
-        label: pinned ? 'Unpin' : 'Pin to the front',
-        icon: 'pin',
-        disabled: !shelfStore.canWrite,
-        onclick: () => void shelfStore.setSharedPinned(subject, !pinned),
-      },
-      { label: 'Copy link', icon: 'link', onclick: () => void copySharedLink(subject) },
-      {
-        label: 'Stop reading along',
+        label: 'Take off my Shelf',
         icon: 'log-out',
         disabled: !shelfStore.canWrite,
-        onclick: () => void stopReadingAlong(subject),
+        onclick: () => void takeOffShelf(subject, shown),
       },
     ];
   }
+
+  function pinItem(uri: string) {
+    const { pinned } = shelfStore.placeOf(uri);
+    return {
+      label: pinned ? 'Unpin' : 'Pin to the front',
+      icon: 'pin',
+      disabled: !shelfStore.canWrite,
+      onclick: () => void shelfStore.setSharedPinned(uri, !pinned),
+    };
+  }
+
+  const copyItem = (uri: string) => ({
+    label: 'Copy link',
+    icon: 'link',
+    onclick: () => void copySharedLink(uri),
+  });
+
+  // --- Showing they read one, which anyone can see ---
+  let showing = $state.raw<{ adds: boolean; onShow: () => Promise<boolean> } | null>(null);
+  const showItem = (shown: boolean, ask: NonNullable<typeof showing>, hide: () => void) => ({
+    label: shown ? 'Stop showing you’re reading' : 'Show you’re reading',
+    icon: 'users',
+    disabled: !shelfStore.canWrite,
+    onclick: () => (shown ? hide() : (showing = ask)),
+  });
+
+  // The box to add an article to the open one.
+  let adding = $state(false);
+
+  /** What can be done with the open collection's public side. */
+  let publicMenu = $derived.by((): Parameters<typeof PopoverMenu>[1]['items'] => {
+    if (!room) return [];
+    const { uri } = room;
+    const add = { label: 'Add an article', icon: 'plus', onclick: () => (adding = true) };
+    return [
+      ...(collection && room.canAdd ? [add] : []),
+      copyItem(uri),
+      ...(sharedUri && common.link
+        ? [
+            {
+              label: `Open on ${common.link.provider}`,
+              icon: 'external-link',
+              onclick: () => void window.open(common.link!.url, '_blank', 'noopener'),
+            },
+          ]
+        : []),
+      ...(common.shownKnown
+        ? [
+            showItem(
+              common.shown,
+              { adds: !collection && !common.onShelf, onShow: common.show },
+              () => void common.hide()
+            ),
+          ]
+        : []),
+    ];
+  });
 
   let pageMenu = $derived.by(() => {
     const select = {
@@ -700,9 +762,18 @@
     };
     return [
       ...(canSelect && allEntries.length > 0 ? [select] : []),
+      ...publicMenu,
       ...(collection ? collectionMenu(collection) : []),
-      ...(sharedUri && common.joined && roomsStore.find(sharedUri)
-        ? sharedMenu(roomsStore.find(sharedUri)!)
+      ...(sharedUri && common.onShelf
+        ? [
+            pinItem(sharedUri),
+            {
+              label: 'Take off my Shelf',
+              icon: 'log-out',
+              disabled: !shelfStore.canWrite,
+              onclick: () => void common.takeOff(),
+            },
+          ]
         : []),
     ];
   });
@@ -748,8 +819,6 @@
 
   // One they keep in another app, as a new collection here.
   let bringing = $state(false);
-  // Uploads in a linked collection never go over there; say so on the line.
-  let linkUploads = $derived(collection?.link ? shelfStore.linkSplit(collection.id).uploads : 0);
 
   // Opening a linked collection brings in what changed over there (the server
   // gates it to once a minute). Keyed on the id so it runs once per visit.
@@ -852,6 +921,13 @@
       <Icon name={seen.open ? 'globe' : 'lock'} size={14} />
       {seen.label}
     </button>
+  {/if}
+{/snippet}
+
+<!-- The old design's, which has no bar to hold it. -->
+{#snippet headMenu(name: string)}
+  {#if !newDesign.on && pageMenu.length > 0}
+    <PopoverMenu items={pageMenu.filter((i) => i.label !== 'Select')} label="More for {name}" />
   {/if}
 {/snippet}
 
@@ -1061,11 +1137,20 @@
 
     {#if othersRoom}
       <section class="collection-head">
-        <h1 class="collection-title" tabindex="-1">{othersRoom.name ?? 'Untitled'}</h1>
+        <div class="collection-title-row">
+          <h1 class="collection-title" tabindex="-1">{othersRoom.name ?? 'Untitled'}</h1>
+          {@render headMenu(othersRoom.name ?? 'Untitled')}
+        </div>
         {#if othersRoom.description}
           <p class="collection-desc">{othersRoom.description}</p>
         {/if}
-        <SharedHead {common} room={othersRoom} urls={[]} onAdded={common.noteAdded} />
+        <SharedHead
+          {common}
+          room={othersRoom}
+          own={sharedUri === everythingUri}
+          bind:adding
+          onAdded={common.noteAdded}
+        />
       </section>
     {/if}
 
@@ -1107,7 +1192,9 @@
             <h1 class="collection-title" tabindex="-1">{collection.name}</h1>
             {@render chip(collection.id)}
             {#if !collection.link}{@render share(collection.id)}{/if}
-            {#if !newDesign.on}
+            {#if ownUri}
+              {@render headMenu(collection.name)}
+            {:else if !newDesign.on}
               <button
                 class="text-btn"
                 onclick={startEdit}
@@ -1126,6 +1213,8 @@
             <SharedHead
               {common}
               {room}
+              own
+              bind:adding
               urls={baseSaves.flatMap((save) => (save.url ? [save.url] : []))}
               onAdded={(item) => {
                 common.noteAdded(item);
@@ -1134,29 +1223,15 @@
               }}
             />
           {/if}
-          {#if collection.link}
+          <!-- Only what they'd want to know now; the rest is behind the Anyone button. -->
+          {#if collection.link && shelfStore.isSyncing(collection.id)}
+            <p class="collection-link">Syncing…</p>
+          {:else if collection.link && shelfStore.pendingIn(collection.id) > 0}
             <p class="collection-link">
-              <Icon name="globe" size={13} />
-              <span>
-                {#if !ownUri}
-                  Public in {shelfLinkLabel(collection.link)}.
-                {:else if !room}
-                  Public on {shelfLinkLabel(collection.link)}.
-                {/if}
-                {#if linkUploads > 0}
-                  {uploadsStay(linkUploads)} with you.
-                {/if}
-                {#if shelfStore.isSyncing(collection.id)}
-                  Syncing…
-                {:else if shelfStore.pendingIn(collection.id) > 0}
-                  {shelfStore.pendingIn(collection.id)}
-                  {collection.link.provider === 'bookmarks'
-                    ? 'not bookmarked'
-                    : `not on ${shelfLinkLabel(collection.link)}`} yet.
-                {:else if collection.link.syncedAt}
-                  Synced {formatRelativeTime(collection.link.syncedAt)}.
-                {/if}
-              </span>
+              {shelfStore.pendingIn(collection.id)}
+              {collection.link.provider === 'bookmarks'
+                ? 'not bookmarked'
+                : `not on ${shelfLinkLabel(collection.link)}`} yet.
             </p>
           {/if}
         {/if}
@@ -1167,6 +1242,7 @@
         <WhoCanSee
           collection={askedOf ?? null}
           start={asking.start}
+          open={room && room.uri === askedOf?.link?.uri ? room.open : undefined}
           onclose={() => (asking = null)}
           onPublic={() => {
             const id = asking?.id;
@@ -1177,6 +1253,9 @@
           onSome={shareSome}
         />
       {/key}
+    {/if}
+    {#if showing}
+      <ShowReading {...showing} onclose={() => (showing = null)} />
     {/if}
     {#if bringing}
       <BringIn

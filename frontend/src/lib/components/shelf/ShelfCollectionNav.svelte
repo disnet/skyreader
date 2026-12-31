@@ -4,8 +4,8 @@
   // popover on desktop, a bottom sheet on a phone) where a collection is pinned,
   // made, or imported. Recency is per device (localStorage); pins are the
   // account's (shelfStore.setPinned). With no collections yet the row offers
-  // New, Import and Read along directly, as there's nothing to list. The ones they
-  // read along with are listed by their at-uri.
+  // New, Import and Public collections directly, as there's nothing to list. Other
+  // people's are listed by their at-uri.
   import { tick } from 'svelte';
   import Icon from '$lib/components/Icon.svelte';
   import BottomSheet from '$lib/components/common/BottomSheet.svelte';
@@ -223,7 +223,7 @@
       {:else if c.room}
         <span class="badge">
           <Icon name="users" size={10} strokeWidth={2.25} />
-          Reading along
+          Someone else’s
         </span>
       {/if}
       <span class="item-count">{countOf(c)}</span>
@@ -359,7 +359,7 @@
     </button>
     <button class="action" onclick={() => choose(READ_ALONG)}>
       <Icon name="users" size={15} />
-      Read along
+      Public collections
     </button>
   </div>
 {/snippet}
@@ -389,7 +389,7 @@
             <Icon name="globe" size={12} strokeWidth={2} />
           </span>
         {:else if c.room}
-          <span class="chip-link" title="Reading along">
+          <span class="chip-link" title="Someone else’s">
             <Icon name="users" size={12} strokeWidth={2} />
           </span>
         {/if}
@@ -424,7 +424,7 @@
           onclick={() => onSelect(READ_ALONG)}
         >
           <Icon name="users" size={12} strokeWidth={2} />
-          Read along
+          Public collections
         </button>
       {/if}
     {/if}

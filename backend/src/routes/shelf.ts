@@ -45,7 +45,7 @@ export const MAX_COLLECTIONS = 200;
 export const MAX_ITEMS_PER_COLLECTION = 2000;
 export const MAX_NAME_LENGTH = 100;
 export const MAX_DESCRIPTION_LENGTH = 1000;
-/** Collections read along with whose place on the Shelf is remembered. */
+/** Other people's collections on one Shelf. */
 const MAX_SHARED = 200;
 
 interface CollectionRow {
@@ -139,7 +139,7 @@ async function listCollections(env: Env, did: string): Promise<Response> {
         ORDER BY position ASC, added_at ASC`
     ).bind(did),
     env.DB.prepare(
-      'SELECT collection_uri, position, pinned FROM shelf_shared WHERE user_did = ?'
+      'SELECT collection_uri, position, pinned, added FROM shelf_shared WHERE user_did = ?'
     ).bind(did),
   ]);
 
@@ -167,14 +167,21 @@ async function listCollections(env: Env, did: string): Promise<Response> {
       link: linkView(c),
       items: byCollection.get(c.id) ?? [],
     })),
-    // Where the collections they read along with lie among these (routes/rooms.ts has the rest).
+    // Other people's that they added, and where any on their Shelf lie among these. Those they
+    // show themselves reading are on it as well (routes/rooms.ts).
     shared: (
       (shared.results ?? []) as unknown as {
         collection_uri: string;
         position: number | null;
         pinned: number;
+        added: number;
       }[]
-    ).map((s) => ({ uri: s.collection_uri, position: s.position, pinned: s.pinned === 1 })),
+    ).map((s) => ({
+      uri: s.collection_uri,
+      position: s.position,
+      pinned: s.pinned === 1,
+      added: s.added === 1,
+    })),
   });
 }
 
@@ -502,36 +509,67 @@ async function removeItem(
   return json({ success: true });
 }
 
-// PUT /api/shelf/shared {uri, pinned} — pin a collection the reader reads along
-// with, or not.
+/** Put someone's collection on the reader's Shelf, or change its pin there. False past the cap. */
+export async function setShelfShared(
+  env: Env,
+  did: string,
+  uri: string,
+  { added, pinned }: { added?: true; pinned?: boolean }
+): Promise<boolean> {
+  const saved = await env.DB.prepare(
+    `INSERT INTO shelf_shared (user_did, collection_uri, pinned, added, updated_at)
+     SELECT ?1, ?2, COALESCE(?3, 1), COALESCE(?4, 0), unixepoch()
+      WHERE EXISTS (SELECT 1 FROM shelf_shared WHERE user_did = ?1 AND collection_uri = ?2)
+         OR (SELECT COUNT(*) FROM shelf_shared WHERE user_did = ?1) < ?5
+     ON CONFLICT(user_did, collection_uri)
+       DO UPDATE SET pinned = COALESCE(?3, pinned), added = COALESCE(?4, added),
+                     updated_at = excluded.updated_at`
+  )
+    .bind(did, uri, pinned === undefined ? null : pinned ? 1 : 0, added ? 1 : null, MAX_SHARED)
+    .run();
+  return saved.meta.changes > 0;
+}
+
+export async function removeShelfShared(env: Env, did: string, uri: string): Promise<void> {
+  await env.DB.prepare('DELETE FROM shelf_shared WHERE user_did = ? AND collection_uri = ?')
+    .bind(did, uri)
+    .run();
+}
+
+// PUT /api/shelf/shared {uri, added?: true, pinned?} — put someone else's collection on the
+// Shelf, or pin it there or not. DELETE {uri} takes it off. Private: neither writes to the
+// reader's repo, so one they show themselves reading comes off with DELETE /api/rooms/join.
 export async function handleShelfShared(
   request: Request,
   env: Env,
   session: Session
 ): Promise<Response> {
-  if (request.method !== 'PUT') return json({ error: 'Method not allowed' }, 405);
+  if (request.method !== 'PUT' && request.method !== 'DELETE') {
+    return json({ error: 'Method not allowed' }, 405);
+  }
   const body = await readJson(request);
   if (!body) return badRequest('Invalid JSON body');
-  if (!isSharedCollectionUri(body.uri)) return badRequest('uri must be a shared collection');
-  if (typeof body.pinned !== 'boolean') return badRequest('pinned must be a boolean');
-  const saved = await env.DB.prepare(
-    `INSERT INTO shelf_shared (user_did, collection_uri, pinned, updated_at)
-     SELECT ?1, ?2, ?3, unixepoch()
-      WHERE EXISTS (SELECT 1 FROM shelf_shared WHERE user_did = ?1 AND collection_uri = ?2)
-         OR (SELECT COUNT(*) FROM shelf_shared WHERE user_did = ?1) < ?4
-     ON CONFLICT(user_did, collection_uri)
-       DO UPDATE SET pinned = excluded.pinned, updated_at = excluded.updated_at`
-  )
-    .bind(session.did, body.uri, body.pinned ? 1 : 0, MAX_SHARED)
-    .run();
-  if (!saved.meta.changes) return json({ error: 'Too many shared collections' }, 409);
+  const { uri, added, pinned } = body;
+  if (!isSharedCollectionUri(uri)) return badRequest('uri must be a shared collection');
+  if (request.method === 'DELETE') {
+    await removeShelfShared(env, session.did, uri);
+    return json({ success: true });
+  }
+  if (added !== undefined && added !== true) return badRequest('added can only be true');
+  if (pinned !== undefined && typeof pinned !== 'boolean') {
+    return badRequest('pinned must be a boolean');
+  }
+  if (added === undefined && pinned === undefined) return badRequest('Nothing to change');
+  if (!(await setShelfShared(env, session.did, uri, { added, pinned }))) {
+    return json({ error: 'Too many shared collections' }, 409);
+  }
   return json({ success: true });
 }
 
 // PUT /api/shelf/collections {ids} — set the collections' order. As with a
 // collection's members: positions are 0..n-1 in the order given, collections
 // not named keep their order after the named ones, and unknown ids are ignored.
-// One the reader reads along with is named by its at-uri.
+// Someone else's on their Shelf is named by its at-uri.
 async function reorderCollections(request: Request, env: Env, did: string): Promise<Response> {
   const body = await readJson(request);
   if (!body) return badRequest('Invalid JSON body');

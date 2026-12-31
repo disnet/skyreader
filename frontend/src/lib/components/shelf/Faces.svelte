@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The faces of people reading along, overlapping. Their names are beside them, or
+  // The faces of people shown reading, overlapping. Their names are beside them, or
   // in the list they open, so to a screen reader they're decoration.
   import type { BlueskyProfile } from '$lib/types';
   import { nameOf } from '$lib/utils/sharedCollection';

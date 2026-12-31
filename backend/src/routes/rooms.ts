@@ -37,6 +37,7 @@ import {
 import { createCollection, createMember, type SembleAccessType } from '../services/backing/write';
 import { createPDSClient } from '../services/pds-client';
 import { FeedProxyClient } from '../services/feed-proxy-client';
+import { removeShelfShared, setShelfShared } from './shelf';
 import { hasRequiredScopes, insufficientScopesResponse } from './auth';
 import { MARGIN_SCOPES, READING_ROOM_SCOPES, SEMBLE_SCOPES } from '../config/scopes';
 import { parseAtUri } from '../utils/canonical-url';
@@ -343,10 +344,12 @@ export async function handleCreateRoom(request: Request, env: Env): Promise<Resp
  * Join/leave — one path, method-dispatched (mirrors /api/atmosphere/subscription):
  *   GET    /api/rooms/join?uri=<at-uri>            → { joined }
  *   POST   /api/rooms/join { collectionUri, rkey } → { joined: true, uri }
- *   DELETE /api/rooms/join { collectionUri }       → { joined: false }
+ *   DELETE /api/rooms/join { collectionUri, keep } → { joined: false }
  *
  * Joining writes a public readAlong record to the user's OWN repo — that record
  * is the consent boundary that licenses showing their avatar on the room page.
+ * It also puts the room on their Shelf, so leaving takes it off again, unless
+ * `keep` leaves it there, privately (routes/shelf.ts).
  * The lexicon keys on tid, so leave/status go through a list-and-match on
  * `subject` rather than a deterministic rkey.
  */
@@ -357,10 +360,16 @@ export async function handleRoomJoin(request: Request, env: Env): Promise<Respon
   const url = new URL(request.url);
   let collectionUri = url.searchParams.get('uri') || undefined;
   let rkey: string | undefined;
+  let keep = false;
   if (request.method === 'POST' || request.method === 'DELETE') {
     try {
-      const body = (await request.json()) as { collectionUri?: string; rkey?: string };
+      const body = (await request.json()) as {
+        collectionUri?: string;
+        rkey?: string;
+        keep?: boolean;
+      };
       if (typeof body.collectionUri === 'string') collectionUri = body.collectionUri;
+      keep = body.keep === true;
       if (typeof body.rkey === 'string') rkey = body.rkey;
     } catch {
       // No/invalid body — fall back to the query param above.
@@ -426,6 +435,10 @@ export async function handleRoomJoin(request: Request, env: Env): Promise<Respon
     }
     const mine = await listMine();
     if (mine === null) return json({ error: 'Could not read your repo' }, 502);
+    // Before the record goes, or a failure here would take it off their Shelf.
+    if (keep && !(await setShelfShared(env, session.did, collectionUri, { added: true }))) {
+      return json({ error: 'Too many shared collections' }, 409);
+    }
     for (const rec of mine) {
       const parsed = parseAtUri(rec.uri);
       if (!parsed) continue;
@@ -439,10 +452,7 @@ export async function handleRoomJoin(request: Request, env: Env): Promise<Respon
         return json({ error: result.error }, result.retryable ? 503 : 502);
       }
     }
-    // Its place on their Shelf goes with it: read along again and it starts over.
-    await env.DB.prepare('DELETE FROM shelf_shared WHERE user_did = ? AND collection_uri = ?')
-      .bind(session.did, collectionUri)
-      .run();
+    if (!keep) await removeShelfShared(env, session.did, collectionUri);
     return json({ joined: false });
   }
 

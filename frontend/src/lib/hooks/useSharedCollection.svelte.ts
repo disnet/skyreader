@@ -2,26 +2,28 @@ import { api } from '$lib/services/api';
 import { profileService } from '$lib/services/profiles';
 import { readRoomSnapshot, roomCacheDid, writeRoomSnapshot } from '$lib/services/roomCache';
 import { collectionPageLink, type CollectionPageLink } from '$lib/services/rooms';
-import { readAlong, stopReadingAlong } from '$lib/services/readAlong';
+import { addToShelf, hideReading, showReading, takeOffShelf } from '$lib/services/readAlong';
 import { auth } from '$lib/stores/auth.svelte';
 import { readingAlongStore } from '$lib/stores/readingAlong.svelte';
 import { roomsStore, withRead } from '$lib/stores/rooms.svelte';
+import { shelfStore } from '$lib/stores/shelf.svelte';
 import { toastStore } from '$lib/stores/toast.svelte';
 import type { BlueskyProfile, RoomInfo, RoomItem } from '$lib/types';
 
 /**
  * The shared collection a page has open, by its at-uri: its pieces, whether this
- * reader reads along, and what they can do in it. Painted from the last copy here,
+ * reader has it on their Shelf and is shown reading it, and what they can do in it. Painted from the last copy here,
  * then refreshed behind the paint. Call during a component's init.
  */
 export function useSharedCollection(uriOf: () => string | null) {
   let uri = $state<string | null>(null);
   let room = $state.raw<RoomInfo | null>(null);
-  // As their repo said, unless they've joined or left since.
-  let wasJoined = $state(false);
-  let joined = $derived((uri ? readingAlongStore.mine(uri) : undefined) ?? wasJoined);
-  // Known, rather than assumed: offering to read along to someone who does flickers.
-  let joinedKnown = $state(false);
+  // Anyone can see they read it: as their repo said, unless they've changed it since.
+  let wasShown = $state(false);
+  let shown = $derived((uri ? readingAlongStore.mine(uri) : undefined) ?? wasShown);
+  // Known, rather than assumed: offering what they've already done flickers.
+  let shownKnown = $state(false);
+  let onShelf = $derived(Boolean(uri && (shown || shelfStore.placeOf(uri).added)));
   let busy = $state(false);
   let failed = $state(false);
   let link = $state<CollectionPageLink | null>(null);
@@ -35,7 +37,7 @@ export function useSharedCollection(uriOf: () => string | null) {
     if (next === uri) return;
     uri = next;
     room = null;
-    wasJoined = joinedKnown = failed = busy = false;
+    wasShown = shownKnown = failed = busy = false;
     link = null;
     people = new Map();
     if (next) void open(next);
@@ -47,17 +49,17 @@ export function useSharedCollection(uriOf: () => string | null) {
     if (target !== uri) return;
     if (cached) {
       room = cached.room;
-      wasJoined = cached.joined;
-      joinedKnown = true;
+      wasShown = cached.joined;
+      shownKnown = true;
     }
     void readingAlongStore.load(target);
     const [info, mine] = await Promise.allSettled([api.getRoom(target), api.getRoomJoined(target)]);
     if (target !== uri) return;
     if (mine.status === 'fulfilled') {
-      wasJoined = mine.value.joined;
-      joinedKnown = true;
-    } else if (!joinedKnown && roomsStore.find(target)) {
-      wasJoined = joinedKnown = true;
+      wasShown = mine.value.joined;
+      shownKnown = true;
+    } else if (!shownKnown && roomsStore.find(target)?.shown) {
+      wasShown = shownKnown = true;
     }
     // With a copy on screen there's nothing to say: the next visit tries again.
     if (info.status === 'fulfilled') update(info.value);
@@ -67,10 +69,10 @@ export function useSharedCollection(uriOf: () => string | null) {
   /** What it holds now, here and wherever else it shows. */
   function update(next: RoomInfo) {
     room = next;
-    roomsStore.put(next);
+    roomsStore.update(next);
     // Unknown isn't no: kept as that, the next visit would offer it again.
-    if (joinedKnown) {
-      void writeRoomSnapshot(next.uri, roomCacheDid(auth.user?.did), next, joined);
+    if (shownKnown) {
+      void writeRoomSnapshot(next.uri, roomCacheDid(auth.user?.did), next, shown);
     }
   }
 
@@ -87,16 +89,24 @@ export function useSharedCollection(uriOf: () => string | null) {
     });
   });
 
-  async function setJoined(next: boolean): Promise<boolean> {
+  /** `next`: whether they're shown reading it, once that has landed. */
+  async function change(act: (target: RoomInfo) => Promise<boolean>, next: boolean) {
     const target = room;
     if (!target || busy) return false;
     busy = true;
-    const ok = next ? await readAlong(target) : await stopReadingAlong(target.uri);
+    const ok = await act(target);
     if (target.uri !== uri) return ok;
     busy = false;
     if (ok && room) void writeRoomSnapshot(room.uri, roomCacheDid(auth.user?.did), room, next);
     return ok;
   }
+
+  const show = () => change(showReading, true);
+  /** Their own is on their Shelf anyway, as a collection of theirs. */
+  const hide = () => change(({ uri }) => hideReading(uri, !isOwn(uri)), false);
+  const isOwn = (target: string) => shelfStore.collections.some((c) => c.link?.uri === target);
+  const add = () => change(addToShelf, shown);
+  const takeOff = () => change(({ uri }) => takeOffShelf(uri, shown), false);
 
   /** Done with a piece here: one more in its anonymous count. There's no taking it back. */
   async function markRead(item: RoomItem) {
@@ -121,11 +131,14 @@ export function useSharedCollection(uriOf: () => string | null) {
     get room() {
       return room;
     },
-    get joined() {
-      return joined;
+    get shown() {
+      return shown;
     },
-    get joinedKnown() {
-      return joinedKnown;
+    get shownKnown() {
+      return shownKnown;
+    },
+    get onShelf() {
+      return onShelf;
     },
     get busy() {
       return busy;
@@ -139,7 +152,10 @@ export function useSharedCollection(uriOf: () => string | null) {
     get people() {
       return people;
     },
-    setJoined,
+    show,
+    hide,
+    add,
+    takeOff,
     markRead,
     noteAdded,
   };

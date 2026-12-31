@@ -8,7 +8,7 @@
   import Icon from '$lib/components/Icon.svelte';
   import { docsUrl } from '$lib/constants/docs';
   import { api, ScopeUpgradeError } from '$lib/services/api';
-  import { leaveQuietly, readAlong } from '$lib/services/readAlong';
+  import { leaveQuietly } from '$lib/services/readAlong';
   import { ownCollectionHref } from '$lib/services/rooms';
   import { auth } from '$lib/stores/auth.svelte';
   import { collectionsStore } from '$lib/stores/collections.svelte';
@@ -18,6 +18,7 @@
   import { shelfStore } from '$lib/stores/shelf.svelte';
   import { toastStore } from '$lib/stores/toast.svelte';
   import { integrationLabel, type ShelfCollection } from '$lib/types';
+  import { formatRelativeTime } from '$lib/utils/date';
   import { copySharedLink } from '$lib/utils/sharedCollection';
   import { whoCanSeePath } from '$lib/utils/viewNav';
   import { tick } from 'svelte';
@@ -35,6 +36,8 @@
      * additions), 'margin', or 'pick', with the places it can be kept showing.
      */
     start?: string | null;
+    /** Whether anyone may add to it, where that's known. */
+    open?: boolean;
     onclose: () => void;
     /** It's public now. */
     onPublic: () => void;
@@ -44,7 +47,7 @@
     onSome: () => void;
   }
 
-  let { collection, start = null, onclose, onPublic, onEverything, onSome }: Props = $props();
+  let { collection, start = null, open, onclose, onPublic, onEverything, onSome }: Props = $props();
 
   // Asked once: what it was as this opened, not what it becomes on the way out.
   // svelte-ignore state_referenced_locally
@@ -130,6 +133,7 @@
   let exceptions = $derived(
     everything ? shelfStore.collections.filter((c) => c.link).map((c) => c.name) : []
   );
+  let sharedUri = $derived(now && now.provider !== 'bookmarks' ? now.uri : undefined);
   let publicAnyway = $derived(!everything && everythingPublic() ? split.linkable : 0);
   // Who else reads along with it as it is.
   let along = $derived.by(() => {
@@ -213,18 +217,8 @@
     }
     if (made) void collectionsStore.invalidate(provider);
     const at = shelfStore.find(id)?.link?.uri;
-    // Its owner is on a new one, as the question said. One they had there already
-    // doesn't sign them up. It's public either way: if this fails it says so, and
-    // its page offers it again.
-    const on =
-      !made ||
-      (at &&
-        (await api.getRoom(at).then(
-          (room) => readAlong(room),
-          () => false
-        )));
     onPublic();
-    say(on ? 'Anyone can see it now' : 'Public. You’re not shown as reading along yet', at);
+    say('Anyone can see it now', at);
   }
 
   // The server may have changed it before it failed, or its answer been lost: go by what
@@ -343,7 +337,7 @@
           {:else}
             <strong>The collection on {integrationLabel(now.provider)} stays public</strong> until
             you delete it there{along > 0
-              ? `, and the ${along === 1 ? '1 person' : `${along.toLocaleString()} people`} reading along keep it`
+              ? `, and the ${along === 1 ? '1 person' : `${along.toLocaleString()} people`} reading keep it`
               : ''}.
             {#if !everything}What others added and you didn't save goes from here.{/if}
           {/if}
@@ -369,6 +363,10 @@
           <dd>{becomes}</dd>
           <dt>Stays with you</dt>
           <dd>{stays}</dd>
+          {#if isPublic && open !== undefined}
+            <dt>Who adds</dt>
+            <dd>{open ? 'Anyone' : 'Only you'}</dd>
+          {/if}
         </dl>
         {#if now}
           <p>
@@ -378,7 +376,10 @@
                 href={ownCollectionHref(now.uri, auth.user)}
                 target="_blank"
                 rel="noopener noreferrer">Open it there</a
-              >
+              >.
+            {/if}
+            {#if collection?.link?.syncedAt}
+              Synced {formatRelativeTime(collection.link.syncedAt)}.
             {/if}
           </p>
         {:else}
@@ -401,8 +402,6 @@
           {/if}
           {#if kept && !isNew(kept)}
             <p>The two stay in step, so what’s in one goes to the other.</p>
-          {:else if kept && !everything}
-            <p>People see that you’re reading along.</p>
           {/if}
           {#if canOpen}
             <label class="check">
@@ -443,6 +442,14 @@
     {#if action || !ready}
       <button type="button" class="btn btn-secondary" onclick={onclose} disabled={busy}>
         Cancel
+      </button>
+    {:else if sharedUri}
+      <button
+        type="button"
+        class="btn btn-secondary"
+        onclick={() => void copySharedLink(sharedUri)}
+      >
+        Copy link
       </button>
     {/if}
     {#if ready}

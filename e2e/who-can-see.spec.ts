@@ -123,7 +123,7 @@ test.describe('Everything', () => {
       'On Semble · Reading queue. Synced 4m ago.',
       LOADED
     );
-    await expect(page.getByRole('link', { name: 'Who’s reading along' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Who’s reading' })).toBeVisible();
 
     await page.unrouteAll({ behavior: 'ignoreErrors' });
     await stubApps(page);
@@ -325,8 +325,7 @@ test.describe('A collection', () => {
     );
     await page.goto('/shelf?collection=3whocansee05&share=anyone');
     const dialog = ask(page, '“Papers”');
-    await expect(dialog).toContainText('People see that you’re reading along', LOADED);
-    await expect(dialog.getByText('Let anyone add to it')).toBeVisible();
+    await expect(dialog.getByText('Let anyone add to it')).toBeVisible(LOADED);
     await dialog.getByRole('button', { name: 'Keep it somewhere else' }).click();
 
     await dialog.getByRole('radio', { name: 'Reading queue' }).check();
@@ -342,9 +341,8 @@ test.describe('A collection', () => {
     expect(sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({ provider: 'bookmarks', tag: 'toread' });
     await expect(chip(page)).toHaveText('Anyone');
-    await expect(page.locator('.collection-link')).toContainText(
-      'Public in your bookmarks tagged “toread”'
-    );
+    await chip(page).click();
+    await expect(dialog).toContainText('Kept in your public bookmarks, tagged “toread”');
   });
 
   test('from another app comes in as one of theirs', async ({ authedPage: page }) => {
