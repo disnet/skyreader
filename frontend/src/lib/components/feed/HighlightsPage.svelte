@@ -1017,7 +1017,7 @@
                 <li class="pinned-card" data-pinned-card={row.id}>
                   <button
                     class="pinned-quote"
-                    data-step=""
+                    data-step={newDesign.active ? '' : undefined}
                     onclick={() => openSource(row.source, newDesign.active ? row.id : undefined)}
                   >
                     <mark>{row.text}</mark>

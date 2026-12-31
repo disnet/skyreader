@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { seedItemLabel, seedSavedArticle, seedShelfCollection, type TestUser } from './seed';
+import { CLUB, stubSharedWorld } from './shared-world';
 
 /** `j`, `k`, `Enter`, `e`, `p` and `o` on Home, the Shelf and Highlights in the new design. */
 test.use({ viewport: { width: 1440, height: 900 } });
@@ -121,6 +122,106 @@ test('on Home, the keys go from the Desk into the lanes, and act on the focused 
   await expect(page.getByRole('dialog')).toBeVisible();
   await page.keyboard.press('j');
   await expect(focused(page)).toHaveCount(0);
+});
+
+test('on the Shelf, j starts from what is on screen, and the keys leave an open menu alone', async ({
+  authedPage: page,
+  testUser,
+}) => {
+  const rkeys: string[] = [];
+  for (let n = 0; n < 30; n++) {
+    rkeys.push(
+      await seedSavedArticle(testUser, {
+        url: `https://many.example/${n}`,
+        title: `Piece no. ${n}`,
+      })
+    );
+  }
+  await seedShelfCollection(testUser, { id: 'c1', name: 'Essays', position: 0, items: rkeys });
+  await page.goto('/shelf');
+  await step(page, 'Essays').click();
+  await expect(page.locator('.shelf-card')).toHaveCount(30);
+  await expect(page.getByRole('heading', { name: 'Essays', level: 1 })).toBeFocused();
+  const scroller = page.locator('#app-scroll');
+  await scroller.evaluate((el) => el.scrollTo(0, 900));
+  await page.keyboard.press('j');
+  await expect(focused(page)).toHaveCount(1);
+  expect(await scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(500);
+
+  // Held, e is still pressed once.
+  await page.keyboard.down('e');
+  await page.keyboard.down('e');
+  await page.keyboard.down('e');
+  await page.keyboard.up('e');
+  await expect(page.locator('.shelf-card', { hasText: '✓ Done' })).toHaveCount(1);
+
+  const at = await focused(page).textContent();
+  await page.locator('.shelf-card', { hasText: at! }).locator('.card-menu button').click();
+  await expect(page.getByRole('menu')).toBeVisible();
+  await page.keyboard.press('e');
+  await expect(page.locator('.shelf-card', { hasText: '✓ Done' })).toHaveCount(1);
+});
+
+test('in a shared collection, e goes on to the next piece still to read', async ({
+  authedPage: page,
+  testUser,
+}) => {
+  await stubSharedWorld(page, testUser.did);
+  await page.goto(`/shelf?shared=${encodeURIComponent(CLUB)}`);
+  const titles = page.locator('.shelf-card .card-title');
+  await expect(titles.nth(1)).toBeVisible({ timeout: 15_000 });
+  const [first, second] = await titles.allTextContents();
+  await page.keyboard.press('j');
+  await expect(focused(page)).toHaveText(first);
+  await page.keyboard.press('e');
+  // It goes to the end, once it's done.
+  await expect(titles.first()).toHaveText(second);
+  await expect(focused(page)).toHaveText(second);
+});
+
+test('on Home, e on a piece that is on the Desk too goes to the card after it', async ({
+  authedPage: page,
+  testUser,
+}) => {
+  await seedPieces(testUser);
+  await page.goto('/home');
+  const card = (name: string) =>
+    page.getByRole('region', { name: 'Recently saved' }).locator('.lane-card', { hasText: name });
+  await card('Second Piece').focus();
+  await page.keyboard.press('p');
+  await expect(page.getByRole('button', { name: 'Read “Second Piece”' })).toBeVisible();
+  await card('Third Piece').focus();
+  await card('Second Piece').focus();
+  await page.keyboard.press('e');
+  await expect(card('Second Piece')).toHaveCount(0);
+  await expect(card('First Piece')).toBeFocused();
+});
+
+test('on Home, j goes past a highlight whose piece is gone', async ({
+  authedPage: page,
+  testUser,
+}) => {
+  await seedPieces(testUser);
+  await seedItemLabel(testUser, {
+    itemKey: 'gone-guid',
+    itemType: 'saved',
+    label: 'highlights',
+    props: JSON.stringify({
+      highlights: [
+        {
+          id: 'gone',
+          selector: { type: 'TextQuoteSelector', exact: 'Left behind.', prefix: '', suffix: '' },
+          createdAt: Date.now(),
+        },
+      ],
+    }),
+  });
+  await page.goto('/home');
+  await expect(page.locator('div.passage', { hasText: 'Left behind.' })).toBeVisible();
+  const last = page.locator('.lane-card').last();
+  await expect(last).toBeVisible();
+  for (let n = 0; n < 8; n++) await page.keyboard.press('j');
+  await expect(page.locator('.lane-card:focus')).toHaveCount(1);
 });
 
 test('in Highlights, j and k go from passage to passage, and Enter opens the article', async ({

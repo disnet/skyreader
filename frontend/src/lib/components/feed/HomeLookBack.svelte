@@ -92,13 +92,14 @@
       <div class="passages">
         <!-- By place, not by passage, so Another keeps the focus it was pressed with. -->
         {#each showing as { quote, from, note, live }}
+          {@const opens = !live || !!live.source.displayItem || !!live.source.url}
           <div class="paper" role="group" aria-label={from}>
             <div class="words">
               <!-- One from a page that's gone from here, with no address, opens nothing. -->
               <svelte:element
-                this={live && !live.source.displayItem && !live.source.url ? 'div' : 'button'}
+                this={opens ? 'button' : 'div'}
                 class="passage"
-                data-step=""
+                data-step={opens ? '' : undefined}
                 role={null}
                 onclick={() => live && onOpenSource?.(live.source)}
               >

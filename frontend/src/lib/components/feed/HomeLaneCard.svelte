@@ -11,6 +11,8 @@
   interface Props {
     /** The reader item it opens, for the page to grow from it (utils/pageGrow.ts). */
     pieceKey?: string;
+    /** Its address, without one. */
+    url?: string;
     title: string;
     domain: string | null;
     image: string | null;
@@ -31,6 +33,7 @@
 
   let {
     pieceKey,
+    url,
     title,
     domain,
     image,
@@ -71,7 +74,7 @@
   class:read
   data-density={density}
   data-lies={pieceKey}
-  data-step={pieceKey ?? ''}
+  data-step={pieceKey ?? url ?? ''}
   onclick={() => onOpen?.()}
   onmouseenter={() => onHover?.()}
 >

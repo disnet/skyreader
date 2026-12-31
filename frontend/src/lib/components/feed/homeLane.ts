@@ -7,6 +7,8 @@ export interface LaneCardVM {
   key: string;
   /** Absent for tiles that navigate instead of opening the reader (rooms). */
   displayItem?: FeedDisplayItem;
+  /** And the address of what one goes to. */
+  url?: string;
   title: string;
   domain: string | null;
   image: string | null;

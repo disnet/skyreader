@@ -60,13 +60,13 @@ In Feeds as a list, there are more:
 
 `j` and `k` go through everything on the page in order, starting from the part you can see. The other keys act on the item you've moved to.
 
-| Key       | Does                                                                         |
-| --------- | ---------------------------------------------------------------------------- |
-| `j` / `k` | next or previous article, collection or highlight                            |
-| `Enter`   | open it (a highlight opens its article there)                                |
-| `e`       | on Home or the Shelf: done with a saved article, or put it back in the Queue |
-| `p`       | on Home or the Shelf: pin the article to your Desk, or unpin it              |
-| `o`       | on Home or the Shelf: open the original in a new tab                         |
+| Key       | Does                                                                          |
+| --------- | ----------------------------------------------------------------------------- |
+| `j` / `k` | next or previous article, collection or highlight                             |
+| `Enter`   | open it (a highlight opens its article there)                                 |
+| `e`       | on Home or the Shelf: done with a saved article, or put it back in the Queue  |
+| `p`       | on Home or the Shelf: pin a saved article or a post to your Desk, or unpin it |
+| `o`       | on Home or the Shelf: open the original in a new tab                          |
 
 In a window as narrow as a phone, these don't work in Highlights.
 

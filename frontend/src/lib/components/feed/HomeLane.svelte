@@ -93,6 +93,7 @@
         {:else}
           <HomeLaneCard
             pieceKey={vm.displayItem?.key}
+            url={vm.url}
             title={vm.title}
             domain={vm.domain}
             image={vm.image}
