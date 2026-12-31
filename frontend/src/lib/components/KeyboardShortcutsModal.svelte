@@ -29,7 +29,11 @@
     },
     { category: 'Navigation', key: 'Enter', description: 'Toggle expand' },
     { category: 'Navigation', key: 'o', description: 'Open in new tab' },
-    { category: 'Navigation', key: 'f', description: 'Open in the reader, or full screen in it' },
+    {
+      category: 'Navigation',
+      key: 'f',
+      description: newDesign.on ? 'Open in the reader, or full screen in it' : 'Open in the reader',
+    },
 
     // Views
     { category: 'Views', key: '0', description: 'Home' },
