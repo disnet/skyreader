@@ -10,6 +10,7 @@ const articleForReader = vi.fn();
 vi.mock('$lib/utils/roomArticle', () => ({
   savedCopyFor: (url: string) => savedCopyFor(url),
   articleForReader: (ref: unknown) => articleForReader(ref),
+  isOpenFailedBody: (html?: string) => html === 'failed',
 }));
 
 const { highlightPieceForReader } = await import('./highlightPiece');
@@ -47,9 +48,17 @@ describe('highlightPieceForReader', () => {
     expect(fetchCollectionDoc).not.toHaveBeenCalled();
   });
 
-  it('opens a save of the same page as that save', async () => {
+  it('opens the note about a failed fetch as another piece', async () => {
+    articleForReader.mockResolvedValue({ rkey: '', content: 'failed' });
+    expect((await highlightPieceForReader(source()))?.key).not.toBe('feed-guid-1');
+  });
+
+  it('opens a save of the same page, under the key its highlights are kept under', async () => {
     savedCopyFor.mockResolvedValue({ rkey: 'r1', uri: '', itemGuid: 'g1' });
-    expect(await highlightPieceForReader(source())).toMatchObject({ item: { rkey: 'r1' } });
+    expect(await highlightPieceForReader(source())).toMatchObject({
+      key: 'feed-guid-1',
+      item: { rkey: 'r1' },
+    });
     expect(articleForReader).not.toHaveBeenCalled();
   });
 

@@ -275,8 +275,8 @@
         meta: highlight.note,
         quote: true,
         open: () => {
-          if (source.displayItem) return onopen(source.displayItem, highlight.id);
           const open = unlessMovedOn();
+          if (source.displayItem) return open(source.displayItem, highlight.id);
           void highlightPieceForReader(source).then((piece) => {
             if (piece) open(piece, highlight.id);
           });

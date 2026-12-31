@@ -202,7 +202,9 @@
         readerItem={item}
         onClose={() => reader.closeItem(item)}
         onArchive={() => handleArchive(item)}
-        onRemove={() => handleRemoveBookmark(item)}
+        onRemove={item.type === 'saved' && !item.item.rkey
+          ? undefined
+          : () => handleRemoveBookmark(item)}
       />
     {/snippet}
   </ReaderPages>

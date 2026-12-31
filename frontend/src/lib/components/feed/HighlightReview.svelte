@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { formatReadingWhen, readingIndexAt, readingName } from '$lib/utils/readings';
   import { marginPublishQueue } from '$lib/stores/marginPublishQueue.svelte';
   import { appScrollTo } from '$lib/utils/appScroll';
@@ -769,7 +770,13 @@
   // `?read=` URL on the same terms as every other surface.
   const reader = useReaderStack();
   let readerItem = $derived(reader.readerItem);
-  const piece = useHighlightPiece(reader);
+  const piece = useHighlightPiece(reader, () => intentOpen || noteAnchor !== null);
+  // On to another card: this one's article isn't wanted any more.
+  let cardId = $derived(current?.highlight.id);
+  $effect(() => {
+    void cardId;
+    untrack(piece.cancel);
+  });
 
   function openSource() {
     const target = source;

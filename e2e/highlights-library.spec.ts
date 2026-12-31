@@ -330,8 +330,15 @@ test.describe('highlights library', () => {
 
     await authedPage.goto('/highlights');
     const card = authedPage.locator('.source-card');
-    await card.getByRole('button', { name: 'Marked on another app.' }).click({ timeout: 15_000 });
+    const passage = card.getByRole('button', { name: 'Marked on another app.' });
+    await passage.click({ timeout: 15_000 });
     await expect(card.locator('.source-info')).toContainText('Opening…');
+    // Off to search meanwhile, it's given up on.
+    await authedPage.keyboard.press('/');
+    await expect(authedPage.getByTestId('search-overlay')).toBeVisible();
+    await authedPage.keyboard.press('Escape');
+    await expect(card.locator('.source-info')).not.toContainText('Opening…');
+    await passage.click();
     send();
     const mark = authedPage.locator('.reader-body mark', { hasText: 'Marked on another app.' });
     await expect(mark).toBeVisible();
@@ -343,6 +350,40 @@ test.describe('highlights library', () => {
     await card.getByRole('heading').getByRole('button').click();
     await expect(mark).toBeVisible();
     expect(tabs).toEqual([]);
+  });
+
+  test('a page saved apart from its highlights opens as the save, marked', async ({
+    authedPage,
+    testUser,
+  }) => {
+    const url = 'https://example.com/saved-later';
+    await seedSavedArticle(testUser, {
+      url,
+      title: 'Saved Later',
+      contentType: 'article',
+      content: `<p>${'Kept with its text. '.repeat(30)}</p><p>Marked in a feed.</p>`,
+    });
+    await seedItemLabel(testUser, {
+      itemKey: 'a-feed-post-long-gone',
+      itemType: 'article',
+      label: 'highlights',
+      props: JSON.stringify({
+        highlights: [
+          {
+            id: 'hl-apart',
+            selector: { type: 'TextQuoteSelector', exact: 'Marked in a feed.' },
+            createdAt: Date.now() - DAY,
+            sourceUrl: url,
+            sourceTitle: 'Saved Later',
+          },
+        ],
+      }),
+    });
+    await authedPage.goto('/highlights');
+    await authedPage.getByRole('button', { name: 'Marked in a feed.' }).click({ timeout: 15_000 });
+    const body = authedPage.locator('.reader-body');
+    await expect(body.locator('mark', { hasText: 'Marked in a feed.' })).toBeVisible();
+    await expect(body).toContainText('Kept with its text.');
   });
 
   test('a pin and a new tag survive a reload', async ({ authedPage, testUser }) => {

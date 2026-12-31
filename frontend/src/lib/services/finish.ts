@@ -39,8 +39,10 @@ export function setDone(
   /** `place`: where it lay, when it's off the Desk by now. `fly: false` where the page has flown off itself. */
   { place = deskPlace(item.key), fly = true }: { place?: DeskPlace; fly?: boolean } = {}
 ): void {
-  // A post that was put on the Desk without being saved isn't on the Shelf.
-  const saved = saveBehind(item);
+  // A post that was put on the Desk without being saved isn't on the Shelf, nor is a page
+  // fetched only to read (it has no rkey).
+  const behind = saveBehind(item);
+  const saved = behind?.rkey ? behind : undefined;
   const shelved = done && !!saved;
   if (shelved && fly) flyToShelf(item.key);
   void setSavedRowArchived(item, done);

@@ -339,7 +339,7 @@
   // Back-to-close, scroll restore and a `?read=` URL for free.
   const reader = useReaderStack();
   let readerItem = $derived(reader.readerItem);
-  const piece = useHighlightPiece(reader);
+  const piece = useHighlightPiece(reader, () => Boolean(noteEditor || tagEditor || removePrompt));
 
   // The highlight a piece was opened at, for the reader to go to.
   let headedTo = $state<{ key: string; highlight: string } | null>(null);

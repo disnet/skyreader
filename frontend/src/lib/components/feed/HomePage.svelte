@@ -1988,7 +1988,9 @@
           : isFollowedPick(item)
             ? undefined
             : () => handleArchive(item)}
-        onRemove={shared || item.type !== 'saved' ? undefined : () => handleRemove(item)}
+        onRemove={shared || item.type !== 'saved' || !item.item.rkey
+          ? undefined
+          : () => handleRemove(item)}
         onMarkRead={shared && !shared.save ? finish : undefined}
         markedRead={Boolean(shared && !shared.save && shared.done)}
         onToggleSave={shared && item.type === 'saved' && !item.item.rkey
