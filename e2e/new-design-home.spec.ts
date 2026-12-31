@@ -68,7 +68,13 @@ test.describe('Home as the Desk', () => {
     await page.goto('/home');
 
     // Nothing on it: what's half read elsewhere isn't there, nor in a lane of its own.
-    await expect(desk(page).getByRole('heading', { name: 'The Desk' })).toBeVisible();
+    const name = desk(page).getByRole('heading', { name: 'The Desk' });
+    const seen = async () => (await name.boundingBox())!.height > 1;
+    await expect(name).toBeVisible();
+    expect(await seen()).toBe(true);
+    // No greeting: the page's name is for screen readers.
+    const home = page.getByRole('heading', { level: 1, name: 'Home' });
+    expect((await home.locator('..').locator('..').boundingBox())!.height).toBe(1);
     await expect(emptyPlace(page)).toBeVisible();
     await expect(recentLane(page).getByRole('button', { name: /Half Read One/ })).toBeVisible();
     await expect(sheets(page)).toHaveCount(0);
@@ -102,6 +108,9 @@ test.describe('Home as the Desk', () => {
     await page.goBack();
     await expect(reader(page)).toHaveCount(0);
     await expect(sheets(page).first()).toHaveAccessibleName(/Half Read Two/);
+    // With pages there, its name is for screen readers.
+    await expect(name).toHaveCount(1);
+    expect(await seen()).toBe(false);
 
     // Still there on the next start, and when it's left again. Taken off, it's gone.
     await page.reload();
@@ -249,8 +258,12 @@ test.describe('Home as the Desk', () => {
     await expect(sheets(page)).toHaveCount(2);
     await expect(spines.last()).toBeInViewport({ ratio: 1 });
     await expect(clear).toHaveCount(0);
+    const top = async () => (await sheets(page).first().boundingBox())!.y;
+    const before = await top();
     await page.setViewportSize({ width: 1000, height: 900 });
     await expect(clear).toBeVisible();
+    // Or a second press on a spine's × would open the piece.
+    expect(await top()).toBe(before);
     await expect(emptyPlace(page)).toBeInViewport({ ratio: 1 });
 
     // One out of sight there is in sight once it has been read.
@@ -282,9 +295,14 @@ test.describe('Home as the Desk', () => {
       await page.goto(path);
       const places = page.getByRole('navigation', { name: 'Places' });
       await expect(places).toBeVisible();
-      const heading = page.locator('#app-scroll h1').first();
+      // Home's own name isn't seen, and nothing lies on its Desk.
+      const heading =
+        path === '/home'
+          ? desk(page).getByRole('heading', { name: 'The Desk' })
+          : page.locator('#app-scroll h1').first();
       const pane = page.locator('#app-scroll');
       expect((await pane.boundingBox())!.y).toBe(0);
+      if (path === '/home') await expect(heading).toBeInViewport();
       await expect
         .poll(() => pane.evaluate((el) => (el.scrollTop = 200) && el.scrollTop))
         .toBeGreaterThan(80);

@@ -132,8 +132,17 @@ test('what was read lies on Home, one piece to a swipe, and + has its own place'
 
   await desk.getByRole('button', { name: 'Find something to read' }).scrollIntoViewIfNeeded();
   await desk.getByRole('button', { name: 'Find something to read' }).click();
-  await expect(page.getByRole('searchbox', { name: /^Search your saves/ })).toBeVisible();
-  await noSidewaysScroll(page);
+  const search = page.getByRole('searchbox', { name: /^Search your saves/ });
+  // On the smallest screen too there's room to type, and it's all on the screen.
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 700 });
+    await expect(search).toBeVisible();
+    await expect.poll(async () => (await search.boundingBox())!.width).toBeGreaterThan(110);
+    await expect(page.getByRole('dialog', { name: 'Find something to read' })).toBeInViewport({
+      ratio: 1,
+    });
+    await noSidewaysScroll(page);
+  }
   await page.keyboard.press('Escape');
 
   // Reading takes the whole screen, and going back returns to the Desk.
@@ -144,6 +153,20 @@ test('what was read lies on Home, one piece to a swipe, and + has its own place'
   await expect(reader(page)).toHaveCount(0);
   await expect(desk.getByRole('button', { name: 'Read “First Piece”' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Account and more' })).toBeVisible();
+});
+
+test('a tap that closes the search on an empty Desk lands where it was aimed', async ({
+  authedPage: page,
+  testUser,
+}) => {
+  await save(testUser, 'A Small Screen');
+  await page.goto('/home');
+  const all = page.getByRole('link', { name: 'See all' }).first();
+  await expect(all).toBeVisible({ timeout: 15_000 });
+  await page.getByRole('button', { name: 'Find something to read' }).tap();
+  await expect(page.getByRole('searchbox', { name: /^Search your saves/ })).toBeVisible();
+  await all.tap();
+  await expect(page).toHaveURL(/\/saved/);
 });
 
 test.describe("the Queue's name", () => {

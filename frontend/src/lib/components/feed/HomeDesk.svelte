@@ -77,21 +77,9 @@
 </script>
 
 <section aria-label="Your Desk">
-  <!-- On a phone the pages say it by themselves. -->
+  <!-- Pages lying there say it by themselves. -->
   {#if !swiped}
-    <div class="top">
-      <h2>The Desk</h2>
-      {#if scroll !== null}
-        <button
-          type="button"
-          class="quiet"
-          title="Take the closed ones off your Desk"
-          onclick={clear}
-        >
-          Clear the closed ones
-        </button>
-      {/if}
-    </div>
+    <h2 class:sr-only={pieces.length > 0}>The Desk</h2>
   {/if}
   <ul class="strip" class:swiped bind:clientWidth={width} bind:this={strip}>
     {#each pieces.slice(0, layout.open) as piece (piece.key)}
@@ -160,10 +148,21 @@
             </li>
           {/each}
         </ul>
+        {#if scroll !== null}
+          <!-- Beside the captions, so nothing moves as it comes and goes. -->
+          <button
+            type="button"
+            class="quiet clear"
+            title="Take the closed ones off your Desk"
+            onclick={clear}
+          >
+            Clear the closed ones
+          </button>
+        {/if}
       </li>
     {/if}
     {#if onPick}
-      <li class="end" class:only={pieces.length === 0}>
+      <li class="end" class:only={pieces.length === 0} class:finding>
         <DeskTile
           label="Find something to read"
           dialog="Find something to read"
@@ -198,18 +197,25 @@
     list-style: none;
   }
 
-  /* One page in the middle, and the edge of the next beside it. */
+  /* One page in the middle, and the edge of the next beside it. As big as the iPhone app's. */
   .swiped {
-    --page: min(76vw, 320px);
+    --page: min(62vw, 320px);
+    --page-height: 20.5rem;
     gap: 14px;
     /* Out to the screen's edges, past Home's own padding. */
     margin-inline: -0.75rem;
-    /* On a tablet the first starts where the page does. */
-    padding: 0.75rem min((100vw - var(--page)) / 2, 3rem) 1rem;
+    padding: 0.75rem calc((100vw - var(--page)) / 2) 1rem;
     overflow-x: auto;
     overscroll-behavior-x: contain;
     scroll-snap-type: x mandatory;
     scrollbar-width: none;
+  }
+
+  /* On a tablet the first starts where the page does. */
+  @media (min-width: 40rem) {
+    .swiped {
+      padding-inline: 3rem;
+    }
   }
 
   .swiped > li {
@@ -219,6 +225,18 @@
 
   .strip.swiped > .end {
     width: var(--page);
+    height: var(--page-height);
+  }
+
+  /* The search needs more room than a page. By itself, the place is as tall before it opens:
+     what's below would move under the tap that closes it. */
+  .strip.swiped > .end.only {
+    height: 24rem;
+  }
+
+  .strip.swiped > .end.finding {
+    width: min(100vw - 1.5rem, 320px);
+    height: 24rem;
   }
 
   /* A wheel only goes down: a mouse needs the bar. */
@@ -238,19 +256,21 @@
     width: 320px;
   }
 
-  .top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    min-height: 2rem;
-    margin: 0.5rem 0.25rem 0.25rem;
-  }
-
   h2 {
-    margin: 0;
+    margin: 0.5rem 0.25rem 0.25rem;
     font-size: var(--text-xl);
     font-weight: var(--weight-semibold);
-    line-height: var(--leading-snug);
+    line-height: 2rem;
+  }
+
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   .closed {
@@ -335,6 +355,14 @@
     font-size: var(--text-sm);
     font-weight: var(--weight-medium);
     cursor: pointer;
+  }
+
+  /* Below the spines' scrollbar, and on under the empty place when there are few. */
+  .clear {
+    position: absolute;
+    top: 25.5rem;
+    left: -0.375rem;
+    white-space: nowrap;
   }
 
   .title {

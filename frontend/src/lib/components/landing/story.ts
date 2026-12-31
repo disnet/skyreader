@@ -1,7 +1,7 @@
 // The landing page's story: one article, followed from the moment it's saved
 // to the day it's quoted in the reader's own notes. `StoryStage` draws each
-// beat; `ArticleStory` lays the beats out. The articles are real (the same
-// publications as the hero screenshot), quoted briefly; the readers around them,
+// beat; `ArticleStory` lays the beats out. The articles are real,
+// quoted briefly; the readers around them,
 // their notes and their posts are made up, and the stage is labelled as a sample.
 
 export const STORY_ARTICLE = {

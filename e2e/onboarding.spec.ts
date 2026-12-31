@@ -12,9 +12,10 @@ test("a new account's Home leads with saving, and folds the feed options away", 
   authedPage,
 }) => {
   await authedPage.goto('/home');
-  await expect(authedPage.getByRole('heading', { name: 'Welcome to Skyreader' })).toBeVisible({
-    timeout: 15_000,
-  });
+  const welcome = authedPage.getByRole('heading', { name: 'Welcome to Skyreader' });
+  await expect(welcome).toBeVisible({ timeout: 15_000 });
+  // Seen, not only read out, as Home's name is later.
+  await expect(welcome.locator('..')).toBeInViewport({ ratio: 1 });
   await expect(authedPage.getByRole('heading', { name: 'Save something to read' })).toBeVisible();
   await expect(authedPage.getByRole('textbox', { name: 'Article URL' })).toBeVisible();
   // The Article URL field isn't focused on load: Home isn't a dialog.
