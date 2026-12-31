@@ -149,7 +149,7 @@ test.describe('on a phone', () => {
     await expect(recent).toHaveCount(0);
   });
 
-  test('the Shelf has two sides, and opens on the one it was left on', async ({
+  test('the Shelf has two sides, and the bar opens its collections', async ({
     authedPage: page,
     testUser,
   }) => {
@@ -167,10 +167,10 @@ test.describe('on a phone', () => {
     await places(page).getByRole('link', { name: 'Home' }).click();
     await expect(page).toHaveURL(/\/home$/);
     await shelf.click();
-    await expect(page).toHaveURL(/\/highlights$/);
-    await sides(page).getByRole('link', { name: 'Collections' }).click();
     await expect(page).toHaveURL(/\/shelf$/);
-    await places(page).getByRole('link', { name: 'Home' }).click();
+    // From the highlights themselves too.
+    await sides(page).getByRole('link', { name: 'Highlights' }).click();
+    await expect(page).toHaveURL(/\/highlights$/);
     await shelf.click();
     await expect(page).toHaveURL(/\/shelf$/);
   });

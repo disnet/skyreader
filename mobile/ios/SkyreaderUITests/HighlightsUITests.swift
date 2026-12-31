@@ -116,17 +116,19 @@ final class HighlightsUITests: XCTestCase {
     XCTAssertTrue(listed("In my walks").waitForExistence(timeout: 5))
   }
 
-  /// The Shelf opens at the side it was left at, and what's done with is on the other.
+  /// The Shelf's tab opens its collections, whatever was looked at there last.
   func testTheShelfHasTwoSides() {
     openHighlights()
     let shelf = app.tabBars.buttons["Shelf"]
     app.tabBars.buttons["Queue"].tap()
     shelf.tap()
-    XCTAssertTrue(app.buttons["sort-highlights"].waitForExistence(timeout: 5))
-    app.segmentedControls.buttons["Collections"].tap()
     XCTAssertTrue(app.buttons["new-pile"].waitForExistence(timeout: 5))
     XCTAssertFalse(app.buttons["sort-highlights"].exists)
     snapshot("shelf-collections")
+    app.segmentedControls.buttons["Highlights"].tap()
+    XCTAssertTrue(app.buttons["sort-highlights"].waitForExistence(timeout: 5))
+    shelf.tap()
+    XCTAssertTrue(app.buttons["new-pile"].waitForExistence(timeout: 5), "from there too")
     app.segmentedControls.buttons["Highlights"].tap()
     XCTAssertTrue(app.buttons["sort-highlights"].waitForExistence(timeout: 5))
     app.tabBars.buttons["Queue"].tap()

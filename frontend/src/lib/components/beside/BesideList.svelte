@@ -19,7 +19,6 @@
   import { itemLabelsStore } from '$lib/stores/itemLabels.svelte';
   import { savesStore } from '$lib/stores/saves.svelte';
   import { shelfStore } from '$lib/stores/shelf.svelte';
-  import { shelfSide } from '$lib/stores/shelfSide.svelte';
   import { sitesStore } from '$lib/stores/sites.svelte';
   import { socialStore } from '$lib/stores/social.svelte';
   import { subscriptionsStore } from '$lib/stores/subscriptions.svelte';
@@ -39,7 +38,7 @@
   import { shelfByline, shelfTitle } from '$lib/utils/shelf';
   import { markPostRead, postItem } from '$lib/utils/sitePosts';
   import { groupSites, postsInRoom, visiblePosts } from '$lib/utils/sites';
-  import { FEEDS_PATH, SAVED_PATH, collectionPath } from '$lib/utils/viewNav';
+  import { FEEDS_PATH, SAVED_PATH, SHELF_PATH, collectionPath } from '$lib/utils/viewNav';
   import type { SavedItem } from '$lib/types';
 
   interface Props {
@@ -87,7 +86,7 @@
     if (place === 'shelf') void shelfStore.load();
   });
 
-  let onHighlights = $derived(place === 'shelf' && shelfSide.side === 'highlights');
+  let onHighlights = $derived(place === 'shelf' && besideStore.shelfSide === 'highlights');
 
   // Opened over Feeds as a list: that list comes along, as it's filtered there.
   let fromList = $derived(besideStore.listUnder);
@@ -340,7 +339,9 @@
         ? SAVED_PATH
         : collection
           ? collectionPath(collection.id)
-          : shelfSide.href
+          : onHighlights
+            ? '/highlights'
+            : SHELF_PATH
   );
   let loading = $derived(
     place === 'feeds' && !fromList
@@ -412,7 +413,7 @@
   </header>
   {#if place === 'shelf' && !collection}
     <div class="sides">
-      <ShelfSwitch side={shelfSide.side} onchoose={(side) => shelfSide.set(side)} />
+      <ShelfSwitch side={besideStore.shelfSide} onchoose={(side) => besideStore.showShelf(side)} />
     </div>
   {/if}
   <div class="list" bind:this={listEl} {onscroll}>

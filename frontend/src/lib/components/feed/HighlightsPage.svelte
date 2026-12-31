@@ -4,7 +4,6 @@
   import { newDesign } from '$lib/stores/newDesign.svelte';
   import PageTitle from '$lib/components/common/PageTitle.svelte';
   import ShelfSwitch from '$lib/components/shelf/ShelfSwitch.svelte';
-  import { shelfSide } from '$lib/stores/shelfSide.svelte';
   import { shellToolbar } from '$lib/actions/shell-toolbar';
   import { appScrollTo } from '$lib/utils/appScroll';
   import NavigationDropdown from '$lib/components/NavigationDropdown.svelte';
@@ -73,11 +72,6 @@
   $effect(() => {
     viewTitleStore.set('Highlights');
     return () => viewTitleStore.set('');
-  });
-
-  // Again once a page read over it closes: the list beside that has both sides.
-  $effect(() => {
-    if (!readerItem) shelfSide.set('highlights');
   });
 
   // Opening the list is one of the two moments we poll Margin for highlights the

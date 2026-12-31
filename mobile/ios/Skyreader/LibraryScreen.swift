@@ -16,7 +16,7 @@ struct LibraryScreen: View {
   let reader: Reader
   @Environment(Session.self) private var session
   @SceneStorage("place") private var place = Place.home
-  @AppStorage(ShelfSide.key) private var shelfSide = ShelfSide.collections
+  @State private var shelfSide = ShelfSide.collections
   @State private var feeds: FeedsModel
   @State private var home = HomeReading()
   @State private var prompts = LibraryPrompts()
@@ -212,10 +212,21 @@ struct LibraryScreen: View {
       }
   }
 
+  /// What the reader taps. The Shelf's tab is the way to its collections, whatever was looked at
+  /// there last.
+  private var tapped: Binding<Place> {
+    .init(
+      get: { place },
+      set: {
+        if $0 == .shelf { shelfSide = .collections }
+        place = $0
+      })
+  }
+
   /// From iOS 26 Search is a button of its own beside the others, and before that the last of them.
   @ViewBuilder private var tabs: some View {
     if #available(iOS 18.0, *) {
-      TabView(selection: $place) {
+      TabView(selection: tapped) {
         Tab(Place.home.rawValue, systemImage: "house", value: Place.home) { homePage }
         Tab(Place.feeds.rawValue, systemImage: "newspaper", value: Place.feeds) { feedsPage }
         Tab(Place.queue.rawValue, systemImage: "tray", value: Place.queue) { queuePage }
@@ -224,7 +235,7 @@ struct LibraryScreen: View {
       }
       .searchesAtOnce()
     } else {
-      TabView(selection: $place) {
+      TabView(selection: tapped) {
         homePage.tabItem { Label("Home", systemImage: "house") }.tag(Place.home)
         feedsPage.tabItem { Label("Feeds", systemImage: "newspaper") }.tag(Place.feeds)
         queuePage.tabItem { Label("Queue", systemImage: "tray") }.tag(Place.queue)
@@ -245,7 +256,7 @@ struct LibraryScreen: View {
   }
 
   private var queuePage: some View { QueuePage(handle: reader.handle) }
-  private var shelfPage: some View { ShelfPage(handle: reader.handle) }
+  private var shelfPage: some View { ShelfPage(handle: reader.handle, side: $shelfSide) }
 
   private var searchPage: some View {
     SearchPage(

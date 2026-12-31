@@ -74,6 +74,7 @@ jobs:
         HomeUITests/testAPageGrowsOutOfItsPlaceAndGoesBack
         HomeUITests/testALinkInFind
         HighlightsUITests/testAPassageOpensInItsTextAndGoesBack
+        HighlightsUITests/testTheShelfHasTwoSides
         FeedsUITests/testSitesAndTheirPosts
         FeedsUITests/testAPostOpensFromItsRowAndGoesBack
         FeedsUITests/testPostsThatAreAlikeCanBeHiddenAndAreStillOnTheSitesPage

@@ -169,8 +169,8 @@ The article is a web page inside the app; everything around it is native.
   with cards of `Color(.chip)`, never the system's greys, and words straight on the ground that aren't the
   first to be read are `.groundDim`. A page's name opens the menu of what it can show (`TitleMenu`). The
   reader's notes are in `Font.hand`: Kalam, one file made of the web app's two. Switches are blue.
-- **The page of all highlights** (`ios/Skyreader/Highlights/`) is the Shelf's other side (`ShelfSide`), also
-  reached from Home's "See all" and from Search, and follows the web
+- **The page of all highlights** (`ios/Skyreader/Highlights/`) is the Shelf's other side (`ShelfSide`; the tab itself always
+  opens the collections), also reached from Home's "See all" and from Search, and follows the web
   app's rules (`Highlights.swift` in the kit). A passage opens there as Home's does, from its own
   `Listing`, and is only looked at. A pinned one is also still in the list. Look back is the web's Look back (`HighlightReview`): five, dealt once, each seen
   when it's gone on from. The library has only saves' highlights, so one on a feed post that was

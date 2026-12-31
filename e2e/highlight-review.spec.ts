@@ -360,7 +360,7 @@ test.describe('highlight review', () => {
       .toBeGreaterThan(0);
 
     await bar.getByRole('link', { name: 'Shelf' }).click();
-    await expect(authedPage).toHaveURL(/\/highlights$/);
+    await expect(authedPage).toHaveURL(/\/shelf$/);
   });
 
   test('the gear opens the deck settings, and resizing redeals an untouched deck', async ({

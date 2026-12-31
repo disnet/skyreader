@@ -9,7 +9,6 @@ paths:
   - 'src/lib/components/feed/{StaticPageChrome,LinkblogIntro,FeedTabs,SourcesPanel,HomeDesk,HomeLookBack,HomeLaneCard,MobileBottomBar,MobileFeedSwitcher,HomePage,ReaderPages,ReaderSpines,ReaderEnd,DeskTile,DeskFind,DeskRest,SavedReader,SavedCard,ShareMenu}.svelte'
   - 'src/lib/components/feed/openPage.ts'
   - 'src/lib/components/shelf/{ShelfPage,ShelfPiles,ShelfSwitch}.svelte'
-  - 'src/lib/stores/shelfSide.svelte.ts'
   - 'src/lib/components/shelf/pile.ts'
   - 'src/lib/utils/{newDesign,readerPage,readerParagraphs,pieceRow,rowMotion,pageGrow,viewNav,deskPage}.ts'
   - 'src/lib/services/deskPageText.ts'
@@ -38,8 +37,8 @@ edit dialogs. Feeds and its channels open with `FeedTabs` instead of a name: the
 `placeFor(url)` says which place a page belongs to.
 
 Highlights are a side of the Shelf: `/shelf` and `/highlights` are both named Shelf, with `ShelfSwitch`
-between them at the same spot on each, so keep their columns alike. `shelfSide` remembers the one this
-device was left on, which is where the bar's Shelf goes.
+between them at the same spot on each, so keep their columns alike. The bar's Shelf
+always opens its collections.
 
 The bar floats: `#app-scroll` starts at the window's top edge, padded by `--places-bar-height`, and
 the page scrolls under it. Sticky parts stop below the bar by that padding, `scrollIntoView` by the

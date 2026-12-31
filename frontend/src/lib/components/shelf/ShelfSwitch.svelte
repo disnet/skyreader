@@ -1,7 +1,13 @@
 <script lang="ts">
   // The Shelf's two sides, in the new design: its collections and the reader's
   // highlights. Each is a page of its own; beside a page being read they're one list.
-  import { SHELF_SIDES, type ShelfSide } from '$lib/stores/shelfSide.svelte';
+  import type { ShelfSide } from '$lib/stores/beside.svelte';
+  import { SHELF_PATH } from '$lib/utils/viewNav';
+
+  const SIDES: { side: ShelfSide; label: string; href: string }[] = [
+    { side: 'collections', label: 'Collections', href: SHELF_PATH },
+    { side: 'highlights', label: 'Highlights', href: '/highlights' },
+  ];
 
   interface Props {
     side: ShelfSide;
@@ -19,7 +25,7 @@
 </script>
 
 <nav class="shelf-switch" aria-label="On your Shelf">
-  {#each SHELF_SIDES as option (option.side)}
+  {#each SIDES as option (option.side)}
     <a
       href={option.href}
       aria-current={option.side === side ? 'page' : undefined}
