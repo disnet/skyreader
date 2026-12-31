@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { saveLimitLine, mergeNotices, syncNoticeLine } from './limitCopy';
+import { saveLimitLine, mergeNotices, noticesKind, syncNoticeLine } from './limitCopy';
 import type { SyncLimitNotice } from '$lib/services/api';
 
 describe('saveLimitLine', () => {
@@ -83,8 +83,7 @@ describe('syncNoticeLine', () => {
       limit: 100,
       message: '',
     });
-    expect(line).toContain('1 feed over');
-    expect(line).toContain('was parked');
+    expect(line).toContain('1 feed was parked');
   });
 
   // Nothing is destroyed at a cap, and copy that implies otherwise tells the
@@ -98,4 +97,10 @@ describe('syncNoticeLine', () => {
       }
     }
   });
+});
+
+it('names both raises when a sync ran into both feed limits', () => {
+  expect(noticesKind([{ kind: 'feeds' }])).toBe('feeds');
+  expect(noticesKind([{ kind: 'mirror' }, { kind: 'mirror' }])).toBe('mirror');
+  expect(noticesKind([{ kind: 'feeds' }, { kind: 'mirror' }])).toBe('both');
 });

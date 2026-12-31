@@ -2,7 +2,7 @@
 paths:
   - 'src/lib/stores/newDesign.svelte.ts'
   - 'src/lib/stores/beside.svelte.ts'
-  - 'src/lib/components/{AppShell,PlacesBar,PlacesEnd,Sidebar,NavigationDropdown,Toast}.svelte'
+  - 'src/lib/components/{AppShell,PlacesBar,PlacesEnd,Sidebar,NavigationDropdown,Toast,SyncLimitBanner,LimitNotice}.svelte'
   - 'src/lib/stores/toast.svelte.ts'
   - 'src/lib/components/common/{PageTitle,ViewSwitch}.svelte'
   - 'src/lib/components/beside/**'
@@ -35,6 +35,10 @@ through (`HomeDesk`'s `swiped`). A sheet runs to the screen's edges, so what's o
 edit dialogs. Feeds and its channels open with `FeedTabs` instead of a name: the sources
 (`SourcesPanel`) as the first tab, then a tab for each channel.
 `placeFor(url)` says which place a page belongs to.
+
+What a sync ran into (`SyncLimitBanner`) is a card in the scroller, under a page's strip and over
+the page, not a bar across the window. Limits all speak through `LimitNotice`, or `supporterAction`
+(`services/upgrade.ts`) in a toast: neither sells to a Supporter.
 
 Highlights are a side of the Shelf: `/shelf` and `/highlights` are both named Shelf, with `ShelfSwitch`
 between them at the same spot on each, so keep their columns alike. The bar's Shelf

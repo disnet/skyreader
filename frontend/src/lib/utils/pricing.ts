@@ -32,7 +32,7 @@ export function monthlyPrice(product: BillingProduct): string {
  */
 export function billingLine(product: BillingProduct): string {
   return product.interval === 'year'
-    ? `${formatCents(product.priceAmount, product.priceCurrency)} billed annually`
+    ? `Billed yearly as ${formatCents(product.priceAmount, product.priceCurrency)}`
     : 'Billed monthly';
 }
 

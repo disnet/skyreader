@@ -10,6 +10,15 @@ import type { SyncLimitNotice } from '$lib/services/api';
  * some feeds" tells the reader to throw away data they don't need to.
  */
 
+/** Which limit a message is about: active feeds, saves a month, feeds in all, or both of the feeds'. */
+export type LimitKind = 'feeds' | 'saves' | 'mirror' | 'both';
+
+/** One notice for all a sync ran into, so its offer covers each limit it names. */
+export function noticesKind(notices: Pick<SyncLimitNotice, 'kind'>[]): LimitKind {
+  const kinds = new Set(notices.map((n) => n.kind));
+  return kinds.size > 1 ? 'both' : kinds.has('mirror') ? 'mirror' : 'feeds';
+}
+
 /**
  * Active-feed cap. `max` comes from `auth.user.limits.maxSubscriptions`.
  *
@@ -42,13 +51,9 @@ export function saveLimitLine(limit: number, resetsAt?: string): string {
   })}.`;
 }
 
-/**
- * Total mirrored-subscription cap (active + parked). Beyond it, records aren't
- * mirrored into D1 at all, so they stay on the PDS and reappear on a later sync
- * once there's room.
- */
+/** Every feed the plan has room for, active and parked. Past it, a feed isn't kept at all. */
 export function mirrorLimitLine(max: number): string {
-  return `Your plan mirrors ${max.toLocaleString()} subscriptions. The rest stay on your PDS and come back when you free room.`;
+  return `Your plan has room for ${max.toLocaleString()} feeds in all, active and parked.`;
 }
 
 /**
@@ -65,24 +70,19 @@ export function syncNoticeLine(notice: SyncLimitNotice): string {
     return notice.message;
   }
   const one = count === 1;
-  const n = count.toLocaleString();
   const cap = limit.toLocaleString();
-  const thing =
-    subject === 'linkblogs' ? `followed linkblog${one ? '' : 's'}` : `feed${one ? '' : 's'}`;
+  // "at a time" alone after "37 feeds"; after linkblogs it says what's counted.
+  const things = subject === 'linkblogs' ? `${cap} feeds` : cap;
+  const lead = `${count.toLocaleString()} ${subject === 'linkblogs' ? 'followed linkblog' : 'feed'}`;
 
   if (kind === 'feeds') {
-    const tail = subject === 'linkblogs' ? '' : ', still saved to your account and just not shown';
-    return (
-      `${n} ${thing} over your plan's active limit of ${cap} ${one ? 'was' : 'were'} parked${tail}. ` +
-      `Reactivate from Manage feeds.`
-    );
+    return `${lead}${one ? ' was' : 's were'} parked, kept but not shown. Your plan shows ${things} at a time.`;
   }
-
-  return subject === 'linkblogs'
-    ? `${n} ${thing} over your plan's mirror limit of ${cap} ${one ? 'was' : 'were'} not imported. ` +
-        `${one ? 'It stays' : 'They stay'} in your Atmosphere graph.`
-    : `${n} ${thing} over your plan's mirror limit of ${cap} ${one ? 'was' : 'were'} not synced to this device. ` +
-        `${one ? 'It is' : 'They are'} still on your PDS.`;
+  return (
+    `${lead}${one ? " wasn't" : "s weren't"} brought in. ` +
+    `Your plan has room for ${things} in all, active and parked. ` +
+    `${one ? "It's" : "They're"} still in your Atmosphere account.`
+  );
 }
 
 /**

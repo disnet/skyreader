@@ -289,11 +289,11 @@
     {:else if status === 'limit'}
       <p class="title">Your feed list is full</p>
       <div class="limit-wrap">
-        <LimitNotice kind="feeds">
+        <LimitNotice kind="feeds" sources>
           <p>{feedLimitLine(subscriptionsStore.maxSubscriptions)}</p>
         </LimitNotice>
       </div>
-      <a class="btn-secondary" href="/sources">Manage sources</a>
+      <a class="btn-secondary" href="/">Go to Skyreader</a>
     {:else}
       <p class="title">Couldn't subscribe</p>
       <p class="sub">{errorMessage}</p>

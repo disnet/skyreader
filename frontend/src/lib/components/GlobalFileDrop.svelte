@@ -10,6 +10,7 @@
   import { toastStore } from '$lib/stores/toast.svelte';
   import { FileUploadError, ScopeUpgradeError } from '$lib/services/api';
   import { permissionToast } from '$lib/services/permissions';
+  import { supporterAction } from '$lib/services/upgrade';
   import { checkUpload } from '$lib/utils/fileUpload';
   import { SAVED_PATH } from '$lib/utils/viewNav';
 
@@ -64,10 +65,7 @@
   async function upload(file: File) {
     if (!canUpload) {
       const id = toastStore.add('');
-      toastStore.update(id, 'error', 'Supporters can save PDFs and EPUBs.', {
-        label: 'Become a Supporter',
-        href: '/supporter',
-      });
+      toastStore.update(id, 'error', 'Supporters can save PDFs and EPUBs.', supporterAction());
       return;
     }
     const checked = checkUpload(file, auth.user?.limits);

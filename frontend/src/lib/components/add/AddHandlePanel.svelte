@@ -578,7 +578,7 @@
         and publications.
       </p>
       {#if isAtLimit && !limitHit}
-        <LimitNotice kind="feeds">
+        <LimitNotice kind="feeds" sources>
           <p>{feedLimitLine(subscriptionsStore.maxSubscriptions)}</p>
         </LimitNotice>
       {/if}
@@ -718,7 +718,7 @@
 
   {#if limitHit}
     <div class="limit-wrap">
-      <LimitNotice kind="feeds">
+      <LimitNotice kind="feeds" sources>
         <p>{feedLimitLine(subscriptionsStore.maxSubscriptions)}</p>
         {#if limitPartial}
           <p class="limit-aside">Anything added before that went through.</p>

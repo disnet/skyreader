@@ -257,7 +257,10 @@ extension SkyreaderClient {
     } catch SkyreaderError.http(status: 409, _) {
       return (.wasThere, page.rkey)
     } catch SkyreaderError.http(status: 403, message: "url_save_limit_reached") {
-      return (.refused("You’ve reached this month’s limit for saving links."), page.rkey)
+      return (
+        .refused("You’ve reached this month’s limit for saving links. It starts over on the 1st."),
+        page.rkey
+      )
     } catch let error as SkyreaderError
       where error == .http(status: 403, message: "scope_upgrade_required")
     {

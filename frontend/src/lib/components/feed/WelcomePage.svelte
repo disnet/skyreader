@@ -210,8 +210,8 @@
           {/if}
         </div>
         <p class="plan-desc">
-          Raises the limits to {supporterLimits.saves} saves a month and {supporterLimits.feeds} feeds,
-          and helps keep Skyreader calm, fast, and independent.
+          Newsletters by email, PDFs and EPUBs, sync to Obsidian and Zotero, and room for {supporterLimits.saves}
+          saves a month and {supporterLimits.feeds} feeds. It also keeps Skyreader independent.
         </p>
         {#if offer}
           <!-- The billing line names the amount actually charged, in the same

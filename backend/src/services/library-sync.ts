@@ -249,6 +249,7 @@ export type SaveRow = JoinedRow & {
   rkey: string;
   url_normalized: string | null;
   original_url: string | null;
+  imported_from: string | null;
 };
 
 /** Labels also found by the save's address, as the web app does (utils/savedPile.ts, readProgressKeys.ts). */
@@ -287,7 +288,7 @@ interface Label {
 export const selectSaves = (env: Env, did: string, collectionUri: string | null, rkeys: string[]) =>
   env.DB.prepare(
     `SELECT m.url AS m_url, m.metadata AS m_metadata, m.external_item_uri,
-              s.rkey, s.record_uri, s.url, s.url_normalized, s.original_url, s.title, s.author,
+              s.rkey, s.record_uri, s.url, s.url_normalized, s.original_url, s.imported_from, s.title, s.author,
               s.description, NULL AS content, s.content_type, s.domain, s.image, s.word_count,
               s.published_at, s.saved_at, s.source, s.item_guid, s.updated_at, s.edited_fields,
               s.saved_from_url, s.saved_from_title, s.doi

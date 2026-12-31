@@ -339,7 +339,7 @@
             {
               type: 'utility',
               id: 'supporter',
-              label: 'Support Skyreader',
+              label: 'Become a Supporter',
               icon: 'heart' as IconName,
             } as NavItem,
           ]

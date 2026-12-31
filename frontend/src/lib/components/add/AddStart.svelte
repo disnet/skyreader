@@ -4,6 +4,8 @@
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import Icon, { type IconName } from '$lib/components/Icon.svelte';
+  import SupporterMark from '$lib/components/SupporterMark.svelte';
+  import { auth } from '$lib/stores/auth.svelte';
   import { savesStore } from '$lib/stores/saves.svelte';
   import { sidebarStore, type AddView } from '$lib/stores/sidebar.svelte';
   import type { SavedItem } from '$lib/types';
@@ -45,17 +47,19 @@
     savesStore.pendingOpenKey = save.uri || save.itemGuid || save.rkey;
   }
 
-  const ROWS: { icon: IconName; title: string; line: string; run: () => void }[] = [
+  const ROWS: { icon: IconName; title: string; line: string; paid?: boolean; run: () => void }[] = [
     {
       icon: 'file-text',
       title: 'Upload a PDF or EPUB',
       line: 'Read and highlight it like an article',
+      paid: true,
       run: () => onview('file'),
     },
     {
       icon: 'mail',
       title: 'Get newsletters by email',
       line: 'A private address to sign up with',
+      paid: true,
       run: () => onview('newsletters'),
     },
     {
@@ -73,10 +77,15 @@
   ];
 </script>
 
-{#snippet row(icon: IconName, title: string, line: string, run: () => void)}
+{#snippet row(icon: IconName, title: string, line: string, run: () => void, paid = false)}
   <button type="button" class="row" onclick={run}>
     <Icon name={icon} size={20} />
-    <span><b>{title}</b><small>{line}</small></span>
+    <span
+      ><b
+        >{title}
+        {#if paid && auth.user?.tier !== 'supporter'}<SupporterMark />{/if}</b
+      ><small>{line}</small></span
+    >
     <Icon name="chevron-right" size={16} />
   </button>
 {/snippet}
@@ -119,7 +128,7 @@
   {#if input.kind === 'empty'}
     <div class="rows">
       {#each ROWS as r (r.title)}
-        {@render row(r.icon, r.title, r.line, r.run)}
+        {@render row(r.icon, r.title, r.line, r.run, r.paid)}
       {/each}
     </div>
   {:else if input.kind === 'words'}

@@ -1,4 +1,5 @@
 <script lang="ts" module>
+  import SupporterMark from '$lib/components/SupporterMark.svelte';
   import type { SourceFilter as Filter } from '$lib/utils/sourceFilter';
   import type { SortOrder as Order } from '$lib/types';
 
@@ -688,12 +689,11 @@
     <div class="section locked">
       <div class="label-row">
         <label class="section-label" for="channel-query">Saved search</label>
-        <a
-          class="supporter-pill"
+        <SupporterMark
           href="/supporter"
-          aria-label="Saved searches come with Supporter"
-          onclick={oncancel}>Supporter</a
-        >
+          label="Saved searches come with Supporter"
+          onclick={oncancel}
+        />
       </div>
       <input
         id="channel-query"
@@ -975,21 +975,6 @@
     display: flex;
     align-items: center;
     gap: 0.5rem;
-  }
-
-  .supporter-pill {
-    padding: 0 0.375rem;
-    border: 1px solid var(--color-border);
-    border-radius: 999px;
-    font-size: var(--text-xs);
-    font-weight: var(--weight-medium);
-    color: var(--color-text-secondary);
-    text-decoration: none;
-  }
-
-  .supporter-pill:hover {
-    color: var(--color-primary);
-    border-color: var(--color-primary);
   }
 
   .locked .text-input {
