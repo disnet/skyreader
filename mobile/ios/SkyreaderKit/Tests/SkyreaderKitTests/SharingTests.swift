@@ -91,7 +91,9 @@ final class SharingTests: XCTestCase {
     )
     await model.sync()
     XCTAssertEqual(
-      model.refusal, "“Mine” wasn’t saved. You’ve reached this month’s limit for saving links.")
+      model.refusal,
+      "“Mine” wasn’t saved. You’ve reached this month’s limit for saving links. It starts over on the 1st."
+    )
     XCTAssertEqual(model.unsentCount, 0)
   }
 

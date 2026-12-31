@@ -1783,10 +1783,7 @@
 
                 {#if syncLimitNotices.length > 0}
                   <div class="sync-warnings">
-                    <LimitNotice
-                      kind={noticesKind(syncLimitNotices)}
-                      sources
-                    >
+                    <LimitNotice kind={noticesKind(syncLimitNotices)} sources>
                       {#each syncLimitNotices as notice}
                         <p>{notice.message}</p>
                       {/each}
