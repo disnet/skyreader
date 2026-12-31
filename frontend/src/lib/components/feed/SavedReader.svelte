@@ -5532,17 +5532,22 @@
        word; it's drawn in the padding. The alt text tells a screen reader. */
     content: '\2060';
     content: '\2060' / 'saved';
-    padding-right: 1.1em;
+    padding-right: 1.03em;
+    /* Trimmed to the capitals, the box the mark is centered in is the same in
+       every font, so it sits on the baseline like a letter. Untrimmed, it's
+       centered between the font's ascent and descent, too high in Literata. */
+    text-box: trim-both cap alphabetic;
+    padding-block: 0.1em;
     /* The color is painted only in the mark's own tile, the same one the mask
        sits in, never the whole box: iOS Safari can leave a mask's area outside
        its tile unmasked, which drew a solid square around the mark. The SVG
        keeps a margin inside its viewBox so the tile edge never trims a stroke. */
-    background: linear-gradient(currentColor, currentColor) left center / 0.92em 0.76em no-repeat;
+    background: linear-gradient(currentColor, currentColor) left center / 0.85em 0.7em no-repeat;
     opacity: 0.8;
     -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0.5 2.5 23 19' fill='none' stroke='black' stroke-width='2.25' stroke-linejoin='round'%3E%3Cpath d='M22 12h-6l-2 3h-4l-2-3H2M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z'/%3E%3C/svg%3E")
-      left center / 0.92em 0.76em no-repeat;
+      left center / 0.85em 0.7em no-repeat;
     mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0.5 2.5 23 19' fill='none' stroke='black' stroke-width='2.25' stroke-linejoin='round'%3E%3Cpath d='M22 12h-6l-2 3h-4l-2-3H2M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z'/%3E%3C/svg%3E")
-      left center / 0.92em 0.76em no-repeat;
+      left center / 0.85em 0.7em no-repeat;
   }
 
   @media (forced-colors: active) {
