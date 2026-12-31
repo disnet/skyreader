@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { formatReadTime } from '$lib/utils/readTime';
+  import { formatReadTime, minutesToRead } from '$lib/utils/readTime';
   import { goto } from '$app/navigation';
   import { isSavedRowArchived, type FeedDisplayItem } from '$lib/stores/feedView.svelte';
   import {
@@ -49,7 +49,7 @@
   import ReaderHighlights from '$lib/components/feed/ReaderHighlights.svelte';
   import ReaderFold from '$lib/components/feed/ReaderFold.svelte';
   import FoldTools from '$lib/components/feed/FoldTools.svelte';
-  import { highlightQuote } from '$lib/utils/highlightSource';
+  import { domainFromUrl, highlightQuote } from '$lib/utils/highlightSource';
   import { highlightsMarkdown } from '$lib/utils/highlightsMarkdown';
   import { buildReaderToc, currentTocIndex, type TocEntry } from '$lib/utils/readerToc';
   import type { PdfOutlineEntry } from '$lib/utils/pdfOutline';
@@ -70,11 +70,13 @@
     type GroundRow,
   } from '$lib/components/feed/ReaderGround.svelte';
   import type { DeskEntry } from '$lib/utils/desk';
+  import { pageCopy } from '$lib/utils/deskPage';
+  import type { Leaf } from '$lib/services/deskPageText';
   import { useReaderDesk } from '$lib/hooks/useReaderDesk.svelte';
   import { useReaderStage } from '$lib/hooks/useReaderStage.svelte';
   import { closeFootnotePreview } from '$lib/utils/footnotePreview';
   import { passageText } from '$lib/utils/textSelector';
-  import type { Highlight } from '$lib/types';
+  import type { Highlight, SavedItem, Subscription } from '$lib/types';
   import { useReaderFold, type FoldView } from '$lib/hooks/useReaderFold.svelte';
   import { STAGE_TOP } from '$lib/utils/readerStage';
   import ReaderDiscussion from '$lib/components/feed/ReaderDiscussion.svelte';
@@ -364,11 +366,11 @@
   }
 
   // Feed info (articles only)
-  let sub = $derived(
-    readerItem.type === 'article'
-      ? subscriptionsStore.subscriptions.find((s) => s.id === readerItem.item.subscriptionId)
-      : undefined
-  );
+  const subOf = (of: FeedDisplayItem) =>
+    of.type === 'article'
+      ? subscriptionsStore.subscriptions.find((s) => s.id === of.item.subscriptionId)
+      : undefined;
+  let sub = $derived(subOf(readerItem));
   let feedTitle = $derived(sub?.customTitle || sub?.title || '');
 
   // A saved PDF reads as reflowed text by default, and can be flipped to the
@@ -764,13 +766,6 @@
   let followableSave = $derived(
     readerItem.type === 'saved' && isFollowableSave(readerItem.item) ? readerItem.item : null
   );
-  let siteDomain = $derived.by(() => {
-    try {
-      return followableSave ? new URL(followableSave.url).hostname.replace(/^www\./, '') : '';
-    } catch {
-      return '';
-    }
-  });
 
   let itemHost = $derived.by(() => {
     try {
@@ -1677,11 +1672,7 @@
   });
   onDestroy(flushPagedSave);
 
-  let readTimeMinutes = $derived.by(() => {
-    const text = displayContent.replace(/<[^>]*>/g, '');
-    const wordCount = text.split(/\s+/).filter(Boolean).length;
-    return Math.max(1, Math.round(wordCount / 200));
-  });
+  let readTimeMinutes = $derived(minutesToRead(displayContent));
 
   // The new desktop design's bar: four things, whatever the page.
   let short = $derived(newDesign.active);
@@ -2639,7 +2630,8 @@
   // unless its place has moved since (on another device).
   function matchCard(): boolean {
     const leaf = desk.loading ? desk.leafOf(deskCurrent.key) : undefined;
-    if (!leaf || !overlayEl || leaf.place !== (savedProgress()?.paragraphIndex ?? 0)) return false;
+    if (leaf?.top === undefined || !overlayEl) return false;
+    if (leaf.place !== (savedProgress()?.paragraphIndex ?? 0)) return false;
     const first = detectReaderParagraphs()[leaf.first];
     if (!first) return false;
     const top = first.getBoundingClientRect().top - overlayEl.getBoundingClientRect().top;
@@ -2753,7 +2745,7 @@
       !savedBodyPending &&
       (showOriginalPdf || (paged ? pagedRestoredForKey === itemKey : restoredForKey === itemKey)),
     onScreen: () => {
-      if (!overlayEl || showOriginalPdf) return undefined;
+      if (!overlayEl || !readerBodyEl || showOriginalPdf) return undefined;
       const view = overlayEl.getBoundingClientRect();
       const onPage = (el: Element) => {
         const r = el.getBoundingClientRect();
@@ -2763,19 +2755,27 @@
       };
       paragraphTracking.flushPendingSave();
       const paragraphs = detectReaderParagraphs();
-      const shown = paragraphs.filter(onPage);
-      if (!shown.length) return undefined;
+      let first = paragraphs.findIndex(onPage);
+      // Nothing but a picture, or the title: it's placed by what comes next.
+      if (first < 0 && !paged) {
+        first = paragraphs.findIndex((p) => p.getBoundingClientRect().top >= view.bottom);
+      }
+      if (first < 0) return undefined;
       const scale = view.height / overlayEl.offsetHeight || 1;
-      const topOf = (el: Element) => (el.getBoundingClientRect().top - view.top) / scale;
-      const heading = articleHeaderEl?.querySelector('.reader-title');
+      // One that began a page back in Pages starts that much above this one.
+      const rects = [...paragraphs[first].getClientRects()];
+      const before = rects.filter((r) => paged && r.right <= view.left);
+      const top = Math.min(...rects.filter((r) => !before.includes(r)).map((r) => r.top));
       return {
-        text: shown.map((p) => p.textContent?.trim() ?? ''),
-        top: topOf(shown[0]),
-        title: heading && onPage(heading) ? topOf(heading) : undefined,
-        first: paragraphs.indexOf(shown[0]),
+        ...pageCopy(readerBodyEl, paragraphs, first, paragraphs.findLastIndex(onPage)),
+        top: (top - before.reduce((sum, r) => sum + r.height, 0) - view.top) / scale,
+        first,
         place: savedProgress()?.paragraphIndex ?? 0,
+        header: articleHeaderEl?.innerHTML.replace(/ id="[^"]*"/g, '') ?? '',
       };
     },
+    lifted: () => lifted || stage.posed,
+    paged: () => paged,
   });
 
   // --- The page folded down to its highlights or its contents, where it scrolls.
@@ -3987,31 +3987,14 @@
       <div class="reader-article-header" bind:this={articleHeaderEl}>
         {@render pageBack()}
         <h1 class="reader-title">{title}</h1>
-        <div class="reader-meta">
-          {#if faviconUrl}
-            <img src={faviconUrl} alt="" class="reader-favicon" />
-          {/if}
-          {#if feedTitle}
-            <a href="/feeds?feed={sub?.id}" class="reader-feed">{feedTitle}</a>
-          {/if}
-          {#if authorLabel}
-            <span class="reader-author">{authorLabel}</span>
-          {/if}
-          <span class="reader-date">{formatRelativeDate(publishedAt)}</span>
-          {#if !isFailedSaveBody(displayContent)}
-            <span class="reader-read-time">
-              <Icon name="clock" size={12} />
-              {formatReadTime(readTimeMinutes)} read
-            </span>
-          {/if}
-          {#if followableSave}
-            <FollowSource
-              url={followableSave.url}
-              siteName={siteDomain}
-              authorName={followableSave.author ?? ''}
-            />
-          {/if}
-        </div>
+        {@render metaLine({
+          faviconUrl,
+          sub,
+          authorLabel,
+          publishedAt,
+          minutes: isFailedSaveBody(displayContent) ? null : readTimeMinutes,
+          followable: followableSave,
+        })}
         {#if rereading}
           <p class="reader-reading">
             {readingLine(rereading)} ·
@@ -4284,6 +4267,75 @@
   </div>
 </div>
 
+{#snippet metaLine(of: {
+  faviconUrl: string;
+  sub: Subscription | undefined;
+  authorLabel: string;
+  publishedAt: string;
+  minutes: number | null;
+  followable: SavedItem | null;
+})}
+  {@const feed = of.sub?.customTitle || of.sub?.title}
+  <div class="reader-meta">
+    {#if of.faviconUrl}
+      <img src={of.faviconUrl} alt="" class="reader-favicon" />
+    {/if}
+    {#if feed}
+      <a href="/feeds?feed={of.sub?.id}" class="reader-feed">{feed}</a>
+    {/if}
+    {#if of.authorLabel}
+      <span class="reader-author">{of.authorLabel}</span>
+    {/if}
+    <span class="reader-date">{formatRelativeDate(of.publishedAt)}</span>
+    {#if of.minutes !== null}
+      <span class="reader-read-time">
+        <Icon name="clock" size={12} />
+        {formatReadTime(of.minutes)} read
+      </span>
+    {/if}
+    {#if of.followable}
+      <FollowSource
+        url={of.followable.url}
+        siteName={domainFromUrl(of.followable.url) ?? ''}
+        authorName={of.followable.author ?? ''}
+      />
+    {/if}
+  </div>
+{/snippet}
+
+<!-- A Desk card's page. It's here for the page's own styles, so the two can't differ. -->
+{#snippet leafPage(leaf: Leaf, entry: DeskEntry)}
+  <!-- In Pages, as PagedView's. -->
+  <div class="reader-container" style:padding-top={paged ? '0.5rem' : undefined}>
+    {#if leaf.fromTop}
+      <div class="reader-article-header">
+        {#if typeof leaf.header === 'string'}
+          <!-- eslint-disable-next-line svelte/no-at-html-tags -- a copy of the header below -->
+          {@html leaf.header}
+        {:else}
+          {@const { item, minutes } = leaf.header}
+          {@const itemSub = subOf(item)}
+          {@const of = normalizeDisplayItem(item, itemSub)}
+          <h1 class="reader-title">{of.title}</h1>
+          {@render metaLine({
+            faviconUrl: of.faviconUrl,
+            sub: itemSub,
+            authorLabel:
+              item.type === 'document' ? `by ${entry.source}` : getAuthorLabel(item, null),
+            publishedAt: of.publishedAt,
+            minutes,
+            followable: item.type === 'saved' && isFollowableSave(item.item) ? item.item : null,
+          })}
+        {/if}
+      </div>
+    {/if}
+    <div class="reader-body marginalia-ink" use:mathRender>
+      <!-- eslint-disable-next-line svelte/no-at-html-tags -- sanitized in deskPageText -->
+      {@html leaf.html}
+    </div>
+  </div>
+{/snippet}
+
 {#if mobileStore.isMobile}
   <ReaderLift
     {stage}
@@ -4302,7 +4354,7 @@
     {here}
     {desk}
   />
-  <DeskCards {stage} {desk} {lifted} />
+  <DeskCards {stage} {desk} {lifted} page={leafPage} />
   <div
     class="screen-edge"
     class:ground={lifted || stage.posed}

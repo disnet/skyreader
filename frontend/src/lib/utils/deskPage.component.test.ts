@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pageFrom } from './deskPage';
+import { PLACE_ATTR, pageAt, pageCopy, pageFrom } from './deskPage';
 
 const para = (n: number) => `<p>Paragraph ${n}, long enough to be counted as one.</p>`;
 const many = (n: number) => Array.from({ length: n }, (_, i) => para(i)).join('');
@@ -44,6 +44,16 @@ describe('pageFrom', () => {
     expect(page).toMatch(/^<div><ol start="6"><li>Item 5 /);
   });
 
+  it('keeps a list’s numbers when the page goes on past it', () => {
+    const items = Array.from(
+      { length: 8 },
+      (_, n) => `<li>Item ${n} of a long list, in full.</li>`
+    );
+    const page = pageFrom(`<ol start="3">${items.join('')}</ol>${many(3)}`, 5)!;
+    expect(page).toMatch(/^<ol start="8"><li>Item 5 /);
+    expect(page).toContain('Paragraph 2,');
+  });
+
   it('drops ids and anything live', () => {
     const page = pageFrom(
       `<p id="fn1">A paragraph with an id, long enough.</p><iframe src="https://x.test"></iframe>${para(1)}`,
@@ -56,5 +66,35 @@ describe('pageFrom', () => {
   it('is null when there is no text', () => {
     expect(pageFrom('<img src="a.jpg"><p>Short</p>', 0)).toBeNull();
     expect(pageFrom('', 0)).toBeNull();
+  });
+});
+
+describe('pageAt', () => {
+  it('has as much before the place as after it, and marks the place', () => {
+    const { page, fromTop } = pageAt(many(500), 200, true)!;
+    expect(page.querySelectorAll(`[${PLACE_ATTR}]`)).toHaveLength(1);
+    expect(page.querySelector(`[${PLACE_ATTR}]`)!.textContent).toContain('Paragraph 200,');
+    expect(page.textContent).toContain('Paragraph 190,');
+    expect(page.textContent).not.toContain('Paragraph 100,');
+    expect(fromTop).toBe(false);
+  });
+
+  it('says when it goes back to the very top', () => {
+    const { page, fromTop } = pageAt(`<img src="a.jpg">${many(9)}`, 3, true)!;
+    expect(fromTop).toBe(true);
+    expect(page.querySelector('img')).not.toBeNull();
+  });
+});
+
+describe('pageCopy', () => {
+  it('copies what is shown and one more either side, and leaves the page as it was', () => {
+    const body = document.createElement('div');
+    body.innerHTML = many(9);
+    const was = body.innerHTML;
+    const { html, fromTop } = pageCopy(body, [...body.children], 4, 5);
+    expect(html.match(/Paragraph \d/g)).toEqual([3, 4, 5, 6].map((n) => `Paragraph ${n}`));
+    expect(html).toMatch(new RegExp(`<p ${PLACE_ATTR}="">Paragraph 4`));
+    expect(fromTop).toBe(false);
+    expect(body.innerHTML).toBe(was);
   });
 });

@@ -1,3 +1,12 @@
+/** How long `html` takes to read, at about 200 words a minute. */
+export function minutesToRead(html: string): number {
+  const words = html
+    .replace(/<[^>]*>/g, '')
+    .split(/\s+/)
+    .filter(Boolean).length;
+  return Math.max(1, Math.round(words / 200));
+}
+
 /** What's left of a read, as "5 min left", from its whole length and how far in it is. */
 export function formatTimeLeft(minutes: number, fraction: number): string {
   return `${formatReadTime(minutes * (1 - fraction))} left`;

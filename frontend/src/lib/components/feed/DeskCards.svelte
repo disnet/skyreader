@@ -3,24 +3,30 @@
   // each piece near it, and an empty place past the last (`useReaderDesk`).
   // Drawn at the page's own size and scaled with it, so a card brought to the
   // middle is just where the page will be.
+  import type { Snippet } from 'svelte';
   import { fade } from 'svelte/transition';
   import DeskPicker from '$lib/components/feed/DeskPicker.svelte';
   import type { ReaderDeskHook } from '$lib/hooks/useReaderDesk.svelte';
   import type { ReaderStage } from '$lib/hooks/useReaderStage.svelte';
   import { deskProgress } from '$lib/stores/desk.svelte';
   import { savesStore } from '$lib/stores/saves.svelte';
+  import type { Leaf } from '$lib/services/deskPageText';
   import type { DeskEntry } from '$lib/utils/desk';
+  import { PLACE_ATTR } from '$lib/utils/deskPage';
   import { STAGE_TOP, pageTransform } from '$lib/utils/readerStage';
 
   let {
     stage,
     desk,
     lifted,
+    page,
   }: {
     stage: ReaderStage;
     desk: ReaderDeskHook;
     /** The page is lifted when it isn't small, so the cards are drawn that way too. */
     lifted: boolean;
+    /** A piece's page, drawn as the reader draws it. */
+    page: Snippet<[Leaf, DeskEntry]>;
   } = $props();
 
   // Off to the side there's no telling two from three; the page itself is in the middle.
@@ -43,6 +49,37 @@
     entry.progressKeys.map((k) => savesStore.find(k)?.description).find(Boolean);
 
   const usable = (at: number) => stage.level === 1 && !desk.moving && Math.abs(at) === 1;
+
+  /**
+   * Puts the page where it was left: its marked paragraph at `leaf.top`, or in the
+   * middle, where the reader opens a saved place. The reader then goes to where the
+   * card has it (SavedReader's `matchCard`), so that's kept on the leaf.
+   */
+  function placed(node: HTMLElement, leaf: Leaf) {
+    const middle = leaf.top === undefined;
+    const put = () => {
+      const mark = node.querySelector<HTMLElement>(`[${PLACE_ATTR}]`);
+      let y = 0;
+      for (
+        let el: HTMLElement | null = mark;
+        el && el !== node;
+        el = el.offsetParent as HTMLElement | null
+      ) {
+        y += el.offsetTop;
+      }
+      if (middle && mark) {
+        const top = (node.closest<HTMLElement>('.card')!.offsetHeight - mark.offsetHeight) / 2;
+        leaf.top = leaf.fromTop && (leaf.place === 0 || top >= y) ? undefined : top;
+      }
+      const sheet = node.firstElementChild as HTMLElement;
+      sheet.style.transform = `translateY(${mark && leaf.top !== undefined ? leaf.top - y : 0}px)`;
+    };
+    put();
+    // Again as pictures come in.
+    const sizes = new ResizeObserver(put);
+    sizes.observe(node.firstElementChild!);
+    return { destroy: () => sizes.disconnect() };
+  }
 
   function flight(node: HTMLElement, from: DOMRect) {
     const W = window.innerWidth;
@@ -87,13 +124,15 @@
         out:fade={{ duration: at === 0 ? 180 : 0 }}
       >
         <span class="page">
-          {#if !leaf || leaf.title !== undefined}
-            <b style:margin-top={leaf && `calc(${leaf.title}px - var(--pad))`}>{entry.title}</b>
+          {#if leaf}
+            {#key leaf}
+              <span class="leaf" use:placed={leaf} inert>{@render page(leaf, entry)}</span>
+            {/key}
+          {:else}
+            <b>{entry.title}</b>
             <span class="source">{entry.source}</span>
+            <span class="text">{excerpt(entry) ?? ''}</span>
           {/if}
-          <span class="text" class:placed={leaf} style:--top={leaf && `${leaf.top}px`}>
-            {#each leaf?.text ?? [excerpt(entry) ?? ''] as text, i (i)}<span>{text}</span>{/each}
-          </span>
           {#if progress}
             <span class="rail"><i style:transform={`scaleX(${progress})`}></i></span>
           {/if}
@@ -202,16 +241,12 @@
     line-height: 1.8;
   }
 
-  .text.placed {
+  /* The whole screen, as the page is, wherever the lifted page's edge is. */
+  .leaf {
     position: absolute;
-    top: calc(var(--top) - var(--k) * 14px);
-    right: calc(1rem - var(--k) * 9px);
-    left: calc(1rem - var(--k) * 9px);
-  }
-
-  .text span {
-    display: block;
-    margin-bottom: 1em;
+    top: calc(var(--k) * -14px);
+    left: calc(var(--k) * -9px);
+    width: 100vw;
   }
 
   .rail {
