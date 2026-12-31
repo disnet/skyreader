@@ -8,6 +8,7 @@
   import PlacesEnd from './PlacesEnd.svelte';
   import { besideStore } from '$lib/stores/beside.svelte';
   import { toastStore } from '$lib/stores/toast.svelte';
+  import { keyboardStore } from '$lib/stores/keyboard.svelte';
   import { searchStore } from '$lib/stores/search.svelte';
   import { useNewInFeeds } from '$lib/hooks/useNewInFeeds.svelte';
   import { PLACES, placeFor, type Place } from '$lib/utils/newDesign';
@@ -29,7 +30,7 @@
 
 <header class="places-bar">
   <nav class="places" aria-label="Places">
-    {#each PLACES as { place, label, href, icon } (place)}
+    {#each PLACES as { place, label, href, icon, key } (place)}
       {@const besides = besideStore.offered && place !== 'home'}
       <a
         class="place"
@@ -45,6 +46,9 @@
       >
         <span class="place-icon"><Icon name={icon} size={17} /></span>
         {label}
+        {#if keyboardStore.awaitingPlace}
+          <kbd aria-hidden="true">{key.toUpperCase()}</kbd>
+        {/if}
         {#if place === 'feeds' && feeds.isNew}
           <span
             class="new-dot"
@@ -129,6 +133,25 @@
     display: flex;
   }
 
+  /* The letter that goes there, once `g` is pressed. Over the bar, so nothing in it moves. */
+  kbd {
+    position: absolute;
+    top: 50%;
+    left: 0.875rem;
+    display: grid;
+    place-items: center;
+    width: 1.25rem;
+    height: 1.25rem;
+    margin-left: -2px;
+    transform: translateY(-50%);
+    border-radius: 4px;
+    background: var(--color-primary);
+    color: var(--color-bg);
+    font: inherit;
+    font-size: var(--text-xs);
+    font-weight: var(--weight-semibold);
+  }
+
   .new-dot {
     width: 7px;
     height: 7px;
@@ -151,6 +174,10 @@
   @media (max-width: 1100px) {
     .place-icon {
       display: none;
+    }
+
+    kbd {
+      left: 0;
     }
   }
 </style>

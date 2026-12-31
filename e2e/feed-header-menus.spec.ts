@@ -96,8 +96,9 @@ test.describe('Feed header menus', () => {
     // A stale open flag with no menu on screen doesn't claim Escape.
     await page.getByRole('button', { name: /^Showing / }).click();
     await expect(page.getByRole('dialog', { name: 'Filter' })).toBeVisible();
-    // Leave by the keyboard (2 is Queue): nothing closes the Filter flag on the way.
-    await page.keyboard.press('2');
+    // Leave by the keyboard (g q is Queue): nothing closes the Filter flag on the way.
+    await page.keyboard.press('g');
+    await page.keyboard.press('q');
     await expect(page).not.toHaveURL(/\/feeds/);
     const prevented = await page.evaluate(() => {
       const e = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });

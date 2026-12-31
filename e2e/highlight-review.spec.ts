@@ -311,6 +311,14 @@ test.describe('highlight review', () => {
     await expect(authedPage.getByText(/^Seeded highlight number [123]$/)).toBeVisible();
   });
 
+  test('n writes a note, as the line of keys says', async ({ authedPage, testUser }) => {
+    await seedHighlights(testUser, 3);
+    await authedPage.goto('/highlights/review');
+    await expect(authedPage.getByText('n note')).toBeVisible();
+    await authedPage.keyboard.press('n');
+    await expect(authedPage.locator('textarea')).toBeFocused();
+  });
+
   test.describe('in the old design', () => {
     test.use({ oldDesign: true });
 

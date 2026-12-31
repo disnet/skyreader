@@ -163,7 +163,7 @@ test.describe('A place beside the page', () => {
       }))
     );
     await goto(page, '/feeds');
-    await expect(page.getByText('Post One')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Post One' })).toBeVisible();
     await page.keyboard.press('j');
     await page.keyboard.press('f');
     await expect(title(page)).toHaveText('Post One');

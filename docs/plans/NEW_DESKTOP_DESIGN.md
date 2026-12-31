@@ -72,7 +72,7 @@ end of the piece (`ReaderEnd`). The daily magazine's reader keeps its own bar.
   all as read in the menu saying what the list shows.
 - Everything, and what's in no collection, are piles too. With no collections yet there are no piles,
   only what's on the Shelf. Piles are dragged into order, or moved from their menus.
-- The number keys stay as they are.
+- `g` and a letter opens a place (the bar shows the letters); the number keys are the old design's.
 - Full screen is one page, in the middle: no bar, list, spines or second page. It keeps to
   the browser's window, never the browser's own full screen. Escape leaves it before anything else closes.
 - Rooms, Linkblog, Discover, Manage Sources, Settings and Feedback are in the account menu. Review
