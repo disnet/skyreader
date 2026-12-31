@@ -292,6 +292,8 @@ function createShelfStore() {
 
   /** Put someone else's collection on the Shelf. Nobody else can see that. */
   async function addShared(uri: string) {
+    // A load that's out would put back what it was.
+    if (inflight) await inflight;
     return mutate(
       () => (shared = withAdded(uri)),
       () => api.setShelfShared(uri, { added: true }),
@@ -300,6 +302,7 @@ function createShelfStore() {
   }
 
   async function removeShared(uri: string) {
+    if (inflight) await inflight;
     return mutate(
       () => (shared = without(uri)),
       () => api.removeShelfShared(uri),

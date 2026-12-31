@@ -955,7 +955,7 @@
     new Set([
       // One they show themselves reading counts as pinned: a room they'd started had a lane.
       ...shelfStore.collections
-        .filter((c) => c.pinned || (c.link && roomsStore.find(c.link.uri)))
+        .filter((c) => c.pinned || (c.link && roomsStore.find(c.link.uri)?.shown))
         .map((c) => collectionSectionId(c.id)),
       ...sharedRooms
         .filter((r) => shelfStore.placeOf(r.subject).pinned)

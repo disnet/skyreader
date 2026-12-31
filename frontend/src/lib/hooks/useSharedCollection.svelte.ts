@@ -6,6 +6,7 @@ import { addToShelf, hideReading, showReading, takeOffShelf } from '$lib/service
 import { auth } from '$lib/stores/auth.svelte';
 import { readingAlongStore } from '$lib/stores/readingAlong.svelte';
 import { roomsStore, withRead } from '$lib/stores/rooms.svelte';
+import { saveBackingStore } from '$lib/stores/saveBacking.svelte';
 import { shelfStore } from '$lib/stores/shelf.svelte';
 import { toastStore } from '$lib/stores/toast.svelte';
 import type { BlueskyProfile, RoomInfo, RoomItem } from '$lib/types';
@@ -58,6 +59,7 @@ export function useSharedCollection(uriOf: () => string | null) {
     if (mine.status === 'fulfilled') {
       wasShown = mine.value.joined;
       shownKnown = true;
+      if (roomsStore.find(target)?.shown !== shown) roomsStore.setShown(target, shown);
     } else if (!shownKnown && roomsStore.find(target)?.shown) {
       wasShown = shownKnown = true;
     }
@@ -90,23 +92,30 @@ export function useSharedCollection(uriOf: () => string | null) {
   });
 
   /** `next`: whether they're shown reading it, once that has landed. */
-  async function change(act: (target: RoomInfo) => Promise<boolean>, next: boolean) {
-    const target = room;
+  async function change(act: (target: string) => Promise<boolean>, next: boolean) {
+    const target = uri;
     if (!target || busy) return false;
     busy = true;
     const ok = await act(target);
-    if (target.uri !== uri) return ok;
+    if (target !== uri) return ok;
     busy = false;
     if (ok && room) void writeRoomSnapshot(room.uri, roomCacheDid(auth.user?.did), room, next);
     return ok;
   }
 
-  const show = () => change(showReading, true);
-  /** Their own is on their Shelf anyway, as a collection of theirs. */
-  const hide = () => change(({ uri }) => hideReading(uri, !isOwn(uri)), false);
-  const isOwn = (target: string) => shelfStore.collections.some((c) => c.link?.uri === target);
-  const add = () => change(addToShelf, shown);
-  const takeOff = () => change(({ uri }) => takeOffShelf(uri, shown), false);
+  const show = () => change(async () => Boolean(room && (await showReading(room))), true);
+  /** Their own is on their Shelf anyway, as a collection of theirs or as Everything. */
+  const hide = () => change((target) => hideReading(target, !isOwn(target)), false);
+  function isOwn(target: string): boolean {
+    const { backing } = saveBackingStore;
+    return (
+      (backing && 'collectionUri' in backing && backing.collectionUri === target) ||
+      shelfStore.collections.some((c) => c.link?.uri === target)
+    );
+  }
+  const add = () => change(async () => Boolean(room && (await addToShelf(room))), false);
+  /** One that won't open can come off too. */
+  const takeOff = () => change(takeOffShelf, false);
 
   /** Done with a piece here: one more in its anonymous count. There's no taking it back. */
   async function markRead(item: RoomItem) {

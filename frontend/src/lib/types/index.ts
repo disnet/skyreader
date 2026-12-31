@@ -1515,7 +1515,7 @@ export interface ShelfCollectionItem {
   addedAt: number;
 }
 
-/** Where a collection someone reads along with lies on their Shelf (`shelfStore.shared`). */
+/** Someone else's collection, as it is on the reader's Shelf (`shelfStore.shared`). */
 export interface ShelfSharedPlace {
   /** the Semble/Margin collection's at-uri */
   uri: string;

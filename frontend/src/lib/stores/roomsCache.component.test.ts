@@ -49,7 +49,15 @@ vi.mock('$lib/services/api', () => ({ api }));
 vi.mock('./auth.svelte', () => ({
   auth: { user: { did: ME, pdsUrl: 'https://pds.example' } },
 }));
-const shelf = { shared: [] as { uri: string; added: boolean }[], load: vi.fn(async () => {}) };
+const shelf = {
+  shared: [] as { uri: string; added: boolean }[],
+  known: true,
+  load: vi.fn(async () => {}),
+};
+const mine = new Map<string, boolean>();
+vi.mock('./readingAlong.svelte', () => ({
+  readingAlongStore: { mine: (uri: string) => mine.get(uri) },
+}));
 vi.mock('./shelf.svelte', () => ({ shelfStore: shelf }));
 vi.mock('./toast.svelte', () => ({
   toastStore: { add: vi.fn(() => 1), update: vi.fn() },
@@ -90,6 +98,8 @@ beforeEach(() => {
   snapshots.clear();
   joinedCache = null;
   shelf.shared = [];
+  shelf.known = true;
+  mine.clear();
   vi.clearAllMocks();
 });
 
@@ -232,6 +242,38 @@ describe('roomsStore caching', () => {
       ['Fresh', false],
     ]);
     expect(store.known).toBe(false);
+  });
+
+  it('asks again when the Shelf did not load, and keeps what it had', async () => {
+    joinedCache = [ROOM_B];
+    seedSnapshot(ROOM_B, 'Cached B');
+    shelf.known = false;
+    fetchMyRooms.mockResolvedValue([]);
+    api.getRoom.mockImplementation(async (uri: string) => room(uri, 'Fresh'));
+    const store = await freshStore();
+    await store.load();
+    expect(store.rooms.map((r) => r.name)).toEqual(['Cached B']);
+    expect(joinedCache).toEqual([ROOM_B]);
+
+    shelf.known = true;
+    shelf.shared = [{ uri: ROOM_B, added: true }];
+    await store.load();
+    expect(store.rooms.map((r) => [r.name, r.shown])).toEqual([['Fresh', false]]);
+  });
+
+  it('is told of showing and hiding while it loads, and remembers them', async () => {
+    fetchMyRooms.mockResolvedValue([{ subject: ROOM_A }]);
+    api.getRoom.mockImplementation(async (uri: string) => {
+      mine.set(ROOM_A, false);
+      return room(uri, 'Fresh');
+    });
+    const store = await freshStore();
+    await store.load();
+    expect(store.find(ROOM_A)?.shown).toBe(false);
+    store.setShown(ROOM_A, true);
+    expect(snapshots.get(`${ME}|${ROOM_A}`)?.joined).toBe(true);
+    store.remove(ROOM_A);
+    expect(snapshots.get(`${ME}|${ROOM_A}`)?.joined).toBe(false);
   });
 
   it('is ready without a local store', async () => {

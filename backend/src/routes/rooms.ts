@@ -435,10 +435,16 @@ export async function handleRoomJoin(request: Request, env: Env): Promise<Respon
     }
     const mine = await listMine();
     if (mine === null) return json({ error: 'Could not read your repo' }, 502);
-    // Before the record goes, or a failure here would take it off their Shelf.
-    if (keep && !(await setShelfShared(env, session.did, collectionUri, { added: true }))) {
-      return json({ error: 'Too many shared collections' }, 409);
-    }
+    // Before the record goes, or a failure here would take it off their Shelf. It's on it
+    // already, so a full Shelf is no reason to go on showing them.
+    if (keep)
+      await setShelfShared(
+        env,
+        session.did,
+        collectionUri,
+        { added: true },
+        Number.MAX_SAFE_INTEGER
+      );
     for (const rec of mine) {
       const parsed = parseAtUri(rec.uri);
       if (!parsed) continue;

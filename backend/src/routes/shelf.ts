@@ -509,12 +509,13 @@ async function removeItem(
   return json({ success: true });
 }
 
-/** Put someone's collection on the reader's Shelf, or change its pin there. False past the cap. */
+/** Put someone's collection on the reader's Shelf, or change its pin there. False past `max`. */
 export async function setShelfShared(
   env: Env,
   did: string,
   uri: string,
-  { added, pinned }: { added?: true; pinned?: boolean }
+  { added, pinned }: { added?: true; pinned?: boolean },
+  max = MAX_SHARED
 ): Promise<boolean> {
   const saved = await env.DB.prepare(
     `INSERT INTO shelf_shared (user_did, collection_uri, pinned, added, updated_at)
@@ -525,7 +526,7 @@ export async function setShelfShared(
        DO UPDATE SET pinned = COALESCE(?3, pinned), added = COALESCE(?4, added),
                      updated_at = excluded.updated_at`
   )
-    .bind(did, uri, pinned === undefined ? null : pinned ? 1 : 0, added ? 1 : null, MAX_SHARED)
+    .bind(did, uri, pinned === undefined ? null : pinned ? 1 : 0, added ? 1 : null, max)
     .run();
   return saved.meta.changes > 0;
 }

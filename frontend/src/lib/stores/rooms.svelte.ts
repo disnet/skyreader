@@ -1,5 +1,6 @@
 import { api } from '$lib/services/api';
 import { auth } from './auth.svelte';
+import { readingAlongStore } from './readingAlong.svelte';
 import { shelfStore } from './shelf.svelte';
 import { toastStore } from './toast.svelte';
 import { fetchMyRooms } from '$lib/services/rooms';
@@ -87,13 +88,13 @@ function createRoomsStore() {
 
       const [records] = await Promise.all([fetchMyRooms(user.did, user.pdsUrl), shelfStore.load()]);
       // Null is "the PDS didn't answer", not "you left every room": what's up
-      // stays, rather than clearing Home's lanes on a blip.
-      const stay = records === null ? rooms : [];
+      // stays, rather than clearing Home's lanes on a blip. The same when the Shelf
+      // didn't load, which is where the ones added privately are.
+      const sure = records !== null && shelfStore.known;
+      const here = sure ? [] : rooms.map((r) => r.subject);
       const shown = new Set(records?.map((r) => r.subject));
       const added = shelfStore.shared.flatMap((s) => (s.added ? [s.uri] : []));
-      const mine = [...new Set([...shown, ...added])].filter(
-        (uri) => !stay.some((r) => r.subject === uri)
-      );
+      const mine = [...new Set([...shown, ...added])].filter((uri) => !here.includes(uri));
 
       const infos = await Promise.allSettled(mine.map((uri) => api.getRoom(uri)));
       const fresh = await Promise.all(
@@ -111,11 +112,14 @@ function createRoomsStore() {
         })
       );
       rooms = [
-        ...stay.filter((r) => !changed.has(r.subject)),
-        ...fresh.filter((r): r is JoinedRoom => r !== null && !changed.has(r.subject)),
+        ...rooms.filter((r) => here.includes(r.subject) && !changed.has(r.subject)),
+        ...fresh
+          .filter((r): r is JoinedRoom => r !== null && !changed.has(r.subject))
+          // Shown or hidden here while this was out.
+          .map((r) => ({ ...r, shown: readingAlongStore.mine(r.subject) ?? r.shown })),
         ...[...changed.values()].filter((r): r is JoinedRoom => r !== null),
       ];
-      if (!records) return;
+      if (!sure) return;
       loadedForDid = user.did;
       void writeJoined(mine, user.did);
     } finally {
@@ -135,6 +139,9 @@ function createRoomsStore() {
   function changeTo(subject: string, room: JoinedRoom | null): void {
     changed.set(subject, room);
     const at = rooms.findIndex((r) => r.subject === subject);
+    const info = (room ?? rooms[at])?.info;
+    if (auth.user && info)
+      void writeRoomSnapshot(subject, auth.user.did, info, Boolean(room?.shown));
     if (!room) rooms = rooms.filter((r) => r.subject !== subject);
     else rooms = at < 0 ? [...rooms, room] : rooms.with(at, room);
     if (auth.user)

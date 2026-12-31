@@ -19,11 +19,21 @@ export async function addToShelf(room: RoomInfo): Promise<boolean> {
 }
 
 /** Off the Shelf, and nobody sees they were reading it. */
-export async function takeOffShelf(uri: string, shown: boolean): Promise<boolean> {
-  if (shown) return hideReading(uri, false);
+export async function takeOffShelf(uri: string): Promise<boolean> {
+  if (await mayBeShown(uri)) return hide(uri, false, "Couldn't take it off your Shelf");
   if (!(await shelfStore.removeShared(uri))) return false;
   roomsStore.remove(uri);
   return true;
+}
+
+// Asked, unless it's known here: another device may have shown them since, or the list
+// not loaded. No answer counts as shown, so nobody is left on one without being told.
+async function mayBeShown(uri: string): Promise<boolean> {
+  if (roomsStore.find(uri)?.shown) return true;
+  return api.getRoomJoined(uri).then(
+    ({ joined }) => joined,
+    () => true
+  );
 }
 
 /** Show this reader on it, to anyone. It's on their Shelf then too. */
@@ -40,11 +50,14 @@ export async function showReading(room: RoomInfo): Promise<boolean> {
 }
 
 /** `keep`: it stays on their Shelf. */
-export async function hideReading(uri: string, keep: boolean): Promise<boolean> {
+export const hideReading = (uri: string, keep: boolean) =>
+  hide(uri, keep, "Couldn't stop showing you're reading");
+
+async function hide(uri: string, keep: boolean, failure: string): Promise<boolean> {
   try {
     await api.leaveRoom(uri, keep);
   } catch (error) {
-    report("Couldn't stop showing you're reading", error);
+    report(failure, error);
     return false;
   }
   if (keep) roomsStore.setShown(uri, false);
@@ -56,16 +69,8 @@ export async function hideReading(uri: string, keep: boolean): Promise<boolean> 
 
 /** No longer public from here, so its owner isn't shown on it either, nor is it here twice. */
 export async function leaveQuietly(uri: string): Promise<void> {
-  // Asked, unless it's known here: a list that didn't load would leave them on it.
-  // With no answer it's tried all the same, which says so if it fails.
-  const shown =
-    roomsStore.find(uri)?.shown ||
-    (await api.getRoomJoined(uri).then(
-      ({ joined }) => joined,
-      () => true
-    ));
-  if (shown || roomsStore.find(uri) || shelfStore.placeOf(uri).added)
-    await takeOffShelf(uri, shown);
+  const here = roomsStore.find(uri) || shelfStore.placeOf(uri).added;
+  if (here || (await mayBeShown(uri))) await takeOffShelf(uri);
 }
 
 /** Add a page to a shared collection, in public. Null when it didn't land, having said so. */

@@ -692,7 +692,7 @@
         label: 'Take off my Shelf',
         icon: 'log-out',
         disabled: !shelfStore.canWrite,
-        onclick: () => void takeOffShelf(subject, shown),
+        onclick: () => void takeOffShelf(subject),
       },
     ];
   }
@@ -731,7 +731,7 @@
     const { uri } = room;
     const add = { label: 'Add an article', icon: 'plus', onclick: () => (adding = true) };
     return [
-      ...(collection && room.canAdd ? [add] : []),
+      ...(room.canAdd && (collection || uri === everythingUri) ? [add] : []),
       copyItem(uri),
       ...(sharedUri && common.link
         ? [
