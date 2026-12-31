@@ -40,6 +40,11 @@ Highlights are a side of the Shelf: `/shelf` and `/highlights` are both named Sh
 between them at the same spot on each, so keep their columns alike. The bar's Shelf
 always opens its collections.
 
+`/highlights` has no rail in the wide layout: search and sort are in the title row, and views and tags are
+a row of chips. A passage is whole (`passage` in `HighlightsPage`; one over `LONG_PASSAGE` has Show more) and
+opens its piece at it (`ReaderPages`' `headedTo`). Nothing on it sticks. Its ⋯ always shows and has every
+action; the three buttons that come up on hover are only quicker. Phones keep the lines that open.
+
 The bar floats: `#app-scroll` starts at the window's top edge, padded by `--places-bar-height`, and
 the page scrolls under it. Sticky parts stop below the bar by that padding, `scrollIntoView` by the
 matching `scroll-padding-top`, and `appViewportRect()` leaves the covered part out. A page opens

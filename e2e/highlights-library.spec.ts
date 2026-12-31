@@ -58,7 +58,10 @@ const labelWrite = (page: import('@playwright/test').Page) =>
     (res) => res.url().includes('/api/highlights') && res.request().method() === 'POST'
   );
 
-test.describe('highlights library', () => {
+// The rail of filters, and a line for each highlight that opens.
+test.describe('highlights library, in the old design', () => {
+  test.use({ oldDesign: true });
+
   test('filters by tag, source and search', async ({ authedPage, testUser }) => {
     await seed(testUser);
     await authedPage.goto('/highlights');
@@ -94,40 +97,6 @@ test.describe('highlights library', () => {
 
     await rail.getByRole('searchbox', { name: 'Search highlights' }).fill('nothing matches this');
     await expect(authedPage.getByText('No highlights match.')).toBeVisible();
-  });
-
-  test('gathers highlights under their title, whole and with their notes', async ({
-    authedPage,
-    testUser,
-  }) => {
-    await seed(testUser);
-    await authedPage.goto('/highlights');
-    const cards = authedPage.locator('.source-card');
-    await expect(cards).toHaveCount(2, { timeout: 15_000 });
-    const slow = cards.filter({
-      has: authedPage.getByRole('heading', { name: 'The Craft of Slow Reading' }),
-    });
-    await expect(slow.locator('.highlight-row')).toHaveCount(2);
-    await expect(slow).toContainText('2 highlights');
-
-    // The note is there from the start; opening the line shows what can be done with it.
-    await expect(slow.getByText('Pairs with Adler')).toBeVisible();
-    const line = slow.getByRole('button', { name: /argue with/ });
-    await expect(slow.getByRole('button', { name: 'Tag' })).toHaveCount(0);
-    await line.click();
-    await expect(line).toHaveAttribute('aria-expanded', 'true');
-    await expect(slow.getByRole('button', { name: 'Tag' })).toBeVisible();
-
-    // Expand all opens the rest too; Collapse all closes every one.
-    const lines = authedPage.locator('.highlight-list .quote-btn');
-    await authedPage.getByRole('button', { name: 'Expand all' }).click();
-    for (const l of await lines.all()) await expect(l).toHaveAttribute('aria-expanded', 'true');
-    await authedPage.getByRole('button', { name: 'Collapse all' }).click();
-    for (const l of await lines.all()) await expect(l).toHaveAttribute('aria-expanded', 'false');
-
-    // The title opens the article.
-    await slow.getByRole('button', { name: 'The Craft of Slow Reading' }).click();
-    await expect(authedPage).toHaveURL(/read=/);
   });
 
   test('a long card counts every highlight, follows Expand all, and keeps your place', async ({
@@ -186,21 +155,148 @@ test.describe('highlights library', () => {
     }).toPass();
     await expect(card.locator('.quote-btn[aria-expanded="true"]')).toHaveCount(50);
   });
+});
+
+test.describe('highlights library', () => {
+  test('filters by tag, source and search, with no rail', async ({ authedPage, testUser }) => {
+    await seed(testUser);
+    await authedPage.goto('/highlights');
+    const chips = authedPage.getByRole('group', { name: 'Filter highlights' });
+    const search = authedPage.getByRole('searchbox', { name: 'Search highlights' });
+    const list = authedPage.locator('.highlight-list');
+    await expect(list.locator('.passage')).toHaveCount(3, { timeout: 15_000 });
+    await expect(authedPage.getByRole('complementary', { name: 'Filter highlights' })).toHaveCount(
+      0
+    );
+
+    await chips.getByRole('button', { name: '#attention' }).click();
+    await expect(list.locator('.passage')).toHaveCount(1);
+    await expect(list).toContainText('Reading slowly');
+    await chips.getByRole('button', { name: '#attention' }).click();
+
+    const garden = list.locator('.passage', { hasText: 'optimised for recency' });
+    await garden.getByRole('button', { name: 'More' }).click();
+    await authedPage.getByRole('menuitem', { name: 'Only this source' }).click();
+    await expect(list.locator('.passage')).toHaveCount(1);
+    await chips.getByRole('button', { name: /^Clear source filter/ }).click();
+    await expect(list.locator('.passage')).toHaveCount(3);
+
+    // Search reaches notes, not just the passage.
+    await search.fill('adler');
+    await expect(list.locator('.passage')).toHaveCount(1);
+    await expect(list).toContainText('argue with');
+    await search.fill('nothing matches this');
+    await expect(authedPage.getByText('No highlights match.')).toBeVisible();
+    await authedPage.getByRole('button', { name: 'Clear filters' }).click();
+    await expect(list.locator('.passage')).toHaveCount(3);
+
+    await authedPage.getByRole('button', { name: 'Sort: Newest' }).click();
+    await authedPage.getByRole('menuitem', { name: 'By title' }).click();
+    await expect(list.getByRole('heading').first()).toHaveText('Digital Gardens and the Stream');
+  });
+
+  test('a long list of tags waits behind the last chip', async ({ authedPage, testUser }) => {
+    await seedSavedArticle(testUser, {
+      url: 'https://example.com/lib-tags',
+      title: 'Many Tags',
+      itemGuid: 'lib-tags',
+      source: 'feed',
+    });
+    await seedItemLabel(testUser, {
+      itemKey: 'lib-tags',
+      itemType: 'article',
+      label: 'highlights',
+      props: JSON.stringify({
+        highlights: [
+          {
+            id: 'hl-tags',
+            selector: { type: 'TextQuoteSelector', exact: 'Filed under everything.' },
+            createdAt: Date.now(),
+            tags: Array.from({ length: 12 }, (_, n) => `tag-${String(n).padStart(2, '0')}`),
+          },
+        ],
+      }),
+    });
+    await authedPage.goto('/highlights');
+    const chips = authedPage.getByRole('group', { name: 'Filter highlights' });
+    const tags = chips.getByRole('button', { name: /^#tag-/ });
+    await expect(tags).toHaveCount(8, { timeout: 15_000 });
+    await chips.getByRole('button', { name: 'All 12 tags' }).click();
+    await expect(tags).toHaveCount(12);
+    // The one that's on stays when the rest are put away.
+    await chips.getByRole('button', { name: '#tag-11' }).click();
+    await chips.getByRole('button', { name: 'Fewer tags' }).click();
+    await expect(tags).toHaveCount(9);
+    await expect(chips.getByRole('button', { name: '#tag-11' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+  });
+
+  test('titles scroll away with their cards, and a passage opens its article at it', async ({
+    authedPage,
+    testUser,
+  }) => {
+    const text = (n: number) => `Paragraph ${n} says one thing, and says it at some length.`;
+    await seedSavedArticle(testUser, {
+      url: 'https://example.com/lib-deep',
+      title: 'A Deep Piece',
+      itemGuid: 'lib-deep',
+      source: 'feed',
+      contentType: 'article',
+      content: Array.from({ length: 60 }, (_, n) => `<p>${text(n)}</p>`).join(''),
+    });
+    const long = `It goes on. ${'And on, and further on. '.repeat(40)}`;
+    await seedItemLabel(testUser, {
+      itemKey: 'lib-deep',
+      itemType: 'article',
+      label: 'highlights',
+      props: JSON.stringify({
+        highlights: [long, ...Array.from({ length: 30 }, (_, n) => text(n + 20))].map(
+          (exact, n) => ({
+            id: `hl-deep-${n}`,
+            selector: { type: 'TextQuoteSelector', exact },
+            createdAt: Date.now() - DAY + n,
+          })
+        ),
+      }),
+    });
+    await authedPage.goto('/highlights');
+    const card = authedPage.locator('.source-card');
+    await expect(card.locator('.source-info')).toContainText('31 highlights', { timeout: 15_000 });
+
+    // Only a very long passage is cut.
+    const first = card.locator('.passage').first();
+    const cut = (await first.boundingBox())!.height;
+    await expect(card.getByRole('button', { name: 'Show more' })).toHaveCount(1);
+    await first.getByRole('button', { name: 'Show more' }).click();
+    await expect.poll(async () => (await first.boundingBox())!.height).toBeGreaterThan(cut);
+    await first.getByRole('button', { name: 'Show less' }).click();
+    await expect.poll(async () => (await first.boundingBox())!.height).toBe(cut);
+
+    const passage = card.getByRole('button', { name: text(45) });
+    await passage.scrollIntoViewIfNeeded();
+    await expect(card.getByRole('heading')).not.toBeInViewport();
+
+    await passage.click();
+    await expect(authedPage).toHaveURL(/read=/);
+    await expect(authedPage.locator('.reader-body p', { hasText: text(45) })).toBeInViewport({
+      timeout: 10_000,
+    });
+  });
 
   test('a pin and a new tag survive a reload', async ({ authedPage, testUser }) => {
     await seed(testUser);
     await authedPage.goto('/highlights');
-    const row = authedPage.locator('.highlight-row', { hasText: 'optimised for recency' });
+    const row = authedPage.locator('.passage', { hasText: 'optimised for recency' });
     await expect(row).toBeVisible({ timeout: 15_000 });
-    await authedPage.getByRole('button', { name: 'Expand all' }).click();
 
-    // On an open highlight, Pin and Publish show without hovering: they used to hide until hover,
-    // and readers couldn't find them.
-    await expect(row.getByRole('button', { name: 'Pin to top' })).toBeVisible();
-    await expect(row.getByRole('button', { name: 'Publish to Margin (public)' })).toBeVisible();
-
+    // The menu shows without hovering, and has everything: readers couldn't find buttons
+    // that only came up on hover.
+    await row.getByRole('button', { name: 'More' }).click();
+    await expect(authedPage.getByRole('menuitem', { name: 'Publish to Margin' })).toBeVisible();
     let written = labelWrite(authedPage);
-    await row.getByRole('button', { name: 'Pin to top' }).click();
+    await authedPage.getByRole('menuitem', { name: 'Pin to top' }).click();
     await written;
 
     const pinned = authedPage.locator('.pinned-card', { hasText: 'optimised for recency' });
@@ -212,10 +308,9 @@ test.describe('highlights library', () => {
     await expect(authedPage.getByRole('menuitem', { name: 'Publish to Margin' })).toBeVisible();
     await authedPage.keyboard.press('Escape');
 
-    await authedPage
-      .locator('.highlight-row', { hasText: 'argue with' })
-      .getByRole('button', { name: 'Tag' })
-      .click();
+    const other = authedPage.locator('.passage', { hasText: 'argue with' });
+    await other.hover();
+    await other.getByRole('button', { name: 'Tag' }).click();
     written = labelWrite(authedPage);
     await authedPage.getByRole('textbox', { name: 'Tag name' }).fill('memory');
     await authedPage.keyboard.press('Enter');
@@ -226,9 +321,11 @@ test.describe('highlights library', () => {
     await expect(
       authedPage.locator('.pinned-card', { hasText: 'optimised for recency' })
     ).toBeVisible({ timeout: 15_000 });
-    const rail = authedPage.getByRole('complementary', { name: 'Filter highlights' });
-    await rail.getByRole('button', { name: /memory/ }).click();
-    await expect(authedPage.locator('.highlight-list .highlight-row')).toHaveCount(1);
+    await authedPage
+      .getByRole('group', { name: 'Filter highlights' })
+      .getByRole('button', { name: '#memory' })
+      .click();
+    await expect(authedPage.locator('.highlight-list .passage')).toHaveCount(1);
     await expect(authedPage.locator('.highlight-list')).toContainText('argue with');
   });
 
@@ -244,18 +341,20 @@ test.describe('highlights library', () => {
       storageState: await laptop.context().storageState(),
     });
     const phone = await phoneContext.newPage();
-    const quote = (page: typeof laptop, text: string) =>
-      page.locator('.highlight-row', { hasText: text });
+    const pin = async (page: typeof laptop, text: string) => {
+      const passage = page.locator('.passage', { hasText: text });
+      await passage.hover();
+      await passage.getByRole('button', { name: 'Pin to top' }).click();
+    };
     for (const page of [laptop, phone]) {
       await page.goto('/highlights');
-      await expect(page.locator('.highlight-row')).toHaveCount(3, { timeout: 15_000 });
-      await page.getByRole('button', { name: 'Expand all' }).click();
+      await expect(page.locator('.passage')).toHaveCount(3, { timeout: 15_000 });
       await page.context().setOffline(true);
     }
 
-    await quote(laptop, 'argue with').getByRole('button', { name: 'Pin to top' }).click();
+    await pin(laptop, 'argue with');
     await expect(laptop.locator('.pinned-card')).toHaveCount(1);
-    await quote(phone, 'Reading slowly').getByRole('button', { name: 'Pin to top' }).click();
+    await pin(phone, 'Reading slowly');
     await expect(phone.locator('.pinned-card')).toHaveCount(1);
 
     for (const page of [laptop, phone]) {
@@ -273,6 +372,40 @@ test.describe('highlights library', () => {
 
   test.describe('on a phone', () => {
     test.use(PHONE);
+
+    test('gathers highlights under their title, whole and with their notes', async ({
+      authedPage,
+      testUser,
+    }) => {
+      await seed(testUser);
+      await authedPage.goto('/highlights');
+      const cards = authedPage.locator('.source-card');
+      await expect(cards).toHaveCount(2, { timeout: 15_000 });
+      const slow = cards.filter({
+        has: authedPage.getByRole('heading', { name: 'The Craft of Slow Reading' }),
+      });
+      await expect(slow.locator('.highlight-row')).toHaveCount(2);
+      await expect(slow).toContainText('2 highlights');
+
+      // The note is there from the start; opening the line shows what can be done with it.
+      await expect(slow.getByText('Pairs with Adler')).toBeVisible();
+      const line = slow.getByRole('button', { name: /argue with/ });
+      await expect(slow.getByRole('button', { name: 'Tag' })).toHaveCount(0);
+      await line.click();
+      await expect(line).toHaveAttribute('aria-expanded', 'true');
+      await expect(slow.getByRole('button', { name: 'Tag' })).toBeVisible();
+
+      // Expand all opens the rest too; Collapse all closes every one.
+      const lines = authedPage.locator('.highlight-list .quote-btn');
+      await authedPage.getByRole('button', { name: 'Expand all' }).click();
+      for (const l of await lines.all()) await expect(l).toHaveAttribute('aria-expanded', 'true');
+      await authedPage.getByRole('button', { name: 'Collapse all' }).click();
+      for (const l of await lines.all()) await expect(l).toHaveAttribute('aria-expanded', 'false');
+
+      // The title opens the article.
+      await slow.getByRole('button', { name: 'The Craft of Slow Reading' }).click();
+      await expect(authedPage).toHaveURL(/read=/);
+    });
 
     test('its fields are big enough that iOS does not zoom, and a source can be chosen', async ({
       authedPage,

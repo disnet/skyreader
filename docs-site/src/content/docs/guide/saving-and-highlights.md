@@ -199,16 +199,29 @@ Click a highlight in the reader and choose **Share**, then **Connect on Semble**
 
 Every highlight you make is on your **Shelf**. Open **Shelf** and choose **Highlights** at the top, beside **Collections**. There's a card for each article. Choose an article's title to open it.
 
-Each passage is there to read, marked in yellow, with your note under it. Choose one to see the rest of a long passage, with its tags and buttons, and again to close it. **Expand all** opens them all at once. Highlights you've pinned are also on a shelf of their own at the top.
+Each passage is there to read, marked in yellow, with your note and tags under it. Highlights you've pinned are also together at the top.
 
-On a computer, search your highlights with the field at the left, and each match opens in full, so you can see where your words appear. On a phone, use [Search](/guide/search/). You can also narrow the list to **Pinned**, **With notes**, **From rereads** (pieces you've [read more than once](/guide/your-library/#reading-it-again), each highlight marked with its reading), **On Margin**, a tag, or one source (on a phone, choose **Only this source** from a highlight's **⋯** menu). Sort the articles by their newest highlight, their oldest, or by title.
+**On a computer,** choose a passage to open its article right there. Only a very long passage is cut short; **Show more** has the rest. To find something you half remember, type a word from the passage, your note or the title in the field at the top. **Newest**, beside it, changes the order: by each article's newest highlight, its oldest, or by title.
 
-With a highlight open, you can:
+**On a phone,** choose a passage to see the rest of a long one, with its buttons, and again to close it. **Expand all** opens them all at once. To find one by its words, use [Search](/guide/search/).
 
-- **Pin** it, to keep the few that matter on the shelf at the top.
+The row under **Shelf** narrows the list to:
+
+- **Pinned** or **With notes**.
+- **From rereads**: pieces you've [read more than once](/guide/your-library/#reading-it-again), each highlight marked with its reading.
+- **On Margin**: the ones you've made public there.
+- **Not in Look back**: the ones you've left out of [Look back](#look-back).
+- One of your tags.
+
+Each appears once you have a highlight it fits. For the highlights from one article only, choose **Only this source** in a highlight's **⋯** menu.
+
+That **⋯** menu is on every passage on a computer, and on an open one on a phone. With it, or the buttons beside it, you can:
+
+- **Pin** a highlight, to keep the few that matter at the top.
 - **Tag** it, to gather passages across articles. Tags are yours alone, on the highlight, and the picker suggests the tags you already use.
-- **Publish to Margin**, which makes it public there; on a pinned card it's in the **⋯** menu.
-- Use the **⋯** menu to narrow the page to its article, post it to Bluesky, leave it out of **Look back**, or remove it.
+- Add or edit its **note**.
+- **Publish to Margin**, which makes it public there.
+- Post it to Bluesky, download it as an image, leave it out of **Look back**, or remove it.
 
 ## Look back
 

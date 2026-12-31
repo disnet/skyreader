@@ -978,7 +978,7 @@
             <ul class="pinned-grid">
               {#each pinned as row (row.id)}
                 <li class="pinned-card" data-pinned-card={row.id}>
-                  <button class="pinned-quote" onclick={() => openSource(row.source)}>
+                  <button class="pinned-quote" onclick={() => openSource(row.source, row.id)}>
                     <mark>{row.text}</mark>
                   </button>
                   {#if row.note}
@@ -1810,11 +1810,11 @@
     text-align: left;
   }
 
-  .passage .quote {
+  .wide .passage .quote {
     display: block;
   }
 
-  .passage .quote.cut {
+  .wide .passage .quote.cut {
     display: -webkit-box;
     -webkit-line-clamp: 9;
     line-clamp: 9;
@@ -2248,6 +2248,7 @@
 
   /* iOS Safari zooms into any focused field under 16px (see e2e/ios-zoom). */
   @media (hover: none) and (pointer: coarse) {
+    .find input,
     .search-field input,
     .sort select {
       font-size: 16px;
