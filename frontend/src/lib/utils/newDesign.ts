@@ -4,12 +4,14 @@ import { FEEDS_PATH, SAVED_PATH, SHELF_PATH } from '$lib/utils/viewNav';
 
 export type Place = 'home' | 'feeds' | 'queue' | 'shelf';
 
-export const PLACES: { place: Place; label: string; href: string; icon: IconName }[] = [
-  { place: 'home', label: 'Home', href: '/home', icon: 'home' },
-  { place: 'feeds', label: 'Feeds', href: FEEDS_PATH, icon: 'rss' },
-  { place: 'queue', label: 'Queue', href: SAVED_PATH, icon: 'inbox' },
-  { place: 'shelf', label: 'Shelf', href: SHELF_PATH, icon: 'shelf' },
-];
+/** `key` opens it after `g`. */
+export const PLACES: { place: Place; label: string; href: string; icon: IconName; key: string }[] =
+  [
+    { place: 'home', label: 'Home', href: '/home', icon: 'home', key: 'h' },
+    { place: 'feeds', label: 'Feeds', href: FEEDS_PATH, icon: 'rss', key: 'f' },
+    { place: 'queue', label: 'Queue', href: SAVED_PATH, icon: 'inbox', key: 'q' },
+    { place: 'shelf', label: 'Shelf', href: SHELF_PATH, icon: 'shelf', key: 's' },
+  ];
 
 /** The place a page belongs to, or null for one the bar doesn't list (Settings, Rooms, …). */
 export function placeFor(url: URL): Place | null {

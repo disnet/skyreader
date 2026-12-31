@@ -3,6 +3,8 @@ import { browser } from '$app/environment';
 export interface Shortcut {
   key: string;
   shift?: boolean;
+  /** Pressed after `g` (the new design's way to a place). */
+  afterG?: boolean;
   description: string;
   category: string;
   action: () => void;
@@ -14,8 +16,13 @@ export interface Shortcut {
 
 interface KeyboardState {
   isHelpOpen: boolean;
+  /** `g` was just pressed, and the next key says where to go. */
+  awaitingPlace: boolean;
   shortcuts: Map<string, Shortcut>;
 }
+
+/** How long `g` waits for its letter. */
+const PLACE_WAIT_MS = 2000;
 
 /**
  * True when the user is typing into an editable element, so global keyboard
@@ -35,6 +42,7 @@ export function isInputFocused(): boolean {
 function createKeyboardStore() {
   let state = $state<KeyboardState>({
     isHelpOpen: false,
+    awaitingPlace: false,
     shortcuts: new Map(),
   });
   // Surfaces that sit over the page (the search overlay) hold this while
@@ -67,18 +75,52 @@ function createKeyboardStore() {
     };
   }
 
-  function getShortcutKey(key: string, shift?: boolean): string {
-    return shift ? `Shift+${key}` : key;
+  function getShortcutKey(key: string, shift?: boolean, afterG?: boolean): string {
+    return `${afterG ? 'g ' : ''}${shift ? 'Shift+' : ''}${key}`;
   }
 
   function register(shortcut: Shortcut) {
-    const key = getShortcutKey(shortcut.key, shortcut.shift);
+    const key = getShortcutKey(shortcut.key, shortcut.shift, shortcut.afterG);
     state.shortcuts.set(key, shortcut);
   }
 
-  function unregister(key: string, shift?: boolean) {
-    const shortcutKey = getShortcutKey(key, shift);
+  function unregister(key: string, shift?: boolean, afterG?: boolean) {
+    const shortcutKey = getShortcutKey(key, shift, afterG);
     state.shortcuts.delete(shortcutKey);
+  }
+
+  let placeTimer: ReturnType<typeof setTimeout> | undefined;
+
+  function stopAwaitingPlace() {
+    clearTimeout(placeTimer);
+    state.awaitingPlace = false;
+  }
+
+  /** The next key is a place's letter (`afterG`), for a moment. */
+  function awaitPlace() {
+    clearTimeout(placeTimer);
+    state.awaitingPlace = true;
+    placeTimer = setTimeout(stopAwaitingPlace, PLACE_WAIT_MS);
+  }
+
+  /** The key after `g`. Heard before anything else on the page, the reader's own
+   *  keys included: `g` `s` is the Shelf, not Save. A letter with no place does nothing. */
+  function handlePlaceKey(e: KeyboardEvent) {
+    if (!state.awaitingPlace || ['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
+    // Held a little long, it's still the same `g`.
+    if (e.repeat) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      return;
+    }
+    stopAwaitingPlace();
+    // Tab, the arrows and the like still do what they do.
+    if (e.key.length > 1 && e.key !== 'Escape') return;
+    if (isInputFocused() || suspensions > 0 || e.metaKey || e.ctrlKey || e.altKey) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    const shortcut = state.shortcuts.get(getShortcutKey(e.key, e.shiftKey, true));
+    if (shortcut && (!shortcut.condition || shortcut.condition())) shortcut.action();
   }
 
   function handleKeydown(e: KeyboardEvent) {
@@ -158,6 +200,15 @@ function createKeyboardStore() {
     get isHelpOpen() {
       return state.isHelpOpen;
     },
+    get awaitingPlace() {
+      return state.awaitingPlace;
+    },
+    /** A full-screen reader is over the page. */
+    get isListCovered() {
+      return listCovers > 0;
+    },
+    awaitPlace,
+    handlePlaceKey,
     register,
     unregister,
     suspend,

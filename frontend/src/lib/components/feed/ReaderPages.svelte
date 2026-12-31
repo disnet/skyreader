@@ -220,7 +220,7 @@
 
   let besideFits = $derived(grounded && listFits(windowWidth));
   $effect(() => {
-    besideStore.offer(besideFits && !full);
+    besideStore.offer(besideFits && !full, besideFits && full ? () => (full = false) : null);
     return () => besideStore.offer(false);
   });
   onDestroy(() => besideStore.close());
@@ -659,6 +659,11 @@
         const other = open.length === 2 ? open.find((l) => l.id !== id) : undefined;
         if (other) goTo(other);
         return !!other;
+      },
+      along(by) {
+        const entry = handles.get(id)?.entry;
+        const at = entry ? row.findIndex((e) => samePiece(e, entry)) : -1;
+        return at < 0 ? undefined : row[at + by]?.key;
       },
       get movable() {
         return pair || spines.length > 0;

@@ -93,6 +93,8 @@
   import { deskEntryFor, deskStore, isArchived as isArchivedPiece } from '$lib/stores/desk.svelte';
   import { deskPlace, setDone, type DeskPlace } from '$lib/services/finish';
   import ReaderDesk from '$lib/components/feed/ReaderDesk.svelte';
+  import { toggleItemRead } from '$lib/services/toggleRead';
+  import { safeHref } from '$lib/utils/sanitize';
   import { newDesign } from '$lib/stores/newDesign.svelte';
   import { samePiece } from '$lib/utils/desk';
   import { copyPage, growPage, shrinkPage } from '$lib/utils/pageGrow';
@@ -2056,7 +2058,10 @@
     // Closed to its spine, it has only the way out. What its other keys do would
     // happen in the list behind it.
     if (at.folded) {
-      if (e.key !== 'Escape' && !(/^[sth]$/.test(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey)) {
+      if (
+        e.key !== 'Escape' &&
+        !(/^[osth]$/.test(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey)
+      ) {
         return;
       }
       e.preventDefault();
@@ -2112,6 +2117,8 @@
       return;
     }
     const noMod = !e.metaKey && !e.ctrlKey && !e.altKey;
+    // Nor with a dialog over it.
+    const alone = noMod && !document.querySelector('.modal-backdrop');
     if (e.key === 'Escape' && deskPanelOpen) {
       e.preventDefault();
       e.stopPropagation();
@@ -2156,6 +2163,25 @@
       e.preventDefault();
       e.stopPropagation();
       switchToPrevious();
+    } else if ((e.key === '[' || e.key === ']') && alone && newDesign.active && canDesk) {
+      // The piece to the left or right on the Desk.
+      e.preventDefault();
+      e.stopPropagation();
+      const next = at.along(e.key === ']' ? 1 : -1);
+      if (next && !e.repeat) switchDesk(next);
+    } else if (e.key === 'p' && alone && newDesign.on && laysDown && canLie) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.repeat) toggleKept();
+    } else if (e.key === 'o' && alone) {
+      // This piece's, not the one selected in the list behind.
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.repeat) handleOpenUrl();
+    } else if (e.key === 'm' && alone && newDesign.on) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.repeat && readerItem.type !== 'saved') toggleItemRead(readerItem);
     } else if (e.key === '-' && noMod && folds) {
       e.preventDefault();
       e.stopPropagation();
@@ -2176,11 +2202,12 @@
     } else if (e.key === 's' && noMod && onToggleSave) {
       e.preventDefault();
       e.stopPropagation();
-      savePanel.toggle();
+      if (!e.repeat) savePanel.toggle();
     } else if (e.key === 'l' && noMod && canCollect) {
       e.preventDefault();
       e.stopPropagation();
-      toggleCollect(collectBarBtnEl ?? collectBtnEl ?? saveBtnEl ?? overflowRef ?? undefined);
+      if (!e.repeat)
+        toggleCollect(collectBarBtnEl ?? collectBtnEl ?? saveBtnEl ?? overflowRef ?? undefined);
     } else if (e.key === 'c' && noMod && hasToc) {
       e.preventDefault();
       e.stopPropagation();
@@ -3426,7 +3453,8 @@
   }
 
   function handleOpenUrl() {
-    if (itemUrl) window.open(itemUrl, '_blank', 'noopener');
+    const url = safeHref(itemUrl);
+    if (url) window.open(url, '_blank', 'noopener');
   }
 
   // Copies the article's own URL. An item with no web copy (an emailed newsletter,
@@ -3667,8 +3695,8 @@
               aria-pressed={kept}
               onclick={toggleKept}
               title={kept
-                ? 'On your Desk until you take it off. Press to let it go.'
-                : 'Pin it to your Desk, or the next piece you open takes its place'}
+                ? 'On your Desk until you take it off. Press to let it go. (p)'
+                : 'Pin it to your Desk, or the next piece you open takes its place (p)'}
             >
               <Icon name="pin" size={16} />
               <span>{kept ? 'Pinned' : 'Pin'}</span>

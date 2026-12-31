@@ -33,8 +33,6 @@ interface SidebarState {
     shared: boolean;
     feeds: boolean;
   };
-  // Sorted IDs for keyboard navigation (matches visual sidebar order)
-  sortedFeedIds: number[];
   // Which categories are expanded in the Sources section
   expandedCategories: Record<string, boolean>;
   // Width of the desktop navigation rail, in px (see RAIL_* bounds above).
@@ -60,7 +58,6 @@ function createSidebarStore() {
       shared: false,
       feeds: false,
     },
-    sortedFeedIds: [],
     expandedCategories: {},
     railWidth: RAIL_DEFAULT_WIDTH,
     showAllCollections: false,
@@ -237,10 +234,6 @@ function createSidebarStore() {
     state.navigationDropdownOpen = false;
   }
 
-  function setSortedFeedIds(ids: number[]) {
-    state.sortedFeedIds = ids;
-  }
-
   return {
     get isOpen() {
       return state.isOpen;
@@ -265,9 +258,6 @@ function createSidebarStore() {
     },
     get showOnlyUnread() {
       return state.showOnlyUnread;
-    },
-    get sortedFeedIds() {
-      return state.sortedFeedIds;
     },
     get channelModalOpen() {
       return channelModalOpen;
@@ -301,7 +291,6 @@ function createSidebarStore() {
     openSaveArticleModal,
     toggleNavigationDropdown,
     closeNavigationDropdown,
-    setSortedFeedIds,
     setRailWidth,
     commitRailWidth,
     resetRailWidth,
