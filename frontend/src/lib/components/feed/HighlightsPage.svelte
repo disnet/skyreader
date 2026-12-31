@@ -925,7 +925,8 @@
                 class="chip"
                 class:active={filter.tag?.toLowerCase() === tag.toLowerCase()}
                 aria-pressed={filter.tag?.toLowerCase() === tag.toLowerCase()}
-                onclick={() => toggleTagFilter(tag)}><span class="active-filter-label">#{tag}</span></button
+                onclick={() => toggleTagFilter(tag)}
+                ><span class="active-filter-label">#{tag}</span></button
               >
             {/each}
             {#if newDesign.active && facets.tags.length > TAGS_COLLAPSED}
@@ -1007,7 +1008,10 @@
             <ul class="pinned-grid">
               {#each pinned as row (row.id)}
                 <li class="pinned-card" data-pinned-card={row.id}>
-                  <button class="pinned-quote" onclick={() => openSource(row.source, newDesign.active ? row.id : undefined)}>
+                  <button
+                    class="pinned-quote"
+                    onclick={() => openSource(row.source, newDesign.active ? row.id : undefined)}
+                  >
                     <mark>{row.text}</mark>
                   </button>
                   {#if row.note}
