@@ -1,26 +1,96 @@
 // The page of a piece lying on the Desk, from its text as this device or the
 // reader's library already has it: Home never extracts an article to draw one.
 import { db } from '$lib/services/db';
+import { articlesStore } from '$lib/stores/articles.svelte';
+import { deskStore } from '$lib/stores/desk.svelte';
 import type { FeedDisplayItem } from '$lib/stores/feedView.svelte';
+import { itemLabelsStore } from '$lib/stores/itemLabels.svelte';
 import { linkPostContentStore } from '$lib/stores/linkPostContent.svelte';
 import { savesStore } from '$lib/stores/saves.svelte';
 import { socialStore } from '$lib/stores/social.svelte';
 import type { SavedItem } from '$lib/types';
-import { pageFrom } from '$lib/utils/deskPage';
+import type { DeskEntry } from '$lib/utils/desk';
+import { pageAround, pageFrom } from '$lib/utils/deskPage';
 import { getDisplayContent } from '$lib/utils/displayItem';
+import { markNoteMarkers } from '$lib/utils/footnoteNav';
 import { getDocumentEffectiveUrl, getExternalArticleLink } from '$lib/utils/linkPost';
+import { minutesToRead } from '$lib/utils/readTime';
+import { resolveReaderItem } from '$lib/utils/readerLink';
 import { isFailedSaveBody } from '$lib/utils/saveAnywhere';
 import { sanitizeHtml } from '$lib/utils/sanitize';
+import { markSavedLinks } from '$lib/utils/savedLinkMarks';
 
 /** Past this (a book, a long paper) cleaning it takes long enough to feel. */
 const TOO_LONG = 500_000;
 
 /** The piece's page from paragraph `place` on, or null when it can't be drawn. */
 export async function deskPageText(item: FeedDisplayItem, place: number): Promise<string | null> {
+  const body = await textOf(item);
+  return body && pageFrom(sanitizeHtml(body, urlOf(item)), place);
+}
+
+/** A piece on the Desk as the reader would open it, from what's loaded here. */
+export function deskItem(key: string): FeedDisplayItem | null {
+  return (
+    resolveReaderItem(key, {
+      saves: savesStore.articles,
+      getArticle: (guid) => articlesStore.getByGuid(guid),
+      documents: socialStore.documents,
+    }) ??
+    deskStore.itemFor(key) ??
+    null
+  );
+}
+
+/** The paragraph a piece was left at; null when that was a page of an original PDF. */
+export function deskPlaceIn(keys: string[]): number | null {
+  const paragraph = itemLabelsStore.getLatestReadProgress(keys);
+  const newest = itemLabelsStore.getReadActivity(keys)?.progress;
+  if (newest && newest.totalParagraphs !== paragraph?.totalParagraphs) return null;
+  return paragraph?.paragraphIndex ?? 0;
+}
+
+/** What a card on the phone reader's Desk shows of its piece's page. */
+export interface Leaf {
+  html: string;
+  /** Nothing of the text comes before `html`, so the title goes over it. */
+  fromTop: boolean;
+  /**
+   * Where the paragraph marked in `html` starts, px from the page's top. Not known
+   * until the card is laid out for one that hasn't been open here (DeskCards), and
+   * left out when the page is at its very top.
+   */
+  top?: number;
+  /** Which paragraph that is. 0 for one never open here: the page is at its top. */
+  first: number;
+  /** The reader's saved place then, to tell whether it has moved since. */
+  place: number;
+  /** The title and what's under it: a copy, or what to draw it from. */
+  header: string | { item: FeedDisplayItem; minutes: number };
+}
+
+/** The page of a piece that hasn't been open here, around the place it was left. */
+export async function deskLeaf(entry: DeskEntry, place: number): Promise<Leaf | null> {
+  const item = deskItem(entry.key);
+  const body = item && (await textOf(item));
+  if (!item || !body) return null;
+  const url = urlOf(item);
+  const page = new DOMParser().parseFromString(sanitizeHtml(body, url), 'text/html').body;
+  // As the reader marks them: each can rewrap a line.
+  markNoteMarkers(page);
+  markSavedLinks(page, url, (u) => savesStore.isSaved(u));
+  // Read long ago, it opens at the top as a new reading.
+  const again = itemLabelsStore.wouldStartReading(entry.key, entry.progressKeys, Date.now());
+  const around = pageAround(page, again ? 0 : place);
+  return around && { ...around, place, header: { item, minutes: minutesToRead(body) } };
+}
+
+const urlOf = (item: FeedDisplayItem) =>
+  item.type === 'document' ? getDocumentEffectiveUrl(item.item) : item.item.url;
+
+async function textOf(item: FeedDisplayItem): Promise<string | null> {
   const body = await bodyOf(item);
-  if (!body || body.length > TOO_LONG || isFailedSaveBody(body)) return null;
-  const url = item.type === 'document' ? getDocumentEffectiveUrl(item.item) : item.item.url;
-  return pageFrom(sanitizeHtml(body, url), place);
+  return !body || body.length > TOO_LONG || isFailedSaveBody(body) ? null : body;
 }
 
 async function bodyOf(item: FeedDisplayItem): Promise<string | null> {

@@ -95,9 +95,10 @@
   import { goto } from '$app/navigation';
   import { laneOpening, type LaneCardVM } from '$lib/components/feed/homeLane';
   import { savesStore } from '$lib/stores/saves.svelte';
+  import { deskItem, deskPlaceIn } from '$lib/services/deskPageText';
   import { deskEntryForSave, deskProgress, deskStore, isPutAway } from '$lib/stores/desk.svelte';
   import { newDesign } from '$lib/stores/newDesign.svelte';
-  import { fetchReaderDocument, resolveReaderItem } from '$lib/utils/readerLink';
+  import { fetchReaderDocument } from '$lib/utils/readerLink';
   import { fetchCollectionDoc } from '$lib/utils/collectionPiece';
   import { toastStore } from '$lib/stores/toast.svelte';
   import { savedCoverUrl } from '$lib/services/api';
@@ -1124,26 +1125,6 @@
   $effect(() => {
     if (newDesign.on && cacheHydrated && !readerItem) untrack(() => deskStore.tidy(''));
   });
-  /** The paragraph a piece was left at; null when that was a page of an original PDF. */
-  function placeIn(keys: string[]): number | null {
-    const paragraph = itemLabelsStore.getLatestReadProgress(keys);
-    const newest = itemLabelsStore.getReadActivity(keys)?.progress;
-    if (newest && newest.totalParagraphs !== paragraph?.totalParagraphs) return null;
-    return paragraph?.paragraphIndex ?? 0;
-  }
-
-  function itemByKey(key: string): FeedDisplayItem | null {
-    return (
-      resolveReaderItem(key, {
-        saves: savesStore.articles,
-        getArticle: (guid) => articlesStore.getByGuid(guid),
-        documents: socialStore.documents,
-      }) ??
-      deskStore.itemFor(key) ??
-      null
-    );
-  }
-
   let deskPieces = $derived.by((): DeskPiece[] => {
     // The pages are drawn once the rest of Home is, and not behind an open
     // reader, where every paragraph read moves the place.
@@ -1156,9 +1137,9 @@
         ...entry,
         image: vm?.image ?? null,
         meta: vm?.metaLabel ?? (progress === null ? null : `${Math.round(progress * 100)}% read`),
-        place: placeIn(entry.progressKeys),
+        place: deskPlaceIn(entry.progressKeys),
         progress,
-        item: settled ? itemByKey(entry.key) : null,
+        item: settled ? deskItem(entry.key) : null,
       };
     });
   });
@@ -1190,7 +1171,7 @@
     else sidebarStore.openAddModal('start', text);
   }
   async function openDeskKey(key: string) {
-    const item = itemByKey(key) ?? (await fetchReaderDocument(key, fetchCollectionDoc));
+    const item = deskItem(key) ?? (await fetchReaderDocument(key, fetchCollectionDoc));
     if (openingDeskKey !== key) return;
     openingDeskKey = null;
     if (readerItem) return;

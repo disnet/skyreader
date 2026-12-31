@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { liftPage } from './phone-reader';
-import { seedSavedArticle, type TestUser } from './seed';
+import { seedItemLabel, seedSavedArticle, type TestUser } from './seed';
 
 // The phone reader's page among the others on the Desk: cards on either side of
 // the small page, a picker in the empty place past the last, the strip swiped at
@@ -55,7 +55,7 @@ async function drag(page: Page, from: [number, number], to: [number, number]) {
 }
 
 const overlay = (page: Page) => page.locator('.reader-overlay');
-const title = (page: Page) => page.locator('.reader-title');
+const title = (page: Page) => overlay(page).locator('.reader-title');
 const card = (page: Page, name: string) => page.getByRole('button', { name: `Open “${name}”` });
 const slot = (page: Page) => page.getByRole('button', { name: 'Find something to read' });
 const picker = (page: Page) => page.getByRole('dialog', { name: 'Find something to read' });
@@ -522,4 +522,120 @@ test('moving back to a piece finds the page just as its card showed it', async (
   const widths = await page.evaluate(() => (window as unknown as { widths: number[] }).widths);
   expect(Math.max(...widths)).toBeLessThan(260);
   expect(await overlay(page).evaluate((el) => el.scrollTop)).toBeCloseTo(place, -1);
+});
+
+/** Every kind of thing whose room a card has to know, `n` times over. */
+const formatted = (name: string) =>
+  Array.from(
+    { length: 12 },
+    (_, n) =>
+      `<h2>Part ${n} of ${name}, with a heading</h2>` +
+      `<p>Paragraph ${n} has <strong>strong words</strong>, <em>quiet ones</em> and <a href="https://x.example/${n}">a link</a> in it, and runs on for a few lines on a phone.</p>` +
+      `<blockquote><p>Somebody else's words, number ${n}, set in from the edge of the page.</p></blockquote>` +
+      `<ol><li>The first of a numbered list, in part ${n}.</li><li>The second of the numbered list, in part ${n}.</li></ol>` +
+      `<pre><code>const part = ${n}; // code, as it was written</code></pre>`
+  ).join('');
+
+test('a card shows its page as it’s formatted, and nothing moves as the page takes over', async ({
+  authedPage: page,
+  testUser,
+}) => {
+  const ONE = 'A Formatted Piece With A Title Of Two Lines';
+  const TWO = 'Another Formatted Piece';
+  const THREE = 'A Piece Not Started';
+  const rows = [];
+  for (const [i, name] of [ONE, TWO, THREE].entries()) {
+    const url = `https://formatted${i}.example/essay`;
+    const rkey = await seedSavedArticle(testUser, {
+      url,
+      title: name,
+      domain: `formatted${i}.example`,
+      contentType: 'article',
+      // An embed keeps its room, whatever is in it.
+      content:
+        (i === 2 ? '<iframe src="https://www.youtube.com/embed/x"></iframe>' : '') +
+        formatted(name),
+      wordCount: 700,
+    });
+    if (i === 2) {
+      await seedItemLabel(testUser, {
+        itemKey: `at://${testUser.did}/app.skyreader.feed.saved/${rkey}`,
+        itemType: 'saved',
+        label: 'tagged',
+        props: JSON.stringify({ tags: ['one', 'two'] }),
+      });
+    }
+    if (i === 1) {
+      await seedItemLabel(testUser, {
+        itemKey: url,
+        itemType: 'saved',
+        label: 'readProgress',
+        props: JSON.stringify({ paragraphIndex: 25, totalParagraphs: 72, lastReadAt: Date.now() }),
+      });
+    }
+    const key = `at://${testUser.did}/app.skyreader.feed.saved/${rkey}`;
+    rows.push({ key, title: name, source: '', progressKeys: [key, url] });
+  }
+  // On the Desk from before, so two of them haven't been open here.
+  await page.addInitScript(
+    ([key, desk]) => localStorage.getItem(key) ?? localStorage.setItem(key, desk),
+    [`skyreader-desk:${testUser.did}`, JSON.stringify({ entries: rows, recent: [] })] as const
+  );
+
+  // Where each block on the middle of the screen is, in the card or in the page.
+  const blocks = (root: string) =>
+    page.evaluate((root) => {
+      const found: Record<string, number[]> = {};
+      const where = [...document.querySelectorAll(root)].find(
+        (el) => Math.abs(el.getBoundingClientRect().left) < 30
+      );
+      for (const el of where?.querySelectorAll('.reader-title, h2, p, li, pre, strong') ?? []) {
+        const { top, bottom, left, width } = el.getBoundingClientRect();
+        if (bottom < 0 || top > innerHeight) continue;
+        found[`${el.tagName} ${el.textContent!.trim()}`] = [top, left, width];
+      }
+      return found;
+    }, root);
+  /** Along by the strip, comparing the card in the middle with the page under it. */
+  const along = async (from: number, to: number, name: string) => {
+    const swiped = drag(page, [from, 805], [to, 805]);
+    // The page is unseen until it's at its place; then the card fades off it.
+    await page.waitForFunction(
+      (name) =>
+        document.querySelector('.reader-overlay.covered:not(.arriving) .reader-title')
+          ?.textContent === name,
+      name,
+      { polling: 'raf' }
+    );
+    const card = await blocks('.desk-cards .card:not(.slot)');
+    await swiped;
+    await settled(page);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/formatted-${name}.png` });
+    const shown = await blocks('.reader-overlay');
+    expect(Object.keys(shown).length).toBeGreaterThan(5);
+    expect(Object.keys(card)).toEqual(expect.arrayContaining(Object.keys(shown)));
+    for (const [block, at] of Object.entries(shown)) {
+      for (const [i, px] of at.entries()) {
+        expect(Math.abs(card[block][i] - px), `${block}: ${card[block]} then ${at}`).toBeLessThan(
+          2
+        );
+      }
+    }
+  };
+
+  await page.goto('/saved');
+  await page.locator('.bookmark-title', { hasText: ONE }).click({ timeout: 15_000 });
+  await liftPage(page);
+  await page.waitForTimeout(1500);
+  // Never open here: one left partway, one not started.
+  await along(330, 60, TWO);
+  await page.waitForTimeout(500);
+  await along(330, 60, THREE);
+  // Left a moment ago, partway through a paragraph.
+  await overlay(page).evaluate((el) => (el.scrollTop = 1333));
+  await page.waitForTimeout(300);
+  await overlay(page).evaluate((el) => (el.scrollTop = 1234));
+  await page.waitForTimeout(700);
+  await along(100, 350, TWO);
+  await along(330, 60, THREE);
 });

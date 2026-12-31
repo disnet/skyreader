@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pageFrom } from './deskPage';
+import { PLACE_ATTR, pageAround, pageCopy, pageFrom } from './deskPage';
 
 const para = (n: number) => `<p>Paragraph ${n}, long enough to be counted as one.</p>`;
 const many = (n: number) => Array.from({ length: n }, (_, i) => para(i)).join('');
@@ -44,6 +44,16 @@ describe('pageFrom', () => {
     expect(page).toMatch(/^<div><ol start="6"><li>Item 5 /);
   });
 
+  it('keeps a list’s numbers when the page goes on past it', () => {
+    const items = Array.from(
+      { length: 8 },
+      (_, n) => `<li>Item ${n} of a long list, in full.</li>`
+    );
+    const page = pageFrom(`<ol start="3">${items.join('')}</ol>${many(3)}`, 5)!;
+    expect(page).toMatch(/^<ol start="8"><li>Item 5 /);
+    expect(page).toContain('Paragraph 2,');
+  });
+
   it('drops ids and anything live', () => {
     const page = pageFrom(
       `<p id="fn1">A paragraph with an id, long enough.</p><iframe src="https://x.test"></iframe>${para(1)}`,
@@ -56,5 +66,59 @@ describe('pageFrom', () => {
   it('is null when there is no text', () => {
     expect(pageFrom('<img src="a.jpg"><p>Short</p>', 0)).toBeNull();
     expect(pageFrom('', 0)).toBeNull();
+  });
+});
+
+const bodyOf = (html: string) =>
+  new DOMParser().parseFromString(html, 'text/html').body as HTMLElement;
+const marked = (html: string) => bodyOf(html).querySelector(`[${PLACE_ATTR}]`)?.textContent;
+
+describe('pageAround', () => {
+  it('has as much before the place as after it, and marks the place', () => {
+    const { html, fromTop, first } = pageAround(bodyOf(many(500)), 200)!;
+    expect(marked(html)).toContain('Paragraph 200,');
+    expect(html).toContain('Paragraph 190,');
+    expect(html).toContain('Paragraph 210,');
+    expect(html).not.toContain('Paragraph 50,');
+    expect({ fromTop, first }).toEqual({ fromTop: false, first: 200 });
+  });
+
+  it('goes back to the very top, and on to the very end, whatever is there', () => {
+    const { html, fromTop } = pageAround(bodyOf(`<hr>${many(9)}<p>Short</p>`), 3)!;
+    expect(fromTop).toBe(true);
+    expect(html).toMatch(/^<hr>.*<p>Short<\/p>$/s);
+  });
+
+  it('is at the first line of a quote left at, as the reader opens it', () => {
+    const body = bodyOf(`${para(0)}<blockquote>${para(1)}${para(2)}</blockquote>`);
+    const { html, first } = pageAround(body, 1)!;
+    expect(first).toBe(2);
+    expect(marked(html)).toMatch(/^Paragraph 1,/);
+  });
+
+  it('keeps room for an embed', () => {
+    const { html } = pageAround(bodyOf(`<iframe src="https://x.test"></iframe>${para(0)}`), 0)!;
+    expect(html).not.toContain('iframe');
+    expect(html).toContain('16/9');
+  });
+});
+
+describe('pageCopy', () => {
+  it('copies what is shown and one more either side, and leaves the page as it was', () => {
+    const body = document.createElement('div');
+    body.innerHTML = many(9);
+    const was = body.innerHTML;
+    const { html, fromTop } = pageCopy(body, [...body.children], 4, 5);
+    expect(html.match(/Paragraph \d/g)).toEqual([3, 4, 5, 6].map((n) => `Paragraph ${n}`));
+    expect(html).toMatch(new RegExp(`<p ${PLACE_ATTR}="">Paragraph 4`));
+    expect(fromTop).toBe(false);
+    expect(body.innerHTML).toBe(was);
+  });
+
+  it('leaves out a note open in the text, and copies a page that shows no paragraph', () => {
+    const body = bodyOf(`${para(0)}<aside data-marginalia>A note</aside><hr>${para(1)}`);
+    const { html } = pageCopy(body, [...body.querySelectorAll('p')], 1, 1);
+    expect(html).not.toContain('A note');
+    expect(html).toContain('<hr>');
   });
 });
