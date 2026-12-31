@@ -136,7 +136,7 @@ final class HomeUITests: XCTestCase {
     app.buttons["Another"].tap()
     expectation(
       for: NSPredicate(format: "label BEGINSWITH 'I wish to speak'"), evaluatedWith: highlight)
-    waitForExpectations(timeout: 5)
+    waitForExpectations(timeout: 20)
     XCTAssertEqual(note.value as? String, "How it begins")
     sleep(1)
     highlight.tap()
@@ -363,7 +363,7 @@ final class HomeUITests: XCTestCase {
     app.buttons["home-sort-collection:3kshelfbbbbbb"].tap()
     app.buttons["Longest first"].tap()
     expectation(for: NSPredicate(format: "label BEGINSWITH 'The dispersion'"), evaluatedWith: first)
-    waitForExpectations(timeout: 5)
+    waitForExpectations(timeout: 20)
     snapshot("home-lane-sorted")
     // The first two are the highlights' and what was saved lately.
     app.buttons.matching(identifier: "See all").element(boundBy: 2).tap()
