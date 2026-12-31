@@ -3,6 +3,10 @@ title: Saving and highlights
 description: Save articles from anywhere, highlight passages, write notes in the margin, and look back at and export what you keep.
 ---
 
+:::note[This page shows the new design]
+Turn it on in **Settings → Reading → Use the new design**. Without it, some things are in another place: [where to find them](/getting-started/#try-the-new-design).
+:::
+
 Saving keeps an article, with its full text, in your [Library](/guide/your-library/) to read later. Highlighting marks the passages that matter, and a note in the margin says why. Both are private to you unless you choose to publish something.
 
 ## Saving

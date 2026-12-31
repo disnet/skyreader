@@ -58,11 +58,10 @@ end of the piece (`ReaderEnd`). The daily magazine's reader keeps its own bar.
 
 ## Decisions
 
-- The switch was offered on staging and locally until piece 5, to everyone from then, and has been
-  on since piece 8. A reader who tried the design and turned it off before that gets it once more.
-- The old design isn't kept as an option for good: it goes a while after piece 8.
-- Readers who use List in Feeds keep it; new readers start on Sites. A new reader is someone signing
-  in on a device that has no Skyreader preferences yet, phones included.
+- The switch is off until a reader turns it on, on phones too. The design was on for everyone on
+  staging from piece 8 until December 31, 2026, and never by default in production.
+- The old design isn't kept as an option for good: it goes a while after the new one is the default.
+- Feeds opens as a list in both designs until a reader chooses Sites.
 - A half-read piece that isn't on the Desk is found in the Queue, which shows how far along it is.
 - From your highlights shows what the review deck would deal first, today's included, and Another
   counts the one it replaces as reviewed. Back again shows only when something is due.

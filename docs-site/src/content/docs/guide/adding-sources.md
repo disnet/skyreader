@@ -3,6 +3,10 @@ title: Adding sources
 description: Follow RSS feeds, Atmosphere publications, and email newsletters, import OPML, and save from anywhere.
 ---
 
+:::note[This page shows the new design]
+Turn it on in **Settings → Reading → Use the new design**. Without it, some things are in another place: [where to find them](/getting-started/#try-the-new-design).
+:::
+
 Skyreader reads three kinds of sources:
 
 - **RSS and Atom feeds**: any blog, news site, or site that publishes a feed.

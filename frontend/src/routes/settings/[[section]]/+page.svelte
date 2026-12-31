@@ -1491,9 +1491,9 @@
               checked={preferences.newDesign}
               onchange={(on) => preferences.setNewDesign(on)}
             >
-              Your places are in a bar, at the top of a wide window and at the bottom on a phone,
-              and what you're reading lies open on Home. Turn it off to go back to the old design
-              for now, only on this device.
+              Try it: your places are in a bar, at the top of a wide window and at the bottom on a
+              phone, and what you're reading lies open on Home. You can turn it off again. Only on
+              this device.
             </SettingToggle>
           </div>
         </div>

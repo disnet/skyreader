@@ -3,6 +3,10 @@ title: Reading
 description: Home, feeds, channels, the reader, discussion, the daily magazine, and offline reading.
 ---
 
+:::note[This page shows the new design]
+Turn it on in **Settings → Reading → Use the new design**. Without it, some things are in another place: [where to find them](/getting-started/#try-the-new-design). Only the new design has the Desk on Home, full screen, and on a computer, other pieces standing beside the page you're reading.
+:::
+
 Skyreader gives you two ways into your reading. **Home** is a calm front page that picks up where you left off. **Feeds** is everything you follow, by site or in one stream, with channels to slice it.
 
 ## Home
@@ -13,7 +17,7 @@ More lanes wait under **Show more** at the bottom: your daily magazine, links fr
 
 **New from what you follow** brings the sites and blogs you follow to Home without turning them into an inbox. It shows one recent post from each, the newest you haven't read from the past week, up to six. A site that posts ten times a day gets one tile, like a site that posts once a month. Nothing piles up: a post drops out after a week whether you read it or not, and there's no count to clear. **Open Feeds** shows everything they've posted.
 
-**The Desk** is at the top: the pieces you're reading, each at the place you left it. The last one you opened is at the left, lying at a slight angle, and the next thing you open takes its place. Press **Pin** under it if you want it to stay. Whatever leaves the Desk is still on your Shelf, and opens where you left off. On a phone, swipe sideways to see the others. See [Reading a few at once](#reading-a-few-at-once-the-desk).
+**The Desk** is at the top, in the new design: the pieces you're reading, each at the place you left it. The last one you opened is at the left, lying at a slight angle, and the next thing you open takes its place. Press **Pin** under it if you want it to stay. Whatever leaves the Desk is still on your Shelf, and opens where you left off. On a phone, swipe sideways to see the others. See [Reading a few at once](#reading-a-few-at-once-the-desk).
 
 **From your highlights** shows a few passages you marked before, up to three on a wide window. Choose one to open the piece it's from, **Write a note** to add what you think of it now, or **Another** to put a different one in its place. Highlights you haven't seen in a while come first. **Look back** goes through more of them. When something you asked to [come back to](/guide/your-library/#coming-back-to-a-piece) is due, it's ahead of them, under **Back again**.
 
@@ -27,7 +31,7 @@ To change Home, choose **Arrange Home**, at the very bottom of it. Pick where th
 
 ## Feeds
 
-**Feeds** shows everything you follow. A new account starts [by site](#feeds-by-site), each with its latest few posts; choose **List**, at the top right, for one chronological stream instead. On a computer, your channels are tabs across the top. The first tab, **All sources**, is everything together: press its arrow to see every source and folder, and find one by name. The **×** on that tab takes you back to all of them. On a phone, tap the name **Feeds** at the top of the page: your channels, sources and folders are all listed there, and the name then says which one you're in. A **channel** is a saved view over what you read, your feeds, your saves or both, filtered by source or read state, so "Newsletters" or "Slow reads" is one click away.
+**Feeds** shows everything you follow. It opens as one chronological stream; choose **Sites**, at the top right, to see it [by site](#feeds-by-site) instead, each with its latest few posts. On a computer, your channels are tabs across the top. The first tab, **All sources**, is everything together: press its arrow to see every source and folder, and find one by name. The **×** on that tab takes you back to all of them. On a phone, tap the name **Feeds** at the top of the page: your channels, sources and folders are all listed there, and the name then says which one you're in. A **channel** is a saved view over what you read, your feeds, your saves or both, filtered by source or read state, so "Newsletters" or "Slow reads" is one click away.
 
 ![Feeds on a computer: the bar of places across the top, your channels as tabs under it, and the sites you follow as cards with their latest posts](../../../assets/screenshots/library.png)
 
@@ -50,7 +54,7 @@ Items you scroll past can be marked read automatically (a toggle in **Settings �
 
 ### Feeds by site
 
-A stream suits a handful of blogs. Follow a news site too, and the friend who posts twice a year is easy to miss. In **Sites**, the page is made of the sites you follow instead of their posts. It's how Feeds starts on a new account. If yours opens as a list, choose **Sites** at the top (on a phone, the first of the three small buttons under the page's name). Each one shows its latest few titles, and the site that posted most recently comes first. A site that hasn't posted in months is still there, further down.
+A stream suits a handful of blogs. Follow a news site too, and the friend who posts twice a year is easy to miss. In **Sites**, the page is made of the sites you follow instead of their posts. Choose **Sites** at the top (on a phone, the first of the three small buttons under the page's name). Each one shows its latest few titles, and the site that posted most recently comes first. A site that hasn't posted in months is still there, further down.
 
 There's nothing to clear. Posts from since your last visit are in bold, ones you've opened go gray, and the page has an end. **List** or **Expand** takes you back to the stream, and your choice stays on that device.
 
@@ -178,10 +182,6 @@ In a wide window, an article opens as a page under the bar, with your notes besi
 - **Two articles side by side**: click a link and choose **Open in Skyreader**, and it opens to the right of the article it's in, so you can read one against the other. What you press acts on the article you last clicked; the other's buttons are dimmed. The <kbd>`</kbd> key goes from one to the other. **Esc**, or the **←** at an article's top left, closes just that one. While there are two, your notes fold into the text: click the small star after a highlight to read its note. This needs a window about 1,100 pixels wide, or 1,420 with a list open too. In a window 1,700 or wider, the last two articles you opened stay side by side, however you opened them.
 
 Paged mode, a PDF's original pages and books fill the window.
-
-### If you'd rather have the old design
-
-Skyreader used to keep everything in a sidebar down the left on a computer, and in a switcher in the bottom bar on a phone. If you miss them, turn off **Use the new design** in **Settings → Reading**. That brings the old design back on this device, with your places, channels, collections and sources all listed in one spot again. A few things in these pages, like the Desk on Home, are only in the new design. The old one is there while you get used to the change, and will go away later on.
 
 ## Discussion
 

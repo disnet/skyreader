@@ -26,7 +26,10 @@ test.afterEach(() => Promise.all(SITES.map((_, i) => cleanupFeedItems(feed(i))))
 
 async function openFeeds(page: Page, feedsBySite: boolean) {
   await page.addInitScript((bySite) => {
-    localStorage.setItem('skyreader-preferences', JSON.stringify({ feedsBySite: bySite }));
+    localStorage.setItem(
+      'skyreader-preferences',
+      JSON.stringify({ feedsBySite: bySite, newDesign: true })
+    );
   }, feedsBySite);
   await page.goto('/feeds');
 }
@@ -98,21 +101,6 @@ test('Feeds says how it is shown, and what the list shows', async ({ authedPage:
   expect(await right()).toBe(before);
   // Sites have their own say in what shows.
   await expect(shown).toHaveCount(0);
-});
-
-test('someone new to this browser signs in to Feeds by site', async ({ authedPage: page }) => {
-  // Back to a browser nobody has used, but for the session that sign-in just set.
-  await page.goto('/terms');
-  await page.evaluate(() => localStorage.clear());
-  await page.goto('/auth/callback?returnUrl=/feeds');
-  await expect(page).toHaveURL(/\/feeds$/);
-  await expect
-    .poll(() =>
-      page.evaluate(
-        () => JSON.parse(localStorage.getItem('skyreader-preferences') ?? '{}').feedsBySite
-      )
-    )
-    .toBe(true);
 });
 
 test('the first tab opens the sources: find one, read it, and back to all', async ({

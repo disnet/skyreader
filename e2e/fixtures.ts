@@ -2,8 +2,8 @@ import { test as base, type Page } from '@playwright/test';
 import { seedTestUser, cleanupTestData, type TestUser } from './seed';
 
 interface TestFixtures {
-  /** The desktop design from before the bar of places, which a reader can go
-   *  back to in Settings: `test.use({ oldDesign: true })`. */
+  /** What readers get until they turn on "Use the new design" in Settings. Tests
+   *  have the new design unless they say `test.use({ oldDesign: true })`. */
   oldDesign: boolean;
   testUser: TestUser;
   authedPage: Page;
@@ -55,10 +55,9 @@ export const test = base.extend<TestFixtures>({
             },
           })
         );
-        // Someone who reads Feeds as a list; a new reader starts by site.
         localStorage.setItem(
           'skyreader-preferences',
-          JSON.stringify({ feedsBySite: false, oldDesign })
+          JSON.stringify({ feedsBySite: false, newDesign: !oldDesign })
         );
       },
       { handle: testUser.handle, did: testUser.did, oldDesign }

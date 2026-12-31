@@ -3,6 +3,10 @@ title: Your Library
 description: Where your saves live. The Shelf has everything you've saved, the Queue is what's still to read, and collections group it.
 ---
 
+:::note[This page shows the new design]
+Turn it on in **Settings → Reading → Use the new design**. Without it, some things are in another place: [where to find them](/getting-started/#try-the-new-design).
+:::
+
 Your **Library** is everything you've saved. There are two places to look for it:
 
 - The **Shelf** has all of it, read or not.
