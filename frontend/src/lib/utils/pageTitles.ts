@@ -1,5 +1,5 @@
 // The real titles of the pages an article links to, for "Links in this
-// article": an article's own link text ("here", "an influential ally") rarely
+// article" and the menu on a link: an article's own link text ("here", "an influential ally") rarely
 // says what's behind it. Asked of the server 50 at a time, in the order given
 // (the list's order, so the top rows fill first), and kept for the session so
 // reopening a list costs nothing.
@@ -16,6 +16,11 @@ const known = new Map<string, string | null>();
 
 export function knownPageTitle(url: string): string | undefined {
   return known.get(url) ?? undefined;
+}
+
+/** Whether the server has answered for `url`, with a title or without one. */
+export function pageTitleSettled(url: string): boolean {
+  return known.has(url);
 }
 
 /**
