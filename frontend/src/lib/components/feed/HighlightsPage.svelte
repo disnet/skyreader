@@ -790,8 +790,11 @@
     </header>
   {/if}
 
-  <!-- Sync with Margin, and what it's doing, where its highlights are. -->
-  <MarginSyncControl variant="bar" returnUrl="/highlights" />
+  <!-- Sync with Margin, and what it's doing, where its highlights are. In the wide new
+       design it's at the end of the filters. -->
+  {#if !newDesign.active}
+    <MarginSyncControl variant="bar" returnUrl="/highlights" />
+  {/if}
 
   {#if rows.length === 0}
     <div class="empty-wrap">
@@ -939,6 +942,9 @@
               </button>
             {/if}
           </div>
+          {#if newDesign.active}
+            <MarginSyncControl variant="inline" returnUrl="/highlights" />
+          {/if}
         </div>
 
         {#if newDesign.active}
@@ -1767,14 +1773,19 @@
   }
 
   .wide .compact-controls {
-    display: block;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 0.5rem 1.5rem;
     margin-bottom: 1.5rem;
   }
 
   /* The first chip's words stand under the page's name. */
   .wide .chip-row {
     display: flex;
+    flex: 1;
     flex-wrap: wrap;
+    min-width: 50%;
     gap: 0.25rem;
     margin-left: -0.75rem;
   }

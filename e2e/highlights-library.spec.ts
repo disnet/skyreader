@@ -365,6 +365,17 @@ test.describe('highlights library', () => {
     await expect(passage.getByRole('button', { name: 'Its article is not' })).toHaveCount(0);
 
     const chips = authedPage.getByRole('group', { name: 'Filter highlights' });
+    // What the sync with Margin is doing shares the filters' row, at the end of it.
+    const [sync, filters, card] = await Promise.all(
+      [
+        authedPage.locator('.margin-sync .status'),
+        chips,
+        authedPage.locator('.library.wide .results'),
+      ].map(async (part) => (await part.boundingBox())!)
+    );
+    expect(sync.y).toBeCloseTo(filters.y, 0);
+    expect(sync.x + sync.width).toBeCloseTo(card.x + card.width, 0);
+
     await chips.getByRole('button', { name: '#fleeting' }).click();
     await passage.getByRole('button', { name: 'More' }).click();
     await authedPage.getByRole('menuitem', { name: 'Tag' }).click();
