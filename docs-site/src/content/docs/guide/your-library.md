@@ -56,7 +56,7 @@ When you save links from inside an article, each save remembers that article and
 
 Collections group what's on your Shelf, like a course's readings or a project's sources.
 
-To make one, choose **New collection**, after the last pile on the Shelf. Then add items with **Add to collection**, from their **⋯** menu in the Queue or on the Shelf, or tick one in the [Save panel](/guide/saving-and-highlights/#filing-a-save) on an article's card or in the reader, where you can also start a new one. An item can be in more than one collection. A collection keeps its own order (**Move up** and **Move down** in the item menu) and can carry a short description.
+To make one, choose **New collection**, after the last pile on the Shelf. Then add items with **Add to collection**, from their **⋯** menu in the Queue or on the Shelf, or, while you're reading on a computer, with [**Add to a collection**](/guide/saving-and-highlights/#filing-a-save) under the article's title. You can make a new one there too. An item can be in more than one collection. A collection keeps its own order (**Move up** and **Move down** in the item menu) and can carry a short description.
 
 A collection you pin also has its own lane on [Home](/guide/reading/#home); **Arrange Home** there hides or moves it, or adds one you haven't pinned.
 
@@ -88,7 +88,7 @@ Beside each collection's name is who can see it. Every collection starts as **On
 
 **Everything** has the same choice, for [all your saves at once](/guide/saving-and-highlights/#who-can-see-your-saves). While Everything is public, so is each article in your private collections, and those collections say **Articles public**. Which collection you put an article in stays private.
 
-To check one article, open its collections, from **Save** in the reader or **Add to collection** in its **⋯** menu. The line at the foot says where it's public, or **Private on your Shelf**. It doesn't know about links you've saved to Semble or Margin yourself, or copies left there.
+To check one article, open its collections, from the line under its title in the reader, or **Add to collection** in its **⋯** menu. The line at the foot says where it's public, or **Private on your Shelf**. It doesn't know about links you've saved to Semble or Margin yourself, or copies left there.
 
 <span id="linking-a-collection-to-the-atmosphere"></span><span id="linking-a-collection-to-semble-or-margin"></span><span id="linking-to-an-atmospheric-collection"></span>
 

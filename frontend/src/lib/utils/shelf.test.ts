@@ -7,6 +7,7 @@ import {
   continueReading,
   filterShelf,
   isInProgress,
+  lastUsed,
   pinnedFirst,
   progressFraction,
   pushRecent,
@@ -235,5 +236,18 @@ describe('shelfTitle and shelfByline', () => {
     expect(shelfByline({ contentType: null, domain: '', author: 'Ann' })).toBe('Ann');
     expect(shelfByline({ contentType: 'pdf', domain: 'a.example', author: 'Ann' })).toBe('Ann');
     expect(shelfByline({ contentType: 'epub', domain: 'a.example', author: '' })).toBeNull();
+  });
+});
+
+describe('lastUsed', () => {
+  const of = (id: string, createdAt: number, ...added: number[]) => ({
+    id,
+    createdAt,
+    items: added.map((addedAt) => ({ addedAt })),
+  });
+
+  it('goes by what was added last, and an empty one by when it was made', () => {
+    const list = [of('old', 1, 5, 2), of('new', 9), of('busy', 1, 3, 12), of('older', 1)];
+    expect(lastUsed(list, 3).map((c) => c.id)).toEqual(['busy', 'new', 'old']);
   });
 });

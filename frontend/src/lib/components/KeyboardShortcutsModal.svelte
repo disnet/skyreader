@@ -58,6 +58,7 @@
     { category: 'Article', key: 'm', description: 'Mark read/unread' },
     { category: 'Article', key: 'A', description: 'Mark all as read' },
     { category: 'Article', key: 't', description: 'Tag item' },
+    { category: 'Article', key: 'l', description: 'Add to a collection, while reading' },
     { category: 'Article', key: 'F', description: 'Fetch full article' },
     { category: 'Article', key: 'e', description: 'Done with a save, or back in the Queue' },
     { category: 'Article', key: 'h', description: 'Highlight the selection, or toggle paragraph' },

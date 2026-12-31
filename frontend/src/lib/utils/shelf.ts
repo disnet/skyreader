@@ -205,6 +205,18 @@ export function pinnedFirst<T extends { pinned?: boolean }>(collections: T[]): T
   return [...pinned, ...rest];
 }
 
+/** The collections something was last put in, newest first: the ones with nothing in
+ *  them go by when they were made. */
+export function lastUsed<T extends { id: string; createdAt: number; items: { addedAt: number }[] }>(
+  collections: T[],
+  max: number
+): T[] {
+  const at = new Map(
+    collections.map((c) => [c.id, c.items.reduce((t, i) => Math.max(t, i.addedAt), c.createdAt)])
+  );
+  return [...collections].sort((a, b) => at.get(b.id)! - at.get(a.id)!).slice(0, max);
+}
+
 /** `recentIds` with `id` moved to the front, kept to `max`. */
 export function pushRecent(recentIds: string[], id: string, max = RECENT_COLLECTIONS): string[] {
   return [id, ...recentIds.filter((r) => r !== id)].slice(0, max);
