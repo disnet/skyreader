@@ -168,6 +168,51 @@ test.describe('highlight review', () => {
     });
   });
 
+  test('an article being fetched is given up on at the next card', async ({
+    authedPage: page,
+    testUser,
+  }) => {
+    for (const n of [1, 2]) {
+      const url = `https://example.com/elsewhere-${n}`;
+      await seedItemLabel(testUser, {
+        itemKey: url,
+        itemType: 'article',
+        label: 'highlights',
+        props: JSON.stringify({
+          highlights: [
+            {
+              id: `hl-away-${n}`,
+              selector: { type: 'TextQuoteSelector', exact: `Marked elsewhere ${n}` },
+              createdAt: OLD + n,
+              sourceUrl: url,
+              sourceTitle: `Elsewhere ${n}`,
+            },
+          ],
+        }),
+      });
+    }
+    let send = () => {};
+    const sent = new Promise<void>((done) => (send = done));
+    await page.route('**/api/extract', async (route) => {
+      await sent;
+      await route.fulfill({ json: { content: `<p>${'Some words. '.repeat(30)}</p>` } });
+    });
+    await page.goto('/highlights/review');
+    const source = page.locator('.deck-card:not(.behind) .source');
+    await source.click({ timeout: 15_000 });
+    await expect(source).toContainText('Opening…');
+    await page.getByRole('button', { name: 'Next' }).click();
+    await expect(source).not.toContainText('Opening…');
+    const fetched = page.waitForResponse('**/api/extract');
+    send();
+    await fetched;
+    await page.waitForTimeout(500);
+    await expect(page.locator('.reader-body')).toHaveCount(0);
+
+    await source.click();
+    await expect(page.locator('.reader-body')).toContainText('Some words.');
+  });
+
   test('finishing a deck offers another hand of what is still due', async ({
     authedPage,
     testUser,

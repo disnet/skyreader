@@ -1447,7 +1447,9 @@
           readerItem={item}
           onClose={() => reader.closeItem(item)}
           onArchive={() => handleReaderArchive(item)}
-          onRemove={() => handleReaderRemove(item)}
+          onRemove={item.type === 'saved' && !item.item.rkey
+            ? undefined
+            : () => handleReaderRemove(item)}
         />
       {/if}
     {/snippet}

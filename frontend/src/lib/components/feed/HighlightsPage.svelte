@@ -31,6 +31,7 @@
   import { notificationsStore } from '$lib/stores/notifications.svelte';
   import { mobileStore } from '$lib/stores/mediaQuery.svelte';
   import { useScrollDirection } from '$lib/hooks/useScrollDirection.svelte';
+  import { useHighlightPiece } from '$lib/hooks/useHighlightPiece.svelte';
   import { useReaderStack } from '$lib/hooks/useReaderStack.svelte';
   import {
     saveHighlightToMargin,
@@ -138,6 +139,7 @@
           itemKey: sourceKey,
           itemType,
           title: resolved.title,
+          author: resolved.author,
           url: resolved.url,
           domain: resolved.domain,
           displayItem: resolved.displayItem,
@@ -337,6 +339,7 @@
   // Back-to-close, scroll restore and a `?read=` URL for free.
   const reader = useReaderStack();
   let readerItem = $derived(reader.readerItem);
+  const piece = useHighlightPiece(reader, () => Boolean(noteEditor || tagEditor || removePrompt));
 
   // The highlight a piece was opened at, for the reader to go to.
   let headedTo = $state<{ key: string; highlight: string } | null>(null);
@@ -346,12 +349,7 @@
   });
 
   function openSource(source: HighlightSourceInfo, highlight?: string) {
-    if (source.displayItem) {
-      headedTo = highlight ? { key: source.displayItem.key, highlight } : null;
-      reader.openReader(source.displayItem);
-    } else if (source.url) {
-      window.open(source.url, '_blank', 'noopener,noreferrer');
-    }
+    void piece.open(source, (key) => (headedTo = highlight ? { key, highlight } : null));
   }
 
   // --- Row actions --------------------------------------------------------------
@@ -677,7 +675,7 @@
     {#if row.source.displayItem || row.source.url}
       <button
         class="passage-quote"
-        title={row.source.displayItem ? 'Open the article here' : 'Open the website'}
+        title="Open the article here"
         onclick={() => openSource(row.source, row.id)}
       >
         {@render words(row)}
@@ -1028,7 +1026,7 @@
                   {/if}
                   <div class="pinned-footer">
                     <button class="source-link" onclick={() => openSource(row.source)}>
-                      {row.source.title}
+                      {piece.opening === row.source.itemKey ? 'Opening…' : row.source.title}
                     </button>
                     {@render rowActions(row, true)}
                   </div>
@@ -1053,7 +1051,10 @@
                   </button>
                 </h3>
                 <p class="source-info">
-                  {#if source.domain && source.domain !== source.title}
+                  {#if piece.opening === source.itemKey}
+                    <span>Opening…</span>
+                    <span class="dot">·</span>
+                  {:else if source.domain && source.domain !== source.title}
                     <span class="domain">{source.domain}</span>
                     <span class="dot">·</span>
                   {/if}

@@ -1,21 +1,13 @@
 import type { Highlight, ItemLabelType, ReviewIntent } from '$lib/types';
-import type { FeedDisplayItem } from '$lib/stores/feedView.svelte';
+import type { HighlightSource } from '$lib/utils/highlightSource';
 
 // The highlights page is a library to manage, not a feed to scroll: every
 // highlight is one row on its source's card, and the reader narrows the set with
 // a view, a tag, a source and a search. This is the pure part of that — rows in, rows out — so
 // the page only wires it to the stores.
 
-export interface HighlightSourceInfo {
-  itemKey: string;
+export interface HighlightSourceInfo extends HighlightSource {
   itemType: ItemLabelType;
-  title: string;
-  url: string | null;
-  domain: string | null;
-  // The item to open in the in-app reader; null when the source isn't in the
-  // local cache (e.g. an old article that's aged out) — then we fall back to
-  // opening the external URL.
-  displayItem: FeedDisplayItem | null;
 }
 
 export interface HighlightLibraryRow {

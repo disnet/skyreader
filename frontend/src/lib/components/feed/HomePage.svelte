@@ -123,6 +123,7 @@
   import { sidebarStore } from '$lib/stores/sidebar.svelte';
   import { notificationsStore } from '$lib/stores/notifications.svelte';
   import { mobileStore } from '$lib/stores/mediaQuery.svelte';
+  import { useHighlightPiece } from '$lib/hooks/useHighlightPiece.svelte';
   import { useReaderStack } from '$lib/hooks/useReaderStack.svelte';
   import { useScrollDirection } from '$lib/hooks/useScrollDirection.svelte';
   import { getFaviconUrl } from '$lib/utils/favicon';
@@ -343,11 +344,6 @@
 
   function askAgain(vm: LaneCardVM) {
     if (vm.displayItem?.type === 'saved') resurfaceStore.openFor(vm.displayItem.item);
-  }
-
-  function openHighlightSource(source: HighlightSource) {
-    if (source.displayItem) reader.openReader(source.displayItem);
-    else if (source.url) window.open(source.url, '_blank', 'noopener,noreferrer');
   }
 
   async function saveHighlightNote(entry: HighlightEntry, source: HighlightSource, note: string) {
@@ -1100,6 +1096,7 @@
 
   // --- Reader stack (shared with the saved list) ---
   const reader = useReaderStack();
+  const highlightPiece = useHighlightPiece(reader);
   let readerItem = $derived(reader.readerItem);
 
   // A post from the lane open in the reader: a feed post, not a save, so the
@@ -1527,7 +1524,8 @@
         due={together || id === HOME_SECTION.backAgain ? backAgainItems : []}
         dueFirst={lookBackFirst === HOME_SECTION.backAgain}
         {askedWhen}
-        onOpenSource={openHighlightSource}
+        onOpenSource={(source) => void highlightPiece.open(source)}
+        openingSource={highlightPiece.opening}
         onSaveNote={saveHighlightNote}
         onOpen={openLaneItem}
         onHover={handlePrefetch}
@@ -1990,7 +1988,9 @@
           : isFollowedPick(item)
             ? undefined
             : () => handleArchive(item)}
-        onRemove={shared || item.type !== 'saved' ? undefined : () => handleRemove(item)}
+        onRemove={shared || item.type !== 'saved' || !item.item.rkey
+          ? undefined
+          : () => handleRemove(item)}
         onMarkRead={shared && !shared.save ? finish : undefined}
         markedRead={Boolean(shared && !shared.save && shared.done)}
         onToggleSave={shared && item.type === 'saved' && !item.item.rkey

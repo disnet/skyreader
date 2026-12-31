@@ -15,6 +15,7 @@ function source(itemKey: string, title = itemKey): HighlightSourceInfo {
     itemKey,
     itemType: 'article',
     title,
+    author: null,
     url: null,
     domain: `${itemKey}.com`,
     displayItem: null,
