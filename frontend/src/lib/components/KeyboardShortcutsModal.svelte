@@ -126,7 +126,9 @@
   {#if list}
     <div class="shortcuts-top">
       {#each list.columns as column, i (i)}
-        <div>{#each column as section (section.title)}{@render keysOf(section)}{/each}</div>
+        <div>
+          {#each column as section (section.title)}{@render keysOf(section)}{/each}
+        </div>
       {/each}
     </div>
     <div class="shortcuts-columns">

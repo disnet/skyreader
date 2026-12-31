@@ -298,9 +298,7 @@ export function useFeedKeyboardShortcuts(params: KeyboardShortcutsParams) {
       category: 'Article',
       action: toggleSelectedRead,
       // In the new design it's for posts: a save is finished with `e`.
-      condition: () =>
-        hasSelected() &&
-        (!newDesign.on || getSelectedItem()?.type !== 'saved'),
+      condition: () => hasSelected() && (!newDesign.on || getSelectedItem()?.type !== 'saved'),
     });
 
     keyboardStore.register({

@@ -2016,7 +2016,10 @@
     // Closed to its spine, it has only the way out. What its other keys do would
     // happen in the list behind it.
     if (at.folded) {
-      if (e.key !== 'Escape' && !(/^[osth]$/.test(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey)) {
+      if (
+        e.key !== 'Escape' &&
+        !(/^[osth]$/.test(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey)
+      ) {
         return;
       }
       e.preventDefault();
