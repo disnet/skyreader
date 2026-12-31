@@ -81,7 +81,9 @@ test.describe('New from what you follow', () => {
     await saved;
 
     // With this device's copy gone, the account's answer is what turns them off.
-    await authedPage.evaluate(() => localStorage.removeItem('skyreader-preferences'));
+    await authedPage.evaluate(() =>
+      localStorage.setItem('skyreader-preferences', JSON.stringify({ newDesign: true }))
+    );
     await authedPage.goto('/feeds');
     await expect(all).toBeVisible();
     await expect.poll(() => all.locator('.count').count(), { timeout: 15_000 }).toBe(0);

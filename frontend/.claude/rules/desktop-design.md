@@ -18,9 +18,8 @@ paths:
 
 # The new desktop design
 
-On for everyone. A switch in Settings › Reading goes back to the old design for
-now (`preferences.oldDesign` in storage, device-local; `preferences.newDesign` in code). E2E tests
-get the new design too; one about the sidebar says `test.use({ oldDesign: true })`. In `stores/newDesign.svelte.ts`,
+Off until a reader turns it on in Settings › Reading (`preferences.newDesign`, device-local). E2E tests
+get the new design all the same; one about the old design says `test.use({ oldDesign: true })`. In `stores/newDesign.svelte.ts`,
 `newDesign.on` is the look, on phones too (in CSS, `html.new-design`), and `newDesign.active` its wide
 layout: the bar across the top, spines, reading beside notes.
 

@@ -23,7 +23,7 @@ const places = (page: Page) => page.getByRole('navigation', { name: 'Places' });
 test.describe('new desktop design', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test('is what a reader gets, until they go back in Settings', async ({ authedPage: page }) => {
+  test('turns off in Settings, and stays off', async ({ authedPage: page }) => {
     await page.goto('/settings/reading');
     await expect(places(page)).toBeVisible();
     await expect(page.locator('.sidebar')).toBeHidden();

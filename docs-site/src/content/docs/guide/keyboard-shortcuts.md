@@ -3,6 +3,10 @@ title: Keyboard shortcuts
 description: Move through your reading, open views, and act on articles without the mouse.
 ---
 
+:::note[This page shows the new design]
+Turn it on in **Settings → Reading → Use the new design**. Without it, `g` opens a list of your places and feeds, and so does `/` where there's no search to open. `f` for full screen, `-`, and moving pieces along your Desk are only in the new design.
+:::
+
 On a computer, most of Skyreader works from the keyboard. Press `?` anywhere to see the list in the app. Shortcuts stay out of the way while you're typing in a box. A few, marked below, need you to be signed in.
 
 ## Moving around
