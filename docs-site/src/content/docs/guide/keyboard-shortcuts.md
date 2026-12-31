@@ -71,6 +71,7 @@ These act on the article you're reading, wherever you opened it from.
 | `f`                   | full screen, or back (not in page view)                                                                 |
 | `s`                   | save, or unsave, a post you opened from Feeds or a linkblog                                             |
 | `e`                   | done with a save, or put it back in the Queue (not when you opened it from Feeds, search or Highlights) |
+| `l`                   | put it in a collection (on a computer)                                                                  |
 | `t`                   | tag it                                                                                                  |
 | `o`                   | open the original in a new tab                                                                          |
 | `m`                   | mark a post from your feeds read, or unread                                                             |

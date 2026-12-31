@@ -1,5 +1,6 @@
 <script lang="ts" module>
   import { untrack } from 'svelte';
+  import { SvelteMap } from 'svelte/reactivity';
   import { savesStore } from '$lib/stores/saves.svelte';
   import { shelfStore as shelf } from '$lib/stores/shelf.svelte';
   import type { SavedItem as Save } from '$lib/types';
@@ -23,7 +24,12 @@
   // Picks handed over by a panel that closed before its save landed, by key:
   // a panel reopened on the same key takes them back (and shows them), so
   // nothing waits for a save out of sight.
-  const waiting = new Map<string, { picks: LandingPicks; stop: () => void }>();
+  const waiting = new SvelteMap<string, { picks: LandingPicks; stop: () => void }>();
+
+  /** The picks waiting on this key, if any: a save of it is on its way. */
+  export function waitingPicks(key: string): LandingPicks | undefined {
+    return waiting.get(key)?.picks;
+  }
 
   /** Take back the picks still waiting on this key, if any. */
   export function takeWaiting(key: string): LandingPicks | undefined {
@@ -34,7 +40,7 @@
 
   // The panel closed before the save landed: carry its picks over to the row
   // when it arrives, so a tick made while saving is never lost.
-  function fileWhenLanded(key: string, more: LandingPicks) {
+  export function fileWhenLanded(key: string, more: LandingPicks) {
     const prior = takeWaiting(key);
     const picks: LandingPicks = prior
       ? {

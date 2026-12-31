@@ -50,6 +50,7 @@ export function shortcutSections(
         row('f', 'Full screen'),
         row('s', 'Save'),
         row('e', 'Done, or back in the Queue'),
+        row('l', 'Add it to a collection'),
         row('t', 'Tag'),
         row('o', 'Open the original'),
         row('m', 'Mark a post read or unread'),
