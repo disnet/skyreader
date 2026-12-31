@@ -98,7 +98,8 @@ test.describe('new desktop design', () => {
     await page.keyboard.press('Escape');
     await expect(menu).toHaveCount(0);
     await account.click();
-    await page.keyboard.press('2');
+    await page.keyboard.press('g');
+    await page.keyboard.press('q');
     await expect(page).toHaveURL(/\/saved$/);
     await expect(menu).toHaveCount(0);
 

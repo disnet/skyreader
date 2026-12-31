@@ -933,7 +933,7 @@
     } else if (event.key === 'o') {
       event.preventDefault();
       openSource();
-    } else if (event.key === 'e') {
+    } else if (event.key === (newDesign.on ? 'n' : 'e')) {
       event.preventDefault();
       interacted = true;
       const button = document.querySelector<HTMLElement>('[data-review-note]');

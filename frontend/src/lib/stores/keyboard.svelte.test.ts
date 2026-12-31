@@ -41,3 +41,51 @@ describe('keyboardStore.coverList', () => {
     }
   });
 });
+
+describe('the key after g', () => {
+  const down = (key: string, init: KeyboardEventInit = {}) => {
+    const e = new KeyboardEvent('keydown', { key, cancelable: true, ...init });
+    keyboardStore.handlePlaceKey(e);
+    if (!e.defaultPrevented) keyboardStore.handleKeydown(e);
+    return e;
+  };
+
+  it('goes to its place instead of what the letter does alone, once', () => {
+    const save = vi.fn();
+    const shelf = vi.fn();
+    const base = { description: '', category: '' };
+    keyboardStore.register({ ...base, key: 'g', action: keyboardStore.awaitPlace });
+    keyboardStore.register({ ...base, key: 's', action: save });
+    keyboardStore.register({ ...base, key: 's', afterG: true, action: shelf });
+    try {
+      down('g');
+      expect(keyboardStore.awaitingPlace).toBe(true);
+      down('Shift', { shiftKey: true });
+      down('s');
+      expect([shelf.mock.calls.length, save.mock.calls.length]).toEqual([1, 0]);
+      down('s');
+      expect([shelf.mock.calls.length, save.mock.calls.length]).toEqual([1, 1]);
+
+      // A letter with no place is taken, and does nothing.
+      down('g');
+      expect(down('z').defaultPrevented).toBe(true);
+      expect(keyboardStore.awaitingPlace).toBe(false);
+
+      // One held with Cmd is the browser's.
+      down('g');
+      expect(down('s', { metaKey: true }).defaultPrevented).toBe(false);
+      expect(save).toHaveBeenCalledTimes(1);
+
+      vi.useFakeTimers();
+      down('g');
+      vi.advanceTimersByTime(2000);
+      down('s');
+      expect([shelf.mock.calls.length, save.mock.calls.length]).toEqual([1, 2]);
+    } finally {
+      vi.useRealTimers();
+      keyboardStore.unregister('g');
+      keyboardStore.unregister('s');
+      keyboardStore.unregister('s', false, true);
+    }
+  });
+});

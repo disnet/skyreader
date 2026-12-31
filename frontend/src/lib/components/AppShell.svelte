@@ -7,21 +7,26 @@
   import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
   import { SCOPE_FEATURE_LABELS } from '$lib/types';
   import { page } from '$app/stores';
-  import { onMount, untrack } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import type { Snippet } from 'svelte';
   import { auth } from '$lib/stores/auth.svelte';
   import { appManager } from '$lib/stores/app.svelte';
   import { viewTitleStore } from '$lib/stores/viewTitle.svelte';
   import { sidebarStore, RAIL_MIN_WIDTH, RAIL_MAX_WIDTH } from '$lib/stores/sidebar.svelte';
   import { preferences } from '$lib/stores/preferences.svelte';
-  import { keyboardStore } from '$lib/stores/keyboard.svelte';
+  import { keyboardStore, type Shortcut } from '$lib/stores/keyboard.svelte';
   import { highlightReviewStore } from '$lib/stores/highlightReview.svelte';
   import { savedSearchStore } from '$lib/stores/savedSearch.svelte';
   import { searchStore } from '$lib/stores/search.svelte';
   import { canUseSearch } from '$lib/utils/search';
   import { openPdfZoom } from '$lib/utils/pdfZoom';
   import { notificationsStore } from '$lib/stores/notifications.svelte';
-  import { feedPath, FEEDS_PATH, SAVED_PATH } from '$lib/utils/viewNav';
+  import { channelPath, feedPath, FEEDS_PATH, SAVED_PATH } from '$lib/utils/viewNav';
+  import { PLACES, placeFor, type Place } from '$lib/utils/newDesign';
+  import { sourcesByFolder } from '$lib/utils/sourceFolders';
+  import { besideStore } from '$lib/stores/beside.svelte';
+  import { filteredViewsStore } from '$lib/stores/filteredViews.svelte';
+  import { subscriptionsStore } from '$lib/stores/subscriptions.svelte';
   import { completeFollowsGrant } from '$lib/utils/followsChannel';
   import { shareComposerStore } from '$lib/stores/shareComposer.svelte';
   import { blueskyComposerStore } from '$lib/stores/blueskyComposer.svelte';
@@ -104,43 +109,106 @@
     else railEl.before(toolbarEl);
   });
 
-  // The navigation switcher ("go to"), which the new design does without.
+  // Going to a place: `g` and its letter in the new design, whose bar shows the letters;
+  // a number in the old one, where `g` is the switcher.
+  function goToPlace(place: Place, href: string) {
+    if (!besideStore.offered || place === 'home') return void goto(href);
+    // While reading, it opens beside the page, as it does from the bar.
+    besideStore.toggle(place);
+    void tick().then(() => {
+      const list = document.querySelector('.place-list');
+      const row =
+        list?.querySelector<HTMLElement>(".row[aria-current='true']") ??
+        list?.querySelector<HTMLElement>('.row');
+      row?.focus();
+    });
+  }
+
   $effect(() => {
-    if (newDesign.on) return;
+    const linkblog = () => !preferences.linkblogDisabled;
+    // Gated on the corpus like every other way to Look back: a new account would
+    // otherwise land on a page with nothing to deal.
+    const lookBack = () => highlightReviewStore.hasHighlights;
+    const to = (path: string) => () => void goto(path);
+
+    const views: Pick<Shortcut, 'key' | 'shift' | 'description' | 'action' | 'condition'>[] =
+      newDesign.on
+        ? [
+            ...PLACES.map(({ place, label, href, key }) => ({
+              key,
+              description: label,
+              action: () => goToPlace(place, href),
+            })),
+            { key: 'H', shift: true, description: 'Highlights', action: to('/highlights') },
+            {
+              key: 'r',
+              description: 'Look back',
+              action: to('/highlights/review'),
+              condition: lookBack,
+            },
+            { key: 'l', description: 'Linkblog', action: to('/linkblog'), condition: linkblog },
+            { key: 'd', description: 'Discover', action: to('/discover') },
+            { key: 'm', description: 'Manage Sources', action: to('/sources') },
+            { key: ',', description: 'Settings', action: to('/settings') },
+          ]
+        : [
+            { key: '0', description: 'Home', action: to('/home') },
+            { key: '1', description: 'Feeds', action: to(FEEDS_PATH) },
+            { key: '2', description: 'Queue', action: to(SAVED_PATH) },
+            { key: '3', description: 'Linkblog', action: to('/linkblog'), condition: linkblog },
+            { key: '4', description: 'Highlights', action: to('/highlights') },
+            { key: '5', description: 'Discover', action: to('/discover') },
+            { key: '6', description: 'Manage Sources', action: to('/sources') },
+            { key: '7', description: 'Settings', action: to('/settings') },
+            {
+              key: '8',
+              description: 'Look back at highlights',
+              action: to('/highlights/review'),
+              condition: lookBack,
+            },
+          ];
+    const afterG = newDesign.on;
+    for (const view of views) {
+      keyboardStore.register({
+        ...view,
+        afterG,
+        category: 'Views',
+        condition: () => auth.isAuthenticated && (view.condition?.() ?? true),
+      });
+    }
     keyboardStore.register({
       key: 'g',
-      description: 'Open switcher',
+      description: newDesign.on ? 'Go to a place' : 'Open switcher',
       category: 'Navigation',
-      action: () => sidebarStore.toggleNavigationDropdown(),
+      action: newDesign.on
+        ? keyboardStore.awaitPlace
+        : () => sidebarStore.toggleNavigationDropdown(),
       condition: () => auth.isAuthenticated,
     });
-    return () => keyboardStore.unregister('g');
+    return () => {
+      keyboardStore.unregister('g');
+      for (const { key, shift } of views) keyboardStore.unregister(key, shift, afterG);
+    };
   });
 
-  // Helper function for feed cycling
-  function cycleFeeds(direction: 1 | -1) {
-    // Use sorted feed IDs from sidebar store (matches visual order)
-    const feedIds = sidebarStore.sortedFeedIds;
-    if (feedIds.length === 0) return;
-
-    const feedParam = $page.url.searchParams.get('feed');
-    const currentFeedId = feedParam ? parseInt(feedParam) : null;
-    if (currentFeedId === null) {
-      // Not on a feed view, go to first/last feed
-      const targetId = direction === 1 ? feedIds[0] : feedIds[feedIds.length - 1];
-      goto(feedPath(targetId));
-      return;
+  // `[` and `]`: the tab to the left or right across the top of Feeds, or in the old
+  // design the source above or below in the sidebar.
+  function stepAlong(direction: 1 | -1) {
+    const params = $page.url.searchParams;
+    let paths: string[];
+    let at: number;
+    if (newDesign.on) {
+      const channels = filteredViewsStore.views;
+      paths = [FEEDS_PATH, ...channels.map(({ uuid }) => channelPath(uuid))];
+      at = channels.findIndex(({ uuid }) => uuid === params.get('view')) + 1;
+    } else {
+      const { folders, loose } = sourcesByFolder(subscriptionsStore.subscriptions);
+      const ids = [...folders.flatMap((f) => f.sources), ...loose].flatMap((s) => s.id ?? []);
+      paths = ids.map(feedPath);
+      at = ids.indexOf(Number(params.get('feed')));
+      if (at < 0 && direction < 0) at = 0;
     }
-
-    const currentIndex = feedIds.indexOf(currentFeedId);
-    if (currentIndex === -1) {
-      // Current feed not found in sorted list, go to first
-      goto(feedPath(feedIds[0]));
-      return;
-    }
-
-    const newIndex = (currentIndex + direction + feedIds.length) % feedIds.length;
-    goto(feedPath(feedIds[newIndex]));
+    if (paths.length > 0) void goto(paths[(at + direction + paths.length) % paths.length]);
   }
 
   // Initialize app data (cache-first hydrate + background refresh).
@@ -226,6 +294,9 @@
     blueskyComposerStore.resumeAfterGrant(did);
   });
 
+  const canStepAlong = () =>
+    auth.isAuthenticated && (!newDesign.on || placeFor($page.url) === 'feeds');
+
   // Register global keyboard shortcuts on mount. keyboardStore.register() keys by
   // shortcut, so re-registering on remount (e.g. logout → login) just overwrites.
   // The auth conditions are redundant here (this component only mounts inside the
@@ -238,98 +309,22 @@
     // signs out on a confirmed 401, never on a network blip.
     if (auth.isAuthenticated) void auth.verifySession();
 
-    // View switching shortcuts
-    keyboardStore.register({
-      key: '0',
-      description: 'Home',
-      category: 'Views',
-      action: () => goto('/home'),
-      condition: () => auth.isAuthenticated,
-    });
-
-    keyboardStore.register({
-      key: '1',
-      description: 'Feeds',
-      category: 'Views',
-      action: () => goto(FEEDS_PATH),
-      condition: () => auth.isAuthenticated,
-    });
-
-    keyboardStore.register({
-      key: '2',
-      description: 'Queue',
-      category: 'Views',
-      action: () => goto(SAVED_PATH),
-      condition: () => auth.isAuthenticated,
-    });
-
-    keyboardStore.register({
-      key: '3',
-      description: 'Linkblog',
-      category: 'Views',
-      action: () => goto('/linkblog'),
-      condition: () => auth.isAuthenticated && !preferences.linkblogDisabled,
-    });
-
-    keyboardStore.register({
-      key: '4',
-      description: 'Highlights',
-      category: 'Views',
-      action: () => goto('/highlights'),
-      condition: () => auth.isAuthenticated,
-    });
-
-    keyboardStore.register({
-      key: '5',
-      description: 'Discover',
-      category: 'Views',
-      action: () => goto('/discover'),
-      condition: () => auth.isAuthenticated,
-    });
-
-    keyboardStore.register({
-      key: '6',
-      description: 'Manage Sources',
-      category: 'Views',
-      action: () => goto('/sources'),
-      condition: () => auth.isAuthenticated,
-    });
-
-    keyboardStore.register({
-      key: '7',
-      description: 'Settings',
-      category: 'Views',
-      action: () => goto('/settings'),
-      condition: () => auth.isAuthenticated,
-    });
-
-    // Gated on the corpus like every other way to Look back: a new account
-    // pressing 8 would otherwise land on a page with nothing to deal.
-    keyboardStore.register({
-      key: '8',
-      description: 'Look back at highlights',
-      category: 'Views',
-      action: () => goto('/highlights/review'),
-      condition: () => auth.isAuthenticated && highlightReviewStore.hasHighlights,
-    });
-
-    // Feed/user cycling shortcuts
     keyboardStore.register({
       key: '[',
       listOnly: true,
-      description: 'Previous feed',
+      description: 'The one before',
       category: 'Feed',
-      action: () => cycleFeeds(-1),
-      condition: () => auth.isAuthenticated,
+      action: () => stepAlong(-1),
+      condition: canStepAlong,
     });
 
     keyboardStore.register({
       key: ']',
       listOnly: true,
-      description: 'Next feed',
+      description: 'The one after',
       category: 'Feed',
-      action: () => cycleFeeds(1),
-      condition: () => auth.isAuthenticated,
+      action: () => stepAlong(1),
+      condition: canStepAlong,
     });
 
     // Add modal shortcut (add/AddModal.svelte)
@@ -347,6 +342,7 @@
     // the overlay over what's on this device, or the old design's switcher. Registered once here rather than
     // re-registered per page, because the store keys shortcuts by key: a second
     // '/' registration would clobber this one and take the fallbacks with it.
+    // An open page covers the saved list, so over one it's the overlay (the new design).
     // Gated on `available` (the saved page is mounted *now*) rather than on the
     // view filters, which keep their last value after that page unmounts.
     keyboardStore.register({
@@ -356,7 +352,7 @@
       action: () => {
         if (canUseSearch(auth.user)) {
           searchStore.open();
-        } else if (savedSearchStore.available) {
+        } else if (savedSearchStore.available && !(newDesign.on && keyboardStore.isListCovered)) {
           savedSearchStore.openSearch();
         } else if (newDesign.on) {
           searchStore.open();
@@ -594,7 +590,10 @@
   });
 </script>
 
-<svelte:window onkeydown={keyboardStore.handleKeydown} />
+<svelte:window
+  onkeydowncapture={keyboardStore.handlePlaceKey}
+  onkeydown={keyboardStore.handleKeydown}
+/>
 
 <svelte:head>
   <title>{pageTitle}</title>

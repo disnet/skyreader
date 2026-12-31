@@ -229,7 +229,7 @@ That **⋯** menu is on every passage on a computer, and on an open one on a pho
 
 ## Look back
 
-**Look back**, with your highlights on the Shelf and on Home, shows you a small handful of old highlights, one at a time, so they come back to you instead of piling up. Under each one you can write a note, pin it, share it or remove it. **See again…** says when it should come back: **soon**, **later**, **someday**, or **never** (kept, but it won't come up here). A highlight from a piece you've read more than once says which reading it came from. A few keys do it all: arrow keys to move, `e` to edit the note, `o` to open the article.
+**Look back**, with your highlights on the Shelf and on Home, shows you a small handful of old highlights, one at a time, so they come back to you instead of piling up. Under each one you can write a note, pin it, share it or remove it. **See again…** says when it should come back: **soon**, **later**, **someday**, or **never** (kept, but it won't come up here). A highlight from a piece you've read more than once says which reading it came from. A few keys do it all: arrow keys to move, `n` to write a note, `o` to open the article.
 
 ![Look back: one highlight at a time, with buttons to write a note, pin it, see it again and share it, and single-key shortcuts listed below](../../../assets/screenshots/review-deck.png)
 

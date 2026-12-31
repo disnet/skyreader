@@ -130,5 +130,11 @@ Full screen belongs to `ReaderPages` (`at.full`, `at.setFull`): `body.reader-ful
 bar, and the page stands alone in the middle (`fullLayout`). It's never the browser's own full screen, and
 what covers the window already (pages, a book) has none. The old design and phones keep theirs.
 
+Keys: `g` and a letter opens a place (`PLACES`' `key`, `keyboardStore.awaitPlace`, registered in `AppShell`),
+heard before the reader's own keys; numbers and the `g` switcher are the old design's. `[` and `]` go sideways:
+the tabs of Feeds, or the row while reading (`at.along`). In the reader a key acts on the piece being read, never on
+the list behind it. `?` lists what works on this page first, from `utils/shortcutList.ts`: a new key goes there
+and on the help page (`guide/keyboard-shortcuts.md`).
+
 Every change has to work with the switch on and off until the old shell goes. See
 [the plan](../../../docs/plans/NEW_DESKTOP_DESIGN.md).

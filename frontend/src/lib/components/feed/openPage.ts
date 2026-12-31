@@ -52,6 +52,8 @@ export interface OpenPage {
   go: (key: string) => void;
   /** Go to the other of two pages. False when there's only this one. */
   goAcross: () => boolean;
+  /** The piece one place along the row from this page, if there is one. */
+  along: (by: 1 | -1) => string | undefined;
   /** There's something beside it to be dragged past. */
   readonly movable: boolean;
   /** Pressed on the page's own row: it can be dragged to another place among the open pieces. */
@@ -98,6 +100,7 @@ const ALONE: OpenPage = {
   headedFor: () => null,
   go: () => {},
   goAcross: () => false,
+  along: () => undefined,
   movable: false,
   grab: () => {},
   register: () => () => {},
