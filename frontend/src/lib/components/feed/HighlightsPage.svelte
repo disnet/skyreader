@@ -195,6 +195,15 @@
   );
 
   const SOURCES_COLLAPSED = 8;
+  // Tags are a row of chips on the ground, so a long list waits behind the last one.
+  const TAGS_COLLAPSED = 8;
+  let showAllTags = $state(false);
+  let chipTags = $derived(
+    showAllTags || !newDesign.active
+      ? facets.tags
+      : facets.tags.filter(({ tag }, i) => i < TAGS_COLLAPSED || isTagFilter(tag))
+  );
+
   let showAllSources = $state(false);
   let railSources = $derived(
     showAllSources ? facets.sources : facets.sources.slice(0, SOURCES_COLLAPSED)
@@ -217,8 +226,12 @@
     filter.view = view;
   }
 
+  function isTagFilter(tag: string): boolean {
+    return filter.tag?.toLowerCase() === tag.toLowerCase();
+  }
+
   function toggleTagFilter(tag: string) {
-    filter.tag = filter.tag?.toLowerCase() === tag.toLowerCase() ? null : tag;
+    filter.tag = isTagFilter(tag) ? null : tag;
   }
 
   function toggleSourceFilter(key: string) {
@@ -249,6 +262,12 @@
   let groups = $derived(groupBySource(listed.slice(0, loadedCount)));
   // Counted over every match: the window can end partway through a source.
   let countBySource = $derived(countSources(matches));
+  let lastBySource = $derived.by(() => {
+    const last = new Map<string, number>();
+    for (const { source, createdAt } of matches)
+      last.set(source.itemKey, Math.max(last.get(source.itemKey) ?? 0, createdAt));
+    return last;
+  });
   let pinnedBySource = $derived(countSources(pinnedHighlights(matches)));
   let hasMore = $derived(loadedCount < listed.length);
 
@@ -279,6 +298,14 @@
     flipped.clear();
   });
 
+  // In the wide new design a passage is whole, but for one long enough to crowd out
+  // the rest of its column.
+  const LONG_PASSAGE = 600;
+
+  function isCut(row: HighlightLibraryRow): boolean {
+    return row.text.length > LONG_PASSAGE && !isOpen(row);
+  }
+
   let everyOpen = $derived(listed.length > 0 && listed.every(isOpen));
 
   async function toggleRow(button: HTMLElement, row: HighlightLibraryRow) {
@@ -306,8 +333,12 @@
   const reader = useReaderStack();
   let readerItem = $derived(reader.readerItem);
 
-  function openSource(source: HighlightSourceInfo) {
+  // The highlight a piece was opened at, for the reader to go to.
+  let headedTo = $state<{ key: string; highlight: string } | null>(null);
+
+  function openSource(source: HighlightSourceInfo, highlight?: string) {
     if (source.displayItem) {
+      headedTo = highlight ? { key: source.displayItem.key, highlight } : null;
       reader.openReader(source.displayItem);
     } else if (source.url) {
       window.open(source.url, '_blank', 'noopener,noreferrer');
@@ -382,12 +413,22 @@
   }
 
   // A pinned card has room for the pin and this menu only, so its menu also
-  // carries Tag and Note, anchored on the card itself.
-  function moreItems(row: HighlightLibraryRow, card: boolean) {
+  // carries Tag and Note, anchored on the card itself. A whole passage's has everything,
+  // since its other buttons wait for a pointer.
+  function moreItems(row: HighlightLibraryRow, card: boolean, whole = false) {
     const items = [];
-    if (card) {
+    if (whole) {
+      items.push({
+        label: row.pinnedAt !== undefined ? 'Unpin' : 'Pin to top',
+        icon: 'pin',
+        onclick: () => togglePin(row),
+      });
+    }
+    if (card || whole) {
       const cardEl = () =>
-        document.querySelector<HTMLElement>(`[data-pinned-card="${CSS.escape(row.id)}"]`);
+        document.querySelector<HTMLElement>(
+          `[${card ? 'data-pinned-card' : 'data-passage'}="${CSS.escape(row.id)}"]`
+        );
       items.push({
         label: 'Tag',
         icon: 'tag',
@@ -414,7 +455,7 @@
       });
     }
     // Rows have their own Publish button; a pinned card only has room for the menu.
-    if (card && canPublish(row)) {
+    if ((card || whole) && canPublish(row)) {
       items.push({
         label: 'Publish to Margin',
         icon: 'margin',
@@ -499,6 +540,15 @@
     if (!tagEditor) return;
     void itemLabelsStore.setHighlightTags(tagEditor.itemKey, tagEditor.id, tags);
   }
+
+  let sortLabel = $derived(SORTS.find((s) => s.id === sort)!.label);
+  let sortItems = $derived(
+    SORTS.map(({ id, label }) => ({
+      label,
+      active: sort === id,
+      onclick: () => (sort = id),
+    }))
+  );
 
   // --- Mobile chrome (floating bottom bar + sheets), matching the feed page ---
   const scrollDirection = useScrollDirection();
@@ -590,16 +640,79 @@
 {#snippet rowMeta(row: HighlightLibraryRow)}
   <span class="row-meta">
     <span class="time">{formatRelativeTime(row.createdAt)}</span>
-    {#if row.reading}
-      <span class="flag">{readingName(row.reading)}</span>
-    {/if}
-    {#if REVIEW_INTENT_BADGE[row.intent]}
-      <span class="flag">
-        <Icon name={row.intent === 'never' ? 'circle-slash' : 'clock'} size={12} />
-        {REVIEW_INTENT_BADGE[row.intent]}
-      </span>
-    {/if}
+    {@render flags(row)}
   </span>
+{/snippet}
+
+{#snippet flags(row: HighlightLibraryRow)}
+  {#if row.reading}
+    <span class="flag">{readingName(row.reading)}</span>
+  {/if}
+  {#if REVIEW_INTENT_BADGE[row.intent]}
+    <span class="flag">
+      <Icon name={row.intent === 'never' ? 'circle-slash' : 'clock'} size={12} />
+      {REVIEW_INTENT_BADGE[row.intent]}
+    </span>
+  {/if}
+{/snippet}
+
+<!-- A passage in the wide new design: there to read, and it opens its piece at it. -->
+{#snippet passage(row: HighlightLibraryRow)}
+  <li class="highlight-row passage" data-passage={row.id}>
+    <button
+      class="passage-quote"
+      title="Open the article here"
+      onclick={() => openSource(row.source, row.id)}
+    >
+      <span class="quote" class:cut={isCut(row)}><mark>{row.text}</mark></span>
+    </button>
+    {#if row.text.length > LONG_PASSAGE}
+      <button
+        class="show-more"
+        aria-expanded={isOpen(row)}
+        onclick={(e) => toggleRow(e.currentTarget, row)}
+      >
+        {isOpen(row) ? 'Show less' : 'Show more'}
+      </button>
+    {/if}
+    {#if row.note}
+      <p class="row-note">{row.note}</p>
+    {/if}
+    {#if row.tags.length > 0 || row.reading || REVIEW_INTENT_BADGE[row.intent]}
+      <div class="passage-foot">
+        {@render tagChips(row)}
+        {@render flags(row)}
+      </div>
+    {/if}
+    <span class="quick">
+      <button
+        class="action-btn"
+        class:on={row.pinnedAt !== undefined}
+        onclick={() => togglePin(row)}
+        title={row.pinnedAt !== undefined ? 'Unpin' : 'Pin to top'}
+        aria-label={row.pinnedAt !== undefined ? 'Unpin' : 'Pin to top'}
+      >
+        <Icon name="pin" size={15} />
+      </button>
+      <button
+        class="action-btn"
+        onclick={(e) => openNoteEditor(e, row)}
+        title={row.note ? 'Edit note' : 'Add a note'}
+        aria-label={row.note ? 'Edit note' : 'Add a note'}
+      >
+        <Icon name="message-circle" size={15} />
+      </button>
+      <button
+        class="action-btn"
+        onclick={(e) => openTagEditor(e.currentTarget, row)}
+        title="Tag"
+        aria-label="Tag"
+      >
+        <Icon name="tag" size={15} />
+      </button>
+    </span>
+    <span class="more"><PopoverMenu items={moreItems(row, false, true)} label="More" /></span>
+  </li>
 {/snippet}
 
 {#snippet review()}
@@ -622,7 +735,26 @@
       {#if mobileStore.isMobile}
         <PageTitle title="Shelf">{@render sides()}</PageTitle>
       {:else}
-        <PageTitle title="Shelf" menu={sides}>{@render review()}</PageTitle>
+        <PageTitle title="Shelf" menu={sides}>
+          {#if rows.length > 0}
+            <label class="find">
+              <Icon name="search" size={15} />
+              <input
+                bind:value={filter.query}
+                onkeydown={onSearchKeydown}
+                type="search"
+                placeholder="Highlights and notes"
+                aria-label="Search highlights"
+              />
+            </label>
+            <PopoverMenu items={sortItems} label="Sort: {sortLabel}">
+              {#snippet trigger()}
+                <span class="sort-trigger">{sortLabel}<Icon name="chevron-down" size={14} /></span>
+              {/snippet}
+            </PopoverMenu>
+          {/if}
+          {@render review()}
+        </PageTitle>
       {/if}
     </div>
   {:else}
@@ -646,82 +778,84 @@
       />
     </div>
   {:else}
-    <div class="library">
-      <!-- The rail: search, then the questions you ask of your highlights. -->
-      <aside class="rail" aria-label="Filter highlights">
-        <label class="search-field">
-          <Icon name="search" size={15} />
-          <input
-            bind:value={filter.query}
-            onkeydown={onSearchKeydown}
-            type="search"
-            placeholder="Search highlights"
-            aria-label="Search highlights"
-          />
-        </label>
+    <div class="library" class:wide={newDesign.active}>
+      {#if !newDesign.active}
+        <!-- The rail: search, then the questions you ask of your highlights. -->
+        <aside class="rail" aria-label="Filter highlights">
+          <label class="search-field">
+            <Icon name="search" size={15} />
+            <input
+              bind:value={filter.query}
+              onkeydown={onSearchKeydown}
+              type="search"
+              placeholder="Search highlights"
+              aria-label="Search highlights"
+            />
+          </label>
 
-        <nav class="rail-section" aria-label="Views">
-          {#each visibleViews as view (view.id)}
-            <button
-              class="rail-item"
-              class:active={filter.view === view.id}
-              aria-current={filter.view === view.id ? 'true' : undefined}
-              onclick={() => setView(view.id)}
-            >
-              <Icon name={view.icon} size={15} />
-              <span class="rail-label">{view.label}</span>
-              <span class="rail-count">{facets.views[view.id]}</span>
-            </button>
-          {/each}
-        </nav>
-
-        {#if facets.tags.length > 0}
-          <div class="rail-section">
-            <h2 class="rail-heading">Tags</h2>
-            {#each facets.tags as { tag, count } (tag)}
+          <nav class="rail-section" aria-label="Views">
+            {#each visibleViews as view (view.id)}
               <button
                 class="rail-item"
-                class:active={filter.tag?.toLowerCase() === tag.toLowerCase()}
-                aria-pressed={filter.tag?.toLowerCase() === tag.toLowerCase()}
-                onclick={() => toggleTagFilter(tag)}
+                class:active={filter.view === view.id}
+                aria-current={filter.view === view.id ? 'true' : undefined}
+                onclick={() => setView(view.id)}
               >
-                <span class="hash">#</span>
-                <span class="rail-label">{tag}</span>
+                <Icon name={view.icon} size={15} />
+                <span class="rail-label">{view.label}</span>
+                <span class="rail-count">{facets.views[view.id]}</span>
+              </button>
+            {/each}
+          </nav>
+
+          {#if facets.tags.length > 0}
+            <div class="rail-section">
+              <h2 class="rail-heading">Tags</h2>
+              {#each facets.tags as { tag, count } (tag)}
+                <button
+                  class="rail-item"
+                  class:active={filter.tag?.toLowerCase() === tag.toLowerCase()}
+                  aria-pressed={filter.tag?.toLowerCase() === tag.toLowerCase()}
+                  onclick={() => toggleTagFilter(tag)}
+                >
+                  <span class="hash">#</span>
+                  <span class="rail-label">{tag}</span>
+                  <span class="rail-count">{count}</span>
+                </button>
+              {/each}
+            </div>
+          {/if}
+
+          <div class="rail-section">
+            <h2 class="rail-heading">Sources</h2>
+            {#each railSources as { source, count } (source.itemKey)}
+              <button
+                class="rail-item source-item"
+                class:active={filter.sourceKey === source.itemKey}
+                aria-pressed={filter.sourceKey === source.itemKey}
+                onclick={() => toggleSourceFilter(source.itemKey)}
+                title={source.title}
+              >
+                <span class="rail-label">{source.title}</span>
                 <span class="rail-count">{count}</span>
               </button>
             {/each}
+            {#if facets.sources.length > SOURCES_COLLAPSED}
+              <button class="rail-more" onclick={() => (showAllSources = !showAllSources)}>
+                {showAllSources ? 'Show fewer' : `Show all ${facets.sources.length}`}
+              </button>
+            {/if}
           </div>
-        {/if}
-
-        <div class="rail-section">
-          <h2 class="rail-heading">Sources</h2>
-          {#each railSources as { source, count } (source.itemKey)}
-            <button
-              class="rail-item source-item"
-              class:active={filter.sourceKey === source.itemKey}
-              aria-pressed={filter.sourceKey === source.itemKey}
-              onclick={() => toggleSourceFilter(source.itemKey)}
-              title={source.title}
-            >
-              <span class="rail-label">{source.title}</span>
-              <span class="rail-count">{count}</span>
-            </button>
-          {/each}
-          {#if facets.sources.length > SOURCES_COLLAPSED}
-            <button class="rail-more" onclick={() => (showAllSources = !showAllSources)}>
-              {showAllSources ? 'Show fewer' : `Show all ${facets.sources.length}`}
-            </button>
-          {/if}
-        </div>
-      </aside>
+        </aside>
+      {/if}
 
       <section class="results" aria-label="Highlights">
-        <!-- Below the rail breakpoint the same controls fold into a search field
-             and one row of chips. -->
+        <!-- With no rail, the same controls are a search field and a row of chips. In the
+             wide new design the field is beside the page's name. -->
         <div class="compact-controls">
           <!-- The new design has Search in reach on every phone page. What a wider
                window looked for stays until it's cleared. -->
-          {#if !newDesign.on || filter.query}
+          {#if !newDesign.on || (filter.query && !newDesign.active)}
             <label class="search-field">
               <Icon name="search" size={15} />
               <input
@@ -734,7 +868,18 @@
             </label>
           {/if}
           <div class="chip-row" role="group" aria-label="Filter highlights">
-            {#if newDesign.on && highlightReviewStore.hasHighlights}
+            {#if newDesign.active && activeSource}
+              <button
+                class="chip active"
+                onclick={() => (filter.sourceKey = null)}
+                title="Clear source filter"
+                aria-label={`Clear source filter: ${activeSource.title}`}
+              >
+                <span class="active-filter-label">{activeSource.title}</span>
+                <Icon name="x" size={12} />
+              </button>
+            {/if}
+            {#if newDesign.on && !newDesign.active && highlightReviewStore.hasHighlights}
               <a class="chip" href="/highlights/review">
                 <Icon name="quote" size={13} />
                 Look back
@@ -751,7 +896,7 @@
                 {view.label}
               </button>
             {/each}
-            {#each facets.tags as { tag } (tag)}
+            {#each chipTags as { tag } (tag)}
               <button
                 class="chip"
                 class:active={filter.tag?.toLowerCase() === tag.toLowerCase()}
@@ -759,55 +904,66 @@
                 onclick={() => toggleTagFilter(tag)}>#{tag}</button
               >
             {/each}
+            {#if newDesign.active && facets.tags.length > TAGS_COLLAPSED}
+              <button
+                class="chip"
+                aria-expanded={showAllTags}
+                onclick={() => (showAllTags = !showAllTags)}
+              >
+                {showAllTags ? 'Fewer tags' : `All ${facets.tags.length} tags`}
+              </button>
+            {/if}
           </div>
         </div>
 
-        <div class="results-bar">
-          <span class="result-count">
-            {matches.length}
-            {matches.length === 1 ? 'highlight' : 'highlights'}
-          </span>
-          {#if activeSource}
-            <button
-              class="active-filter"
-              onclick={() => (filter.sourceKey = null)}
-              title="Clear source filter"
-              aria-label={`Clear source filter: ${activeSource.title}`}
-            >
-              <span class="active-filter-label">{activeSource.title}</span>
-              <Icon name="x" size={12} />
-            </button>
-          {/if}
-          {#if filter.tag}
-            <button
-              class="active-filter"
-              onclick={() => (filter.tag = null)}
-              title="Clear tag filter"
-              aria-label={`Clear tag filter: ${filter.tag}`}
-            >
-              <span class="active-filter-label">#{filter.tag}</span>
-              <Icon name="x" size={12} />
-            </button>
-          {/if}
-          {#if isFiltered}
-            <button class="clear-btn" onclick={clearFilters}>Clear</button>
-          {/if}
-          <div class="list-controls">
-            {#if listed.length > 0}
-              <button class="expand-all" onclick={toggleAll}>
-                {everyOpen ? 'Collapse all' : 'Expand all'}
+        {#if !newDesign.active}
+          <div class="results-bar">
+            <span class="result-count">
+              {matches.length}
+              {matches.length === 1 ? 'highlight' : 'highlights'}
+            </span>
+            {#if activeSource}
+              <button
+                class="active-filter"
+                onclick={() => (filter.sourceKey = null)}
+                title="Clear source filter"
+                aria-label={`Clear source filter: ${activeSource.title}`}
+              >
+                <span class="active-filter-label">{activeSource.title}</span>
+                <Icon name="x" size={12} />
               </button>
             {/if}
-            <label class="sort">
-              <span class="sr-only">Sort</span>
-              <select bind:value={sort}>
-                {#each SORTS as option (option.id)}
-                  <option value={option.id}>{option.label}</option>
-                {/each}
-              </select>
-            </label>
+            {#if filter.tag}
+              <button
+                class="active-filter"
+                onclick={() => (filter.tag = null)}
+                title="Clear tag filter"
+                aria-label={`Clear tag filter: ${filter.tag}`}
+              >
+                <span class="active-filter-label">#{filter.tag}</span>
+                <Icon name="x" size={12} />
+              </button>
+            {/if}
+            {#if isFiltered}
+              <button class="clear-btn" onclick={clearFilters}>Clear</button>
+            {/if}
+            <div class="list-controls">
+              {#if listed.length > 0}
+                <button class="expand-all" onclick={toggleAll}>
+                  {everyOpen ? 'Collapse all' : 'Expand all'}
+                </button>
+              {/if}
+              <label class="sort">
+                <span class="sr-only">Sort</span>
+                <select bind:value={sort}>
+                  {#each SORTS as option (option.id)}
+                    <option value={option.id}>{option.label}</option>
+                  {/each}
+                </select>
+              </label>
+            </div>
           </div>
-        </div>
+        {/if}
 
         {#if matches.length === 0}
           <div class="no-matches">
@@ -866,7 +1022,11 @@
                     {count}
                     {count === 1 ? 'highlight' : 'highlights'}
                   </span>
-                  {#if pinnedCount}
+                  {#if newDesign.active}
+                    <span class="dot">·</span>
+                    <span class="time">{formatRelativeTime(lastBySource.get(source.itemKey)!)}</span
+                    >
+                  {:else if pinnedCount}
                     <span class="dot">·</span>
                     <span class="source-count">{pinnedCount} pinned</span>
                   {/if}
@@ -874,40 +1034,44 @@
               </header>
               <ul class="source-rows">
                 {#each sourceRows as row (row.id)}
-                  {@const open = isOpen(row)}
-                  <li class="highlight-row" class:open>
-                    <button
-                      class="quote-btn"
-                      aria-expanded={open}
-                      onclick={(e) => toggleRow(e.currentTarget, row)}
-                    >
-                      <span class="quote"><mark>{row.text}</mark></span>
-                      {#if row.note && !open && !newDesign.on}
-                        <span class="has-note" title="Has a note">
-                          <Icon name="message-circle" size={14} />
-                          <span class="sr-only">Has a note</span>
-                        </span>
-                      {/if}
-                      <span class="chevron"><Icon name="chevron-down" size={16} /></span>
-                    </button>
-                    {#if row.note && newDesign.on}
-                      <p class="row-note beside">{row.note}</p>
-                    {/if}
-                    {#if open}
-                      <div class="row-details">
-                        {#if row.note && !newDesign.on}
-                          <p class="row-note">{row.note}</p>
+                  {#if newDesign.active}
+                    {@render passage(row)}
+                  {:else}
+                    {@const open = isOpen(row)}
+                    <li class="highlight-row" class:open>
+                      <button
+                        class="quote-btn"
+                        aria-expanded={open}
+                        onclick={(e) => toggleRow(e.currentTarget, row)}
+                      >
+                        <span class="quote"><mark>{row.text}</mark></span>
+                        {#if row.note && !open && !newDesign.on}
+                          <span class="has-note" title="Has a note">
+                            <Icon name="message-circle" size={14} />
+                            <span class="sr-only">Has a note</span>
+                          </span>
                         {/if}
-                        <div class="row-footer">
-                          {@render rowMeta(row)}
-                          {#if row.tags.length > 0}
-                            <span class="tags">{@render tagChips(row)}</span>
+                        <span class="chevron"><Icon name="chevron-down" size={16} /></span>
+                      </button>
+                      {#if row.note && newDesign.on}
+                        <p class="row-note beside">{row.note}</p>
+                      {/if}
+                      {#if open}
+                        <div class="row-details">
+                          {#if row.note && !newDesign.on}
+                            <p class="row-note">{row.note}</p>
                           {/if}
-                          {@render rowActions(row)}
+                          <div class="row-footer">
+                            {@render rowMeta(row)}
+                            {#if row.tags.length > 0}
+                              <span class="tags">{@render tagChips(row)}</span>
+                            {/if}
+                            {@render rowActions(row)}
+                          </div>
                         </div>
-                      </div>
-                    {/if}
-                  </li>
+                      {/if}
+                    </li>
+                  {/if}
                 {/each}
               </ul>
             </article>
@@ -970,7 +1134,7 @@
 </div>
 
 {#if readerItem}
-  <ReaderPages {reader}>
+  <ReaderPages {reader} {headedTo}>
     {#snippet children(item)}
       <SavedReader readerItem={item} onClose={() => reader.closeItem(item)} />
     {/snippet}
@@ -1499,6 +1663,222 @@
   .row-note.beside {
     margin: 0;
     padding: 0 2.75rem 0.75rem 1rem;
+  }
+
+  /* --- The wide new design: no rail, and passages whole --------------------------- */
+
+  .find {
+    display: flex;
+    flex: 0 1 16.5rem;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+    padding: 0 0.875rem;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--ground-dim) 12%, transparent);
+    color: var(--ground-dim);
+  }
+
+  .find:focus-within {
+    background: var(--ground-card);
+    outline: 2px solid var(--color-primary);
+  }
+
+  .find input {
+    flex: 1;
+    min-width: 0;
+    height: 2.25rem;
+    padding: 0;
+    border: none;
+    outline: none;
+    background: none;
+    color: var(--color-text);
+    font: inherit;
+    font-size: var(--text-md);
+  }
+
+  .find input::placeholder {
+    color: var(--ground-dim);
+    opacity: 1;
+  }
+
+  .title-row :global(.popover-menu > button) {
+    padding: 0;
+    border: none;
+    border-radius: 8px;
+    background: none;
+    font: inherit;
+  }
+
+  .sort-trigger {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.4rem 0.5rem;
+    border-radius: 8px;
+    font-size: var(--text-md);
+    white-space: nowrap;
+    color: var(--ground-dim);
+  }
+
+  .sort-trigger:hover {
+    background: var(--color-bg-secondary);
+    color: var(--color-text);
+  }
+
+  .library.wide {
+    display: block;
+    padding-top: 0;
+  }
+
+  .wide .compact-controls {
+    display: block;
+    margin-bottom: 1.5rem;
+  }
+
+  /* The first chip's words stand under the page's name. */
+  .wide .chip-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+    margin-left: -0.75rem;
+  }
+
+  .wide .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    max-width: 20rem;
+    height: 2rem;
+    padding: 0 0.75rem;
+    border: none;
+    border-radius: 999px;
+    background: none;
+    color: var(--ground-dim);
+    font-size: var(--text-sm);
+    white-space: nowrap;
+  }
+
+  .wide .chip:hover {
+    background: color-mix(in srgb, var(--ground-dim) 12%, transparent);
+    color: var(--color-text);
+  }
+
+  .wide .chip.active {
+    background: var(--color-sidebar-active, rgba(0, 102, 204, 0.1));
+    color: var(--color-primary);
+  }
+
+  /* The columns under it. */
+  .wide .pinned-grid {
+    grid-template-columns: repeat(auto-fill, minmax(22rem, 1fr));
+    gap: 1rem;
+  }
+
+  .wide .section-heading {
+    font-size: var(--text-sm);
+    text-transform: none;
+    letter-spacing: normal;
+  }
+
+  .wide .source-header {
+    position: static;
+    padding-block: 0.875rem 0.25rem;
+  }
+
+  .wide .source-rows {
+    padding-bottom: 0.5rem;
+  }
+
+  .passage {
+    position: relative;
+    padding: 0.625rem 2.75rem 0.625rem 1rem;
+  }
+
+  .wide .passage + .passage {
+    border-top: none;
+  }
+
+  .passage-quote {
+    display: block;
+    width: 100%;
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--color-text);
+    font: inherit;
+    text-align: left;
+  }
+
+  .passage .quote {
+    display: block;
+  }
+
+  .passage .quote.cut {
+    display: -webkit-box;
+    -webkit-line-clamp: 9;
+    line-clamp: 9;
+  }
+
+  .passage-quote:hover mark {
+    background: color-mix(in srgb, #f5c518 48%, transparent);
+  }
+
+  .show-more {
+    padding: 0.25rem 0;
+    border: none;
+    background: none;
+    color: var(--color-primary);
+    font-size: var(--text-sm);
+  }
+
+  .passage .row-note {
+    margin: 0.375rem 0 0;
+  }
+
+  .passage-foot {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.5rem;
+    margin-top: 0.375rem;
+    font-size: var(--text-xs);
+    color: var(--color-text-secondary);
+  }
+
+  .passage > .more {
+    position: absolute;
+    top: 0.5rem;
+    right: 0.5rem;
+  }
+
+  /* The quickest three come up under the pointer, clear of the menu, which has them too. */
+  .quick {
+    position: absolute;
+    right: 2.75rem;
+    bottom: -0.75rem;
+    z-index: 2;
+    display: flex;
+    padding: 2px;
+    border-radius: 10px;
+    background: var(--ground-float);
+    box-shadow:
+      0 0 0 1px var(--color-border),
+      0 4px 16px rgba(15, 31, 46, 0.18);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.12s;
+  }
+
+  .passage:hover .quick,
+  .quick:focus-within {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  @media (hover: none) {
+    .quick {
+      display: none;
+    }
   }
 
   .source-card {
