@@ -1238,6 +1238,8 @@
     color: var(--color-text-secondary);
     font-size: var(--text-sm);
     font-weight: var(--weight-medium);
+    /* On two lines it would push the switch beside the page's name down. */
+    white-space: nowrap;
     text-decoration: none;
     transition:
       color 0.15s ease,
