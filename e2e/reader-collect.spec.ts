@@ -145,6 +145,65 @@ test.describe('in the new design', () => {
     }
   });
 
+  test('Save is offered in the Queue only for what is not saved, and can be taken back', async ({
+    authedPage: page,
+    testUser,
+  }) => {
+    const feed = `https://collect-${Date.now()}.example/feed.xml`;
+    const link = 'https://example.com/by-link';
+    await seedSubscription(testUser, { feedUrl: feed, title: 'Collect Feed' });
+    await seedFeedItems(feed, [
+      { guid: `${feed}#1`, title: 'Not Saved', content: '<p>A post nobody saved.</p>' },
+      { guid: `${feed}#2`, title: 'Saved By Link', url: link, content: '<p>Its text.</p>' },
+    ]);
+    await seedSavedArticle(testUser, {
+      url: link,
+      title: 'Saved By Link',
+      content: '<p>Its text.</p>',
+    });
+    await seedSavedArticle(testUser, {
+      url: '',
+      title: 'An Upload',
+      source: 'upload',
+      content: '<p>From a file.</p>',
+    });
+    const save = row(page).getByRole('button', { name: /^Saved?$/ });
+    const finish = row(page).getByRole('button', { name: 'Done', exact: true });
+    const posts: string[] = [];
+    page.on('request', (r) => {
+      if (r.method() === 'POST' && /\/api\/saved$/.test(r.url())) posts.push(r.url());
+    });
+    const says = (title: string) =>
+      expect(reader(page).locator('.reader-title')).toHaveText(title, { timeout: 15_000 });
+    try {
+      await page.goto('/feeds');
+      await expect(page.getByText('Not Saved').first()).toBeVisible({ timeout: 20_000 });
+
+      await page.goto('/saved');
+      await page.locator('.bookmark-title', { hasText: 'An Upload' }).click({ timeout: 15_000 });
+      await says('An Upload');
+      await expect(finish).toBeVisible();
+      await expect(save).toHaveCount(0);
+      await page.keyboard.press('s');
+
+      await page.goto(`/saved?read=${encodeURIComponent(`${feed}#2`)}`);
+      await says('Saved By Link');
+      await page.keyboard.press('s');
+
+      await page.goto(`/saved?read=${encodeURIComponent(`${feed}#1`)}`);
+      await says('Not Saved');
+      expect(posts).toEqual([]);
+      await expect(save).toHaveText(/Save$/);
+      await page.keyboard.press('s');
+      await expect(finish).toBeVisible();
+      await expect.poll(() => posts.length).toBe(1);
+      await page.keyboard.press('s');
+      await expect(save).toHaveText(/Save$/);
+    } finally {
+      await cleanupFeedItems(feed);
+    }
+  });
+
   test('l, a name and Enter make a collection with it in', async ({
     authedPage: page,
     testUser,

@@ -83,7 +83,7 @@ These act on the article you're reading, wherever you opened it from.
 | `p`                   | pin the article to your Desk, or unpin it                                                               |
 | `-`                   | minimize it, which pins it to your Desk                                                                 |
 | `f`                   | full screen, or back (not in page view)                                                                 |
-| `s`                   | save it, if it isn't saved. From Feeds or a linkblog, press again to unsave it                          |
+| `s`                   | save it, if it isn't saved. Press again to unsave it                                                    |
 | `e`                   | done with a save, or put it back in the Queue (not when you opened it from Feeds, search or Highlights) |
 | `l`                   | put it in a collection (on a computer)                                                                  |
 | `t`                   | tag it                                                                                                  |

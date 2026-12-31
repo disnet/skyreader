@@ -1347,9 +1347,10 @@ function createSavesStore() {
             .first();
           rssBody = row?.content || null;
           const feedUrl = subscriptionsStore.getById(article.subscriptionId)?.feedUrl;
-          if (!rssBody && row?.contentTruncated && feedUrl) {
+          // No row: one opened from search, which this device no longer holds.
+          if (!rssBody && (!row || row.contentTruncated) && feedUrl) {
             storedBodyRef = {
-              ref: { id: row.id, guid: article.guid, subscriptionId: article.subscriptionId },
+              ref: { id: row?.id, guid: article.guid, subscriptionId: article.subscriptionId },
               feedUrl,
             };
           }

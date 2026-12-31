@@ -829,6 +829,20 @@ describe('savesStore.saveArticle body choice', () => {
     expect(saved.content).toBe(full);
   });
 
+  it('asks the archive for a post this device has no row for', async () => {
+    const full = words(3000);
+    loadStoredBody.mockResolvedValueOnce({ status: 'found', content: full });
+    extractArticle.mockResolvedValueOnce({ content: words(100), wordCount: 100, domain: 'x.com' });
+
+    const saved = await savesStore.saveArticle({
+      url: 'https://news.example/p/old',
+      guid: 'nl-old',
+      subscriptionId: 7,
+    });
+
+    expect(saved.content).toBe(full);
+  });
+
   it('shows the save before the out-of-row body arrives', async () => {
     const full = words(3000);
     articleRows.push({
