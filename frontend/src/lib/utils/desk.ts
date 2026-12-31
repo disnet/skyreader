@@ -25,6 +25,8 @@ export interface DeskEntry {
    * most. The rest stay until they're taken off.
    */
   loose?: boolean;
+  /** Loose because the reader unpinned it, so going on from it doesn't pin it again. */
+  unpinned?: boolean;
 }
 
 const STORAGE_PREFIX = 'skyreader-desk:';
@@ -126,16 +128,16 @@ export function layOnDesk(
   return addToDesk(kept, { ...entry, loose: true }, row, after);
 }
 
-/** Make a piece there the loose one, in place of any other. */
-export function loosenOnDesk(state: DeskState, entry: DeskEntry): DeskState {
+/** Make a piece there the loose one, in place of any other; `unpinned` if the reader said so. */
+export function loosenOnDesk(state: DeskState, entry: DeskEntry, unpinned = false): DeskState {
   const entries = state.entries
     .filter((e) => !e.loose || samePiece(e, entry))
-    .map((e) => (samePiece(e, entry) ? { ...e, loose: true } : e));
+    .map((e) => (samePiece(e, entry) ? { ...e, loose: true, ...(unpinned && { unpinned }) } : e));
   return { ...state, entries };
 }
 
 /** One put back stays: another may be loose by now. */
-export const asKept = ({ loose: _, ...entry }: DeskEntry): DeskEntry => entry;
+export const asKept = ({ loose: _, unpinned: __, ...entry }: DeskEntry): DeskEntry => entry;
 
 export function removeFromDesk(state: DeskState, key: string): DeskState {
   if (!state.entries.some((e) => e.key === key)) return state;
@@ -173,6 +175,7 @@ export function noteOpened(state: DeskState, entry: DeskEntry): DeskState {
     ...asKept(entry),
     fromArchive: state.entries[at].fromArchive,
     ...(same.every((e) => e.loose) && { loose: true }),
+    ...(same.every((e) => e.unpinned) && { unpinned: true }),
   };
   return { entries, recent };
 }
@@ -203,7 +206,8 @@ function isEntry(v: unknown): v is DeskEntry {
     Array.isArray(e.progressKeys) &&
     e.progressKeys.every((k) => typeof k === 'string') &&
     (e.fromArchive === undefined || typeof e.fromArchive === 'boolean') &&
-    (e.loose === undefined || typeof e.loose === 'boolean')
+    (e.loose === undefined || typeof e.loose === 'boolean') &&
+    (e.unpinned === undefined || typeof e.unpinned === 'boolean')
   );
 }
 

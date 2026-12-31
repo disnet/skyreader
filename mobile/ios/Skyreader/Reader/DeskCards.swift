@@ -82,6 +82,35 @@ extension Desk {
   static let tilt = -2.0
 }
 
+/// Has a piece stay on the Desk, or lets the next one opened take its place.
+struct PinButton: View {
+  let save: Save
+  let isPinned: Bool
+  let toggle: () -> Void
+
+  var body: some View {
+    Button {
+      toggle()
+      AccessibilityNotification.Announcement(
+        isPinned ? "Unpinned from your Desk" : "Pinned to your Desk"
+      ).post()
+    } label: {
+      Label(isPinned ? "Pinned" : "Pin", systemImage: isPinned ? "pin.fill" : "pin")
+        .font(.subheadline.weight(.semibold))
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        .padding(.horizontal, 14).frame(minHeight: 44).contentShape(.capsule)
+    }
+    .buttonStyle(.plain)
+    .floats(in: .capsule)
+    .accessibilityLabel(
+      isPinned
+        ? "Unpin “\(save.displayTitle)” from your Desk" : "Pin “\(save.displayTitle)” to your Desk")
+    .accessibilityInputLabels([isPinned ? "Pinned" : "Pin"])
+    .accessibilityHint(
+      isPinned ? "The next one you open takes its place" : "Or the next one you open takes its place")
+  }
+}
+
 struct DeskDots: View {
   let desk: DeskAround
 

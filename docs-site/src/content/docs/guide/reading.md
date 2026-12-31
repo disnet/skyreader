@@ -148,9 +148,9 @@ Sometimes one article sends you to another, or you're reading two pieces side by
 
 The next thing you open takes the place of the last one you were looking at. So you can look into one article after another without a pile building up. When one is worth staying with, **pin** it, and it's there until you take it off. On a computer you can tell them apart at a glance: one that isn't pinned lies at a slight angle, and the pinned ones are straight.
 
-- **Pin the one you're reading**: on a computer, press **Pin** in the page's top row, or under the piece where it lies open on Home. It then says **Pinned**, and pressing it again unpins it. On a phone, turn on **Pin to your Desk** [under **More**](#on-a-phone).
-- **Going on keeps it for you**: go straight from one article to another, by a link in it, the **+** or a piece beside it, and the one you came from is kept. So is one you minimize or move. Only going back to a list and opening something else replaces it.
-- **Find something else to read**: on a computer, press the dashed **+** at the right end of your Desk, beside your page or on Home, to see what you saved lately or search your Library. You can paste a link there too, and choose **Read now**. Choose something and it opens right there and is pinned, and so is the page you leave. In a window with little room to spare, the **+** is only on Home.
+- **Pin the one you're reading**: on a computer, press **Pin** in the page's top row, or under the piece where it lies open on Home. It then says **Pinned**, and pressing it again unpins it. On a phone, tap the strip to make the page small, then **Pin** on its corner. It works the same way.
+- **Going on keeps it for you**: go straight from one article to another, by a link in it, the **+** or a piece beside it, and the one you came from is kept. So is one you minimize or move. One you've unpinned stays unpinned as you move along your Desk. Going back to a list and opening something else replaces the one that isn't pinned, and so does unpinning another: there's only ever one.
+- **Find something else to read**: on a computer, press the dashed **+** at the right end of your Desk, beside your page or on Home, to see what you saved lately or search your Library. You can paste a link there too, and choose **Read now**. Choose something and it opens right there and is pinned, and so is the page you leave, unless you'd unpinned it. In a window with little room to spare, the **+** is only on Home.
 - **Put a link on the Desk**: tap a link in an article and choose **Add to Desk** to line up the page it goes to, right after the article it's in. If you haven't saved it yet, it's saved to your Queue first.
 - **Switch**: the other pieces stand either side of your page. Choose one and it opens where it is, while the page you leave closes. They stay in the same order, so each is where you last saw it. A new article you open comes in at the left, and a link's goes next to the article it's in. Or choose **Desk** from the **⋯** menu and pick one there. On a phone, [swipe](#the-desk-on-a-phone).
 - **Put them in your own order**: on a computer, drag a piece standing beside your page to where you want it. You can drag the page you're reading too, by the title in its top row. From the keyboard, go to a piece with **Tab** and press **Shift ←** or **Shift →**. Home shows your Desk in the same order.
@@ -171,7 +171,7 @@ On a phone, the Desk sits to either side of the article you're reading. Tap the 
 - **Follow a link**: tap a link and choose **Open in Skyreader**, or **Save and open** if you haven't saved it. The linked article opens beside the one you're reading, which is kept. The linked one isn't pinned until you pin it or go on from it.
 - **Finish as you go**: when you choose **Done** for a piece that's on your Desk, the next one takes its place. **Undo** puts it back.
 
-If you'd rather not swipe, **Switch to another piece** under **More** lists everything on your Desk, and that's where you take pieces off.
+If you'd rather not swipe, **Switch to another piece** under **More** lists everything on your Desk, and you can take pieces off there too.
 
 ### On a computer
 

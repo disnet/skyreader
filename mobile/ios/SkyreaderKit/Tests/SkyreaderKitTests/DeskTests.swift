@@ -74,6 +74,28 @@ final class DeskTests: XCTestCase {
     XCTAssertEqual(lie(desk), ["z"])
   }
 
+  func testGoingOnKeepsOneUnlessItWasUnpinned() {
+    var desk = Desk()
+    desk.put("k")
+    desk.lay("a")
+    desk.goOn(from: "a")
+    XCTAssertEqual(lie(desk), ["a", "k"])
+    desk.loosen("a")
+    desk.goOn(from: "a")
+    XCTAssertEqual(lie(desk), ["~a", "k"])
+    XCTAssertFalse(desk.isOnlyLookedInto("a"))
+    // A link's new page would take its place, so that keeps it.
+    var other = desk
+    other.lay("l", after: "a")
+    XCTAssertEqual(lie(other), ["a", "~l", "k"])
+    // Taken off and opened again, it's as any other.
+    desk.take("a")
+    desk.lay("a")
+    XCTAssertTrue(desk.isOnlyLookedInto("a"))
+    desk.goOn(from: "a")
+    XCTAssertEqual(lie(desk), ["a", "k"])
+  }
+
   func testOneFromBeforeThereWasALooseOneIsAllKept() async throws {
     let old = #"{"pieces": ["a", "b"], "staying": ["b"], "awaited": []}"#
     let desk = try JSONDecoder().decode(Desk.self, from: Data(old.utf8))

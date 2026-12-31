@@ -57,7 +57,8 @@ export function setDone(
     const { entry, at } = place;
     deskStore.place(entry, at);
     // As it was, unless another is loose by now.
-    if (entry.loose && !deskStore.entries.some((e) => e.loose)) deskStore.loosen(entry);
+    if (entry.loose && !deskStore.entries.some((e) => e.loose))
+      deskStore.loosen(entry, entry.unpinned);
   };
   toastStore.update(
     id,

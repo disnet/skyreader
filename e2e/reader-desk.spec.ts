@@ -418,6 +418,72 @@ test('one only looked into goes back to its list when archived', async ({
   await expect.poll(loose).toEqual([NAMES[2]]);
 });
 
+test('the small page has a pin, and an unpinned piece stays so along the Desk', async ({
+  authedPage: page,
+  testUser,
+}) => {
+  await seed(testUser);
+  const desk = () =>
+    page.evaluate(
+      (key) =>
+        JSON.parse(localStorage.getItem(key)!).entries.map(
+          (e: { title: string; loose?: boolean }) => `${e.loose ? '~' : ''}${e.title}`
+        ),
+      `skyreader-desk:${testUser.did}`
+    );
+  const pin = page.getByRole('button', { name: 'Pin', exact: true });
+  const unpin = page.getByRole('button', { name: 'Pinned', exact: true });
+  await open(page, NAMES[0]);
+  await choose(page, NAMES[1]);
+  await expect(pin.or(unpin)).toHaveCount(0);
+  await stepBack(page);
+  await expect(unpin).toBeVisible();
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/pinned.png` });
+  await unpin.tap();
+  await expect.poll(desk).toEqual([NAMES[0], `~${NAMES[1]}`]);
+  await expect(pin).toBeVisible();
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/unpinned.png` });
+
+  // A swipe that begins on it goes along the Desk, and doesn't pin.
+  const at = (await pin.boundingBox())!;
+  await drag(page, [at.x + 20, at.y + 20], [at.x + 200, at.y + 20]);
+  await expect(title(page)).toHaveText(NAMES[0]);
+  await settled(page);
+  expect(await desk()).toEqual([NAMES[0], `~${NAMES[1]}`]);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/beside.png` });
+
+  // There's one loose place: unpinning another takes it, and says so.
+  await unpin.tap();
+  await expect.poll(desk).toEqual([`~${NAMES[0]}`]);
+  await expect(page.getByText(`Took “${NAMES[1]}” off your Desk`)).toBeVisible();
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(desk).toEqual([`~${NAMES[0]}`, NAMES[1]]);
+  await pin.tap();
+  await expect.poll(desk).toEqual([NAMES[0], NAMES[1]]);
+
+  // The next one opened takes the place of the one unpinned.
+  await card(page, NAMES[1]).tap({ position: { x: 20, y: 200 } });
+  await expect(title(page)).toHaveText(NAMES[1]);
+  await settled(page);
+  await reading(page);
+  await stepBack(page);
+  await unpin.tap();
+  await page.goBack();
+  await page.locator('.bookmark-title', { hasText: NAMES[2] }).click();
+  await expect.poll(desk).toEqual([`~${NAMES[2]}`, NAMES[0]]);
+  await settled(page);
+  await stepBack(page);
+  await pin.tap();
+  await expect.poll(desk).toEqual([NAMES[2], NAMES[0]]);
+
+  // One unpinned was on the Desk: done with it, by a flick from its pin too, the next comes in.
+  await unpin.tap();
+  await expect(pin).toBeVisible();
+  const foot = (await pin.boundingBox())!;
+  await drag(page, [foot.x + 20, foot.y + 20], [foot.x + 20, foot.y - 180]);
+  await expect(title(page)).toHaveText(NAMES[0]);
+});
+
 test('leaving on the way to another piece closes the reader', async ({
   authedPage: page,
   testUser,
