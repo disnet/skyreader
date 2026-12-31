@@ -161,7 +161,7 @@ function getItemDate(item: FeedDisplayItem): number {
 }
 
 /** The item's own link, for the url-keyed lookups a save can be found under. */
-function itemUrl(item: FeedDisplayItem): string | null {
+export function itemUrl(item: FeedDisplayItem): string | null {
   if (item.type === 'saved') return item.item.url || null;
   if (item.type === 'article') return item.item.url || null;
   return item.item.canonicalUrl || item.item.path || null;

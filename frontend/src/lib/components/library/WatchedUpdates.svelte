@@ -5,6 +5,7 @@
   // Bluesky or noted it on margin.at, which paper cited it. A tile stays until
   // the reader marks it seen, here or all at once. New connections keep their
   // own lane (NewConnections.svelte), since they reach every save.
+  import { savedItemDisplayKey } from '$lib/utils/dailyMagazine';
   import { tick } from 'svelte';
   import Icon from '$lib/components/Icon.svelte';
   import { newDesign } from '$lib/stores/newDesign.svelte';
@@ -67,7 +68,12 @@
 </script>
 
 {#snippet title(vm: LaneCardVM, save: SavedItem)}
-  <button class="save" data-tile-title onclick={() => onOpen(save)}>
+  <button
+    class="save"
+    data-tile-title
+    data-step={savedItemDisplayKey(save)}
+    onclick={() => onOpen(save)}
+  >
     {#if save.url && isArticle(save)}
       <img class="favicon" src={getFaviconUrl(save.url)} alt="" loading="lazy" />
     {/if}

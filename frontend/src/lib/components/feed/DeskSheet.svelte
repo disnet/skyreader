@@ -81,6 +81,7 @@
   type="button"
   class="sheet"
   data-lies={pieceKey}
+  data-step={pieceKey}
   aria-label={`Read “${title}”`}
   onclick={onOpen}
 >

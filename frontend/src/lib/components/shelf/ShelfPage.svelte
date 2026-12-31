@@ -79,6 +79,7 @@
   import { notificationsStore } from '$lib/stores/notifications.svelte';
   import { mobileStore } from '$lib/stores/mediaQuery.svelte';
   import { useScrollDirection } from '$lib/hooks/useScrollDirection.svelte';
+  import { usePieceKeys } from '$lib/hooks/usePieceKeys.svelte';
   import { useReaderStack } from '$lib/hooks/useReaderStack.svelte';
   import { useSharedCollection } from '$lib/hooks/useSharedCollection.svelte';
   import { savedItemLabelKeys } from '$lib/utils/savedPile';
@@ -105,6 +106,7 @@
     pieceKey,
     readCountLabel,
   } from '$lib/utils/sharedCollection';
+  import { savedItemDisplayKey } from '$lib/utils/dailyMagazine';
   import { urlKey } from '$lib/utils/urlKey';
   import type { RoomItem, SavedItem, ShelfCollection } from '$lib/types';
   import { shelfLinkLabel } from '$lib/types';
@@ -532,6 +534,18 @@
     if (entry.shared && done) finishPiece(entry.shared, entry.save.rkey ? entry.save : undefined);
     else setDone(displayItemFor(entry.save), done, { fly: false });
   }
+
+  usePieceKeys({
+    page: () => openId,
+    acts: () => !selecting,
+    finish: (key) => {
+      const entry = entries.find((e) => savedItemDisplayKey(e.save) === key);
+      if (!entry) return;
+      const done = isEntryDone(entry);
+      // What isn't theirs is only counted, and that stands.
+      if (entry.save.rkey || (counted && !done)) setEntryDone(entry, !done);
+    },
+  });
 
   /** What the reader is told of a piece of the open shared collection. */
   function readingShared(item: FeedDisplayItem) {
@@ -1345,7 +1359,7 @@
       <h2 class="section-label">Collections</h2>
       <div class="found">
         {#each foundCollections as c (c.id)}
-          <button onclick={() => turnTo(c.id)}>
+          <button data-step="" onclick={() => turnTo(c.id)}>
             {c.name} <span>{c.count}</span>
           </button>
         {/each}

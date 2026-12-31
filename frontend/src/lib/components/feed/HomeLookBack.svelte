@@ -98,6 +98,7 @@
               <svelte:element
                 this={live && !live.source.displayItem && !live.source.url ? 'div' : 'button'}
                 class="passage"
+                data-step=""
                 role={null}
                 onclick={() => live && onOpenSource?.(live.source)}
               >
@@ -140,7 +141,12 @@
         onpointerenter={() => onHover?.(back)}
         onfocusin={() => onHover?.(back)}
       >
-        <button class="piece" data-lies={back.key} onclick={() => onOpen(back)}>
+        <button
+          class="piece"
+          data-lies={back.key}
+          data-step={back.key}
+          onclick={() => onOpen(back)}
+        >
           {#if picture}
             <span class="top">
               <img src={picture} alt="" loading="lazy" onerror={() => (brokenPicture = picture)} />

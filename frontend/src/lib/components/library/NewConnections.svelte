@@ -10,6 +10,7 @@
   // end, not their own save's discussion. So each connection's far end is a link
   // that opens the reader's usual link menu (open, save, collect), and the save's
   // title goes back to reading it, at the reader's place.
+  import { savedItemDisplayKey } from '$lib/utils/dailyMagazine';
   import { tick, untrack } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';
   import Icon from '$lib/components/Icon.svelte';
@@ -202,7 +203,12 @@
 </script>
 
 {#snippet title(vm: LaneCardVM, save: SavedItem)}
-  <button class="save" data-tile-title onclick={() => onOpen(save)}>
+  <button
+    class="save"
+    data-tile-title
+    data-step={savedItemDisplayKey(save)}
+    onclick={() => onOpen(save)}
+  >
     {#if save.url && isArticle(save)}
       <img class="favicon" src={getFaviconUrl(save.url)} alt="" loading="lazy" />
     {/if}

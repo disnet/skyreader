@@ -71,6 +71,7 @@
   class:read
   data-density={density}
   data-lies={pieceKey}
+  data-step={pieceKey ?? ''}
   onclick={() => onOpen?.()}
   onmouseenter={() => onHover?.()}
 >
@@ -391,6 +392,10 @@
     border-radius: 14px;
     background: var(--color-bg);
     box-shadow: var(--shadow-ground);
+  }
+
+  :global(html.new-design .lies-on-ground) .lane-card {
+    scroll-margin-inline: 1rem;
   }
 
   :global(html.new-design .lies-on-ground) .lane-card:focus-visible {

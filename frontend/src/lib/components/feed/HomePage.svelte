@@ -125,6 +125,7 @@
   import { notificationsStore } from '$lib/stores/notifications.svelte';
   import { mobileStore } from '$lib/stores/mediaQuery.svelte';
   import { useHighlightPiece } from '$lib/hooks/useHighlightPiece.svelte';
+  import { usePieceKeys } from '$lib/hooks/usePieceKeys.svelte';
   import { useReaderStack } from '$lib/hooks/useReaderStack.svelte';
   import { useScrollDirection } from '$lib/hooks/useScrollDirection.svelte';
   import { getFaviconUrl } from '$lib/utils/favicon';
@@ -1097,6 +1098,7 @@
 
   // --- Reader stack (shared with the saved list) ---
   const reader = useReaderStack();
+  usePieceKeys();
   const highlightPiece = useHighlightPiece(reader);
   let readerItem = $derived(reader.readerItem);
 
