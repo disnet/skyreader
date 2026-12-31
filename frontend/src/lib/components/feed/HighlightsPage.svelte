@@ -198,11 +198,16 @@
   // Tags are a row of chips on the ground, so a long list waits behind the last one.
   const TAGS_COLLAPSED = 8;
   let showAllTags = $state(false);
-  let chipTags = $derived(
-    showAllTags || !newDesign.active
+  let chipTags = $derived.by((): { tag: string }[] => {
+    if (!newDesign.active) return facets.tags;
+    const shown = showAllTags
       ? facets.tags
-      : facets.tags.filter(({ tag }, i) => i < TAGS_COLLAPSED || isTagFilter(tag))
-  );
+      : facets.tags.filter(({ tag }, i) => i < TAGS_COLLAPSED || isTagFilter(tag));
+    // Its last highlight may have lost the tag that's on: the chip is the way out.
+    if (filter.tag && !shown.some(({ tag }) => isTagFilter(tag)))
+      return [...shown, { tag: filter.tag }];
+    return shown;
+  });
 
   let showAllSources = $state(false);
   let railSources = $derived(
@@ -335,6 +340,10 @@
 
   // The highlight a piece was opened at, for the reader to go to.
   let headedTo = $state<{ key: string; highlight: string } | null>(null);
+  // Only that once: Forward goes back to where the reader was.
+  $effect(() => {
+    if (!readerItem) headedTo = null;
+  });
 
   function openSource(source: HighlightSourceInfo, highlight?: string) {
     if (source.displayItem) {
@@ -414,7 +423,7 @@
 
   // A pinned card has room for the pin and this menu only, so its menu also
   // carries Tag and Note, anchored on the card itself. A whole passage's has everything,
-  // since its other buttons wait for a pointer.
+  // since its other buttons wait for a pointer, and is their anchor.
   function moreItems(row: HighlightLibraryRow, card: boolean, whole = false) {
     const items = [];
     if (whole) {
@@ -427,7 +436,9 @@
     if (card || whole) {
       const cardEl = () =>
         document.querySelector<HTMLElement>(
-          `[${card ? 'data-pinned-card' : 'data-passage'}="${CSS.escape(row.id)}"]`
+          card
+            ? `[data-pinned-card="${CSS.escape(row.id)}"]`
+            : `[data-passage="${CSS.escape(row.id)}"] > .more button`
         );
       items.push({
         label: 'Tag',
@@ -656,16 +667,24 @@
   {/if}
 {/snippet}
 
+{#snippet words(row: HighlightLibraryRow)}
+  <span class="quote" class:cut={isCut(row)}><mark>{row.text}</mark></span>
+{/snippet}
+
 <!-- A passage in the wide new design: there to read, and it opens its piece at it. -->
 {#snippet passage(row: HighlightLibraryRow)}
   <li class="highlight-row passage" data-passage={row.id}>
-    <button
-      class="passage-quote"
-      title="Open the article here"
-      onclick={() => openSource(row.source, row.id)}
-    >
-      <span class="quote" class:cut={isCut(row)}><mark>{row.text}</mark></span>
-    </button>
+    {#if row.source.displayItem || row.source.url}
+      <button
+        class="passage-quote"
+        title={row.source.displayItem ? 'Open the article here' : 'Open the website'}
+        onclick={() => openSource(row.source, row.id)}
+      >
+        {@render words(row)}
+      </button>
+    {:else}
+      {@render words(row)}
+    {/if}
     {#if row.text.length > LONG_PASSAGE}
       <button
         class="show-more"
@@ -678,10 +697,15 @@
     {#if row.note}
       <p class="row-note">{row.note}</p>
     {/if}
-    {#if row.tags.length > 0 || row.reading || REVIEW_INTENT_BADGE[row.intent]}
+    {#if row.tags.length > 0 || row.reading || row.isMargin || REVIEW_INTENT_BADGE[row.intent]}
       <div class="passage-foot">
         {@render tagChips(row)}
         {@render flags(row)}
+        {#if row.isMargin}
+          <span class="flag" title="Published on Margin">
+            <Icon name="margin" size={12} /> On Margin
+          </span>
+        {/if}
       </div>
     {/if}
     <span class="quick">
@@ -901,7 +925,7 @@
                 class="chip"
                 class:active={filter.tag?.toLowerCase() === tag.toLowerCase()}
                 aria-pressed={filter.tag?.toLowerCase() === tag.toLowerCase()}
-                onclick={() => toggleTagFilter(tag)}>#{tag}</button
+                onclick={() => toggleTagFilter(tag)}><span class="active-filter-label">#{tag}</span></button
               >
             {/each}
             {#if newDesign.active && facets.tags.length > TAGS_COLLAPSED}
@@ -916,7 +940,12 @@
           </div>
         </div>
 
-        {#if !newDesign.active}
+        {#if newDesign.active}
+          <p class="sr-only" role="status">
+            {matches.length}
+            {matches.length === 1 ? 'highlight' : 'highlights'}
+          </p>
+        {:else}
           <div class="results-bar">
             <span class="result-count">
               {matches.length}
@@ -978,7 +1007,7 @@
             <ul class="pinned-grid">
               {#each pinned as row (row.id)}
                 <li class="pinned-card" data-pinned-card={row.id}>
-                  <button class="pinned-quote" onclick={() => openSource(row.source, row.id)}>
+                  <button class="pinned-quote" onclick={() => openSource(row.source, newDesign.active ? row.id : undefined)}>
                     <mark>{row.text}</mark>
                   </button>
                   {#if row.note}
@@ -1841,8 +1870,17 @@
     flex-wrap: wrap;
     gap: 0.25rem 0.5rem;
     margin-top: 0.375rem;
+    /* Tags stay out from under the buttons that come up. */
+    padding-right: 5rem;
     font-size: var(--text-xs);
     color: var(--color-text-secondary);
+  }
+
+  .passage-foot .tag-chip {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .passage > .more {
@@ -1870,7 +1908,7 @@
   }
 
   .passage:hover .quick,
-  .quick:focus-within {
+  .quick:has(:focus-visible) {
     opacity: 1;
     pointer-events: auto;
   }

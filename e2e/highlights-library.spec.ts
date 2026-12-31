@@ -283,6 +283,14 @@ test.describe('highlights library', () => {
     await expect(authedPage.locator('.reader-body p', { hasText: text(45) })).toBeInViewport({
       timeout: 10_000,
     });
+
+    // Only that once: closed and gone Forward to, it's where the reader left it.
+    await authedPage.goBack();
+    await expect(authedPage.locator('.reader-body')).toHaveCount(0);
+    await authedPage.goForward();
+    await expect(authedPage.locator('.reader-body')).toBeVisible();
+    await authedPage.waitForTimeout(1500);
+    await expect(authedPage.locator('.highlight-popover')).toHaveCount(0);
   });
 
   test('a pin and a new tag survive a reload', async ({ authedPage, testUser }) => {
@@ -327,6 +335,43 @@ test.describe('highlights library', () => {
       .click();
     await expect(authedPage.locator('.highlight-list .passage')).toHaveCount(1);
     await expect(authedPage.locator('.highlight-list')).toContainText('argue with');
+  });
+
+  test('a filtered tag that is gone can still be cleared, and what is public says so', async ({
+    authedPage,
+    testUser,
+  }) => {
+    await seedItemLabel(testUser, {
+      itemKey: 'lib-gone',
+      itemType: 'article',
+      label: 'highlights',
+      props: JSON.stringify({
+        highlights: [
+          {
+            id: 'hl-gone',
+            selector: { type: 'TextQuoteSelector', exact: 'Its article is not here any more.' },
+            createdAt: Date.now(),
+            tags: ['fleeting'],
+            marginUri: `at://${testUser.did}/at.margin.note/3kgone`,
+            marginRkey: '3kgone',
+          },
+        ],
+      }),
+    });
+    await authedPage.goto('/highlights');
+    const passage = authedPage.locator('.passage');
+    await expect(passage).toContainText('On Margin', { timeout: 15_000 });
+    // With nothing to open, its words aren't a button.
+    await expect(passage.getByRole('button', { name: 'Its article is not' })).toHaveCount(0);
+
+    const chips = authedPage.getByRole('group', { name: 'Filter highlights' });
+    await chips.getByRole('button', { name: '#fleeting' }).click();
+    await passage.getByRole('button', { name: 'More' }).click();
+    await authedPage.getByRole('menuitem', { name: 'Tag' }).click();
+    await authedPage.getByRole('textbox', { name: 'Tag name' }).press('Backspace');
+    await expect(passage).toHaveCount(0);
+    await chips.getByRole('button', { name: '#fleeting' }).click();
+    await expect(passage).toHaveCount(1);
   });
 
   // Each device used to send the item's whole list, so the second to reconnect undid
