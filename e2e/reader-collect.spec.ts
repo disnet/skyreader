@@ -1,0 +1,127 @@
+import type { Page } from '@playwright/test';
+import { test, expect } from './fixtures';
+import { seedSavedArticle, seedShelfCollection, type TestUser } from './seed';
+
+/**
+ * Putting the open article in a collection: the line under its title says what it's in,
+ * follows into the short row, and opens a picker that `l` opens too. (That an unsaved
+ * piece is saved by the first tick is in QuickCollect.component.test.ts.)
+ */
+
+const TITLE = 'A Piece To File';
+const reader = (page: Page) => page.locator('.reader-overlay');
+const row = (page: Page) => reader(page).locator('.reader-header');
+const header = (page: Page) => reader(page).locator('.reader-article-header');
+const picker = (page: Page) => page.getByRole('dialog', { name: 'Collections' });
+const field = (page: Page) => page.getByRole('combobox', { name: 'Find or make a collection' });
+const filed = (page: Page) =>
+  page.waitForResponse((r) => r.url().includes('/items') && r.request().method() === 'POST');
+
+async function open(page: Page, user: TestUser) {
+  await seedShelfCollection(user, { id: '3readercoll001', name: 'Field notes', position: 0 });
+  await seedShelfCollection(user, { id: '3readercoll002', name: 'Course', position: 1 });
+  await seedSavedArticle(user, {
+    url: 'https://example.com/file-me',
+    title: TITLE,
+    domain: 'example.com',
+    contentType: 'article',
+    content: Array.from({ length: 40 }, (_, i) => `<p>Paragraph ${i} of the piece.</p>`).join(''),
+    wordCount: 700,
+  });
+  await page.goto('/saved');
+  await page.locator('.bookmark-title', { hasText: TITLE }).click({ timeout: 15_000 });
+  await expect(reader(page).getByText('Paragraph 39 of')).toBeAttached({ timeout: 15_000 });
+}
+
+test.describe('in the new design', () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test('the line under the title files it, and says where', async ({
+    authedPage: page,
+    testUser,
+  }) => {
+    await open(page, testUser);
+    await header(page).getByRole('button', { name: 'Add to a collection' }).click();
+    await expect(field(page)).toBeFocused();
+    const done = filed(page);
+    await picker(page)
+      .getByRole('option', { name: /Course/ })
+      .click();
+    expect((await done).status()).toBe(200);
+    await expect(picker(page)).toBeVisible();
+    await expect(header(page).getByRole('button', { name: 'In Course' })).toBeVisible();
+
+    // Escape puts away the picker, not the reader.
+    await page.keyboard.press('Escape');
+    await expect(picker(page)).toHaveCount(0);
+    await expect(header(page).getByRole('button', { name: 'In Course' })).toBeFocused();
+    await expect(reader(page)).toBeVisible();
+
+    // Kept, and said in the row once the title has gone.
+    await page.reload();
+    await expect(header(page).getByRole('button', { name: 'In Course' })).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(row(page).getByRole('button', { name: 'In Course' })).toHaveCount(0);
+    await reader(page)
+      .getByText('Paragraph 30 of')
+      .evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await row(page).getByRole('button', { name: 'In Course' }).click();
+    await expect(picker(page).getByRole('option', { name: /Course/ })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    await expect(picker(page)).toBeInViewport({ ratio: 1 });
+  });
+
+  test('l, a name and Enter make a collection with it in', async ({
+    authedPage: page,
+    testUser,
+  }) => {
+    await open(page, testUser);
+    await page.keyboard.press('l');
+    await expect(field(page)).toBeFocused();
+    // Letters the reader has keys for are only typed.
+    await page.keyboard.type('Tech');
+    const done = filed(page);
+    await page.keyboard.press('Enter');
+    expect((await done).status()).toBe(200);
+    await expect(picker(page)).toHaveCount(0);
+    await expect(header(page).getByRole('button', { name: 'In Tech' })).toBeFocused();
+
+    // Further down, where the row has slipped away, it comes back with the picker under it.
+    await reader(page)
+      .getByText('Paragraph 30 of')
+      .evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await expect(row(page)).toHaveClass(/hidden/);
+    await page.keyboard.press('l');
+    const says = row(page).getByRole('button', { name: 'In Tech' });
+    await expect(says).toBeInViewport({ ratio: 1 });
+    await expect
+      .poll(async () => {
+        const from = (await says.boundingBox())!;
+        return Math.round((await picker(page).boundingBox())!.y - from.y - from.height);
+      })
+      .toBe(6);
+    await page.keyboard.type('fie');
+    await page.keyboard.press('Enter');
+    await expect(row(page).getByRole('button', { name: 'In Field notes, Tech' })).toBeVisible();
+  });
+});
+
+test.describe('in the old design', () => {
+  test.use({ oldDesign: true, viewport: { width: 1440, height: 900 } });
+
+  test('l opens the same picker, and the page says nothing new', async ({
+    authedPage: page,
+    testUser,
+  }) => {
+    await open(page, testUser);
+    await expect(header(page).getByRole('button', { name: /collection/ })).toHaveCount(0);
+    await page.keyboard.press('l');
+    const done = filed(page);
+    await page.keyboard.press('Enter');
+    expect((await done).status()).toBe(200);
+    await expect(reader(page)).toBeVisible();
+  });
+});

@@ -34,7 +34,7 @@
 
   // The panel closed before the save landed: carry its picks over to the row
   // when it arrives, so a tick made while saving is never lost.
-  function fileWhenLanded(key: string, more: LandingPicks) {
+  export function fileWhenLanded(key: string, more: LandingPicks) {
     const prior = takeWaiting(key);
     const picks: LandingPicks = prior
       ? {

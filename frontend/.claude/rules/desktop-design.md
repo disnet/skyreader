@@ -126,6 +126,9 @@ notes use the `gloss` layout.
 `SavedReader`'s bar is a short row in the new design (`short`, which is `newDesign.active`): back, close, the
 list of contents and highlights, full screen, `mainAction`, and ⋯ (`menuItems`, drawn by `ShareMenu`
 with submenus). A new action goes in ⋯, or at the end of the piece (`ReaderEnd`), not in the row.
+Which collections the piece is in ends the line under its title (`collectButton`), and stands beside the title in the row
+once that has scrolled away. It opens `shelf/QuickCollect`, as `l` does in both designs. Looking saves nothing; the first tick
+saves the piece. "Used last" is read from when each collection was last added to, so nothing keeps it.
 Full screen belongs to `ReaderPages` (`at.full`, `at.setFull`): `body.reader-full` hides the places
 bar, and the page stands alone in the middle (`fullLayout`). It's never the browser's own full screen, and
 what covers the window already (pages, a book) has none. The old design and phones keep theirs.

@@ -134,6 +134,7 @@
   import Marginalia, { MIN_MARGIN_ROOM } from '$lib/components/feed/Marginalia.svelte';
   import { installMarginaliaInk } from '$lib/utils/marginaliaInk';
   import CollectionMagazine from '$lib/components/feed/CollectionMagazine.svelte';
+  import QuickCollect from '$lib/components/shelf/QuickCollect.svelte';
   import SaveToLibraryPanel from '$lib/components/shelf/SaveToLibraryPanel.svelte';
   import PagedView, { type PagedController } from '$lib/components/feed/PagedView.svelte';
   import { debouncedWrite, lastIndexOnOrBefore, paragraphCache } from '$lib/utils/pagedProgress';
@@ -1061,12 +1062,41 @@
     focusControl: () => (saveAnchorEl ?? saveBtnEl)?.focus(),
   });
 
+  // Which of the reader's collections it's in, or could be: said under the title and,
+  // once that has scrolled away, in the short row. Not for an edition, which has a look
+  // of its own. On a phone the strip says it.
+  let canCollect = $derived(
+    Boolean(auth.user) &&
+      !mobileStore.isMobile &&
+      !collection &&
+      Boolean(comeBackSave || onToggleSave)
+  );
+  let collectedIn = $derived.by(() => {
+    if (!comeBackSave) return '';
+    const ids = shelfStore.collectionIdsFor(comeBackSave);
+    return shelfStore.collections
+      .filter((c) => ids.includes(c.id))
+      .map((c) => c.name)
+      .join(', ');
+  });
+  let collectBtnEl = $state<HTMLButtonElement | undefined>(undefined);
+  let collectBarBtnEl = $state<HTMLButtonElement | undefined>(undefined);
+  let collectAnchorEl = $state<HTMLElement | undefined>(undefined);
+  function toggleCollect(from: HTMLElement | undefined) {
+    savePanel.close();
+    controlsVisible = true;
+    collectAnchorEl = collectAnchorEl ? undefined : from;
+  }
+
   // A new article (the reader stack moves in place), or the bar switching
   // between desktop and phone: the panel belonged to the old one.
   $effect(() => {
     void itemKey;
     void mobileStore.isMobile;
-    untrack(() => savePanel.reset());
+    untrack(() => {
+      savePanel.reset();
+      collectAnchorEl = undefined;
+    });
   });
 
   // ── Share from the reader chrome ────────────────────────────────────────────
@@ -1676,6 +1706,7 @@
 
   // The new desktop design's bar: four things, whatever the page.
   let short = $derived(newDesign.active);
+  let saysCollections = $derived(short && canCollect && shelfStore.ready);
   let hasInside = $derived(hasToc || articleHighlights.length > 0);
   let insideLabel = $derived(
     !hasToc ? 'Highlights' : articleHighlights.length > 0 ? 'Contents and highlights' : 'Contents'
@@ -2125,6 +2156,10 @@
       e.preventDefault();
       e.stopPropagation();
       savePanel.toggle();
+    } else if (e.key === 'l' && noMod && canCollect) {
+      e.preventDefault();
+      e.stopPropagation();
+      toggleCollect(collectBarBtnEl ?? collectBtnEl ?? saveBtnEl ?? overflowRef ?? undefined);
     } else if (e.key === 'c' && noMod && hasToc) {
       e.preventDefault();
       e.stopPropagation();
@@ -3091,10 +3126,8 @@
         detail: publishedAt ? formatRelativeDate(publishedAt).replace(/^just | ago$/, '') : '',
       };
     }
-    const ids = shelfStore.collectionIdsFor(save);
-    const names = shelfStore.collections.filter((c) => ids.includes(c.id)).map((c) => c.name);
     return {
-      label: names.join(', ') || 'Add to a collection',
+      label: collectedIn || 'Add to a collection',
       icon: 'folder',
       detail: minutesLeft,
     };
@@ -3421,12 +3454,38 @@
   />
 {/snippet}
 
+<!-- Where it's filed, and the way to file it. -->
+{#snippet collectButton(inBar: boolean)}
+  <button
+    type="button"
+    class="collect"
+    class:in-bar={inBar}
+    class:filed={collectedIn}
+    aria-haspopup="dialog"
+    aria-expanded={Boolean(collectAnchorEl)}
+    aria-label={collectedIn ? `In ${collectedIn}` : undefined}
+    title={collectedIn ? `In ${collectedIn} (l)` : 'Add to a collection (l)'}
+    onclick={(e) => toggleCollect(e.currentTarget)}
+    {@attach (el) => {
+      if (inBar) collectBarBtnEl = el as HTMLButtonElement;
+      else collectBtnEl = el as HTMLButtonElement;
+      return () => {
+        if (inBar) collectBarBtnEl = undefined;
+        else collectBtnEl = undefined;
+      };
+    }}
+  >
+    <Icon name={collectedIn ? 'folder' : 'folder-plus'} size={14} />
+    <span>{collectedIn || 'Add to a collection'}</span>
+  </button>
+{/snippet}
+
 {#snippet barTitle()}
   <!-- Takes over from the article's H1 once that scrolls away. Decorative:
            the heading itself is the accessible name for the article. -->
   <div class="reader-bar-title" class:visible={titleVisible} aria-hidden="true">
     <span class="reader-bar-title-text">{title}</span>
-    {#if sourceLabel}
+    {#if sourceLabel && !saysCollections}
       <span class="reader-bar-title-source">{sourceLabel}</span>
     {/if}
   </div>
@@ -3576,6 +3635,7 @@
         {:else}
           {@render barTitle()}
         {/if}
+        {#if saysCollections && titleVisible}{@render collectButton(true)}{/if}
 
         <div class="reader-actions-right">
           {#if laysDown && canLie}
@@ -3935,6 +3995,16 @@
     />
   {/if}
 
+  {#if collectAnchorEl && canCollect}
+    <QuickCollect
+      save={comeBackSave}
+      onSave={!isSaved ? onToggleSave : undefined}
+      landingKey={itemKey || itemUrl}
+      anchorEl={collectAnchorEl}
+      onClose={() => (collectAnchorEl = undefined)}
+    />
+  {/if}
+
   {#if savePanel.open && !mobileStore.isMobile}
     <SaveToLibraryPanel
       save={shelfSave}
@@ -4014,6 +4084,7 @@
           publishedAt,
           minutes: isFailedSaveBody(displayContent) ? null : readTimeMinutes,
           followable: followableSave,
+          collects: saysCollections,
         })}
         {#if rereading}
           <p class="reader-reading">
@@ -4262,6 +4333,7 @@
   followable: SavedItem | null;
   /** On a card. */
   still?: boolean;
+  collects?: boolean;
 })}
   {@const feed = of.sub?.customTitle || of.sub?.title}
   <div class="reader-meta">
@@ -4289,6 +4361,7 @@
         authorName={of.followable.author ?? ''}
       />
     {/if}
+    {#if of.collects}{@render collectButton(false)}{/if}
   </div>
 {/snippet}
 
@@ -5164,6 +5237,54 @@
     gap: 0.5rem;
     font-size: var(--text-sm);
     color: var(--color-text-secondary);
+  }
+
+  .collect {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    min-width: 0;
+    max-width: 100%;
+    /* No taller than the line it ends. */
+    margin: -0.25rem 0;
+    padding: 0.25rem 0.4rem;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--color-text-secondary);
+    font: inherit;
+    font-size: var(--text-sm);
+    cursor: pointer;
+  }
+
+  .collect :global(svg) {
+    flex-shrink: 0;
+  }
+
+  .collect span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .collect.in-bar {
+    flex: 0 1 auto;
+    max-width: 40%;
+    margin: 0;
+  }
+
+  .collect:hover,
+  .collect[aria-expanded='true'] {
+    background: color-mix(in srgb, currentColor 8%, transparent);
+    color: var(--color-text);
+  }
+
+  .collect.filed {
+    color: var(--color-primary);
+  }
+
+  .collect:focus-visible {
+    outline: 2px solid var(--color-primary);
   }
 
   .reader-favicon {

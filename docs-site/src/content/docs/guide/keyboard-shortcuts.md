@@ -55,6 +55,7 @@ On a computer, most of Skyreader works from the keyboard. Press `?` anywhere to 
 | --------------------- | ---------------------------------------------------------------- |
 | `f`                   | full screen, or back (on a computer, not in page view)           |
 | `c`                   | fold the article down to its **Contents**, or back               |
+| `l`                   | put the article in a collection (on a computer)                  |
 | `Shift H`             | fold the article down to its **Highlights**, or back             |
 | `-`                   | minimize the article, pinning it to your Desk (on a computer)    |
 | `` ` ``               | flip to the piece you had open before this one (see **Desk**)    |
