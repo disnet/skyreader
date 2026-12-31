@@ -12,6 +12,7 @@ struct HomeDesk: View {
   let loose: String?
   @Bindable var home: HomeReading
   @Environment(LibraryModel.self) private var model
+  @Environment(LibraryPrompts.self) private var prompts
   @Environment(\.dynamicTypeSize) private var typeSize
   @Environment(\.accessibilityReduceMotion) private var reducesMotion
 
@@ -58,25 +59,35 @@ struct HomeDesk: View {
     .overlay(alignment: .topTrailing) {
       if save.rkey == loose, !home.isOut(.desk(save.rkey)) { pin(save) }
     }
+    .overlay(alignment: .topTrailing) {
+      if !home.isOut(.desk(save.rkey)) { takeOff(save) }
+    }
+  }
+
+  /// As on the web, and what holding the page offers too.
+  private func takeOff(_ save: Save) -> some View {
+    Button {
+      prompts.takeOffDesk(save, in: model)
+    } label: {
+      Image(systemName: "xmark").font(.footnote.weight(.semibold))
+        .foregroundStyle(.secondary)
+        .frame(width: 30, height: 30)
+        .floats(in: .circle)
+        .frame(width: 44, height: 44).contentShape(.rect)
+    }
+    .accessibilityLabel("Take “\(save.displayTitle)” off your Desk")
+    .accessibilityIdentifier("home-take-off")
+    .padding(3)
+    .transition(.opacity)
   }
 
   /// Over the foot of the page, where nothing moves when it goes.
   private func pin(_ save: Save) -> some View {
-    Button {
-      model.changeDesk { $0.keep(save.rkey) }
-      AccessibilityNotification.Announcement("Pinned to your Desk").post()
-    } label: {
-      Label("Pin", systemImage: "pin").font(.subheadline.weight(.semibold))
-        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-        .padding(.horizontal, 14).frame(minHeight: 44).contentShape(.capsule)
-    }
-    .floats(in: .capsule)
-    .accessibilityLabel("Pin “\(save.displayTitle)” to your Desk")
-    .accessibilityHint("Or the next one you open takes its place")
-    .accessibilityIdentifier("home-keep")
-    .padding(.trailing, 10)
-    .frame(height: height - 14, alignment: .bottom)
-    .transition(.opacity)
+    PinButton(save: save, isPinned: false) { model.changeDesk { $0.keep(save.rkey) } }
+      .accessibilityIdentifier("home-keep")
+      .padding(.trailing, 10)
+      .frame(height: height - 14, alignment: .bottom)
+      .transition(.opacity)
   }
 
   private func face(_ save: Save) -> some View {
@@ -191,22 +202,19 @@ struct HomeActions: View {
   @Environment(LibraryPrompts.self) private var prompts
 
   var body: some View {
-    let place = model.desk.pieces.firstIndex(of: save.rkey)
-    let isLoose = model.desk.loose == save.rkey
-    if isLoose {
+    if model.desk.loose == save.rkey {
       Button("Pin to your Desk", systemImage: "pin") {
         model.changeDesk { $0.keep(save.rkey) }
       }
     }
-    if let place {
+    if model.desk.pieces.contains(save.rkey) {
       Button("Take off your Desk", systemImage: "rectangle.stack.badge.minus") {
-        take()
-        prompts.done = Done("Off your Desk") { putBack(at: place, loose: isLoose) }
+        prompts.takeOffDesk(save, in: model)
       }
     } else {
       Button("Put on your Desk", systemImage: "rectangle.stack.badge.plus") {
         put(at: 0)
-        prompts.done = Done("On your Desk") { take() }
+        prompts.done = Done("On your Desk") { model.changeDesk { $0.take(save.rkey) } }
       }
     }
     Button(
@@ -218,13 +226,17 @@ struct HomeActions: View {
     }
   }
 
-  private func putBack(at place: Int, loose isLoose: Bool) {
-    model.changeDesk { $0.putBack(save.rkey, at: place, loose: isLoose) }
-  }
-
   private func put(at place: Int) { model.changeDesk { $0.put(save.rkey, at: place) } }
+}
 
-  private func take() {
+extension LibraryPrompts {
+  /// With a way to undo it.
+  fileprivate func takeOffDesk(_ save: Save, in model: LibraryModel) {
+    guard let place = model.desk.pieces.firstIndex(of: save.rkey) else { return }
+    let isLoose = model.desk.loose == save.rkey
     model.changeDesk { $0.take(save.rkey) }
+    done = Done("Off your Desk") {
+      model.changeDesk { $0.putBack(save.rkey, at: place, loose: isLoose) }
+    }
   }
 }

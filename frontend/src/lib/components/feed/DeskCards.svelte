@@ -2,9 +2,10 @@
   // The rest of the Desk on either side of the phone reader's page: a card for
   // each piece near it, and an empty place past the last (`useReaderDesk`).
   // Drawn at the page's own size and scaled with it, so a card brought to the
-  // middle is just where the page will be.
+  // middle is just where the page will be. Over the small page's foot is its pin.
   import type { Snippet } from 'svelte';
   import { fade } from 'svelte/transition';
+  import Icon from '$lib/components/Icon.svelte';
   import DeskPicker from '$lib/components/feed/DeskPicker.svelte';
   import type { ReaderDeskHook } from '$lib/hooks/useReaderDesk.svelte';
   import type { ReaderStage } from '$lib/hooks/useReaderStage.svelte';
@@ -21,6 +22,8 @@
     lifted,
     paged,
     page,
+    pinned,
+    onpin,
   }: {
     stage: ReaderStage;
     desk: ReaderDeskHook;
@@ -30,6 +33,9 @@
     paged: boolean;
     /** A piece's page, drawn as the reader draws it. */
     page: Snippet<[Leaf, DeskEntry]>;
+    /** The open piece stays on the Desk. */
+    pinned: boolean;
+    onpin: () => void;
   } = $props();
 
   // Off to the side there's no telling two from three; the page itself is in the middle.
@@ -50,6 +56,16 @@
 
   const excerpt = (entry: DeskEntry) =>
     entry.progressKeys.map((k) => savesStore.find(k)?.description).find(Boolean);
+
+  // Only while the small page is at rest, so it needn't move with it.
+  let canPin = $derived(
+    stage.level === 1 &&
+      !stage.dragging &&
+      !stage.sliding &&
+      !stage.archiving &&
+      !desk.moving &&
+      !desk.picking
+  );
 
   const usable = (at: number) => stage.level === 1 && !desk.moving && Math.abs(at) === 1;
 
@@ -161,6 +177,19 @@
         <span class="page"></span>
       </button>
     {/if}
+    <button
+      type="button"
+      class="pin"
+      class:shown={canPin}
+      class:pinned
+      inert={!canPin}
+      aria-label={pinned ? 'Unpin from your Desk' : 'Pin to your Desk'}
+      use:stage.card={true}
+      onclick={onpin}
+    >
+      <Icon name="pin" size={16} />
+      {pinned ? 'Pinned' : 'Pin'}
+    </button>
   </div>
 {/if}
 
@@ -284,6 +313,46 @@
     outline: 6px solid var(--color-primary);
     outline-offset: 6px;
     border-radius: 28px;
+  }
+
+  /* In the corner of the small page, as `pageTransform` places it at 1. */
+  .pin {
+    position: fixed;
+    right: calc(23% + 8px);
+    bottom: calc(33.5% + 10px);
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 44px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 22px;
+    background: var(--ground-float);
+    box-shadow: var(--shadow-ground);
+    color: var(--color-text);
+    font: inherit;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
+    cursor: pointer;
+    touch-action: none;
+    opacity: 0;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .pin.shown {
+    opacity: 1;
+    /* Once the page has got there. */
+    transition: opacity 0.2s 0.25s;
+  }
+
+  .pin.pinned :global(svg) {
+    fill: currentColor;
+  }
+
+  .pin:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
   }
 
   .ghost {

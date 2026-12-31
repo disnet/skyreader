@@ -74,6 +74,22 @@ final class DeskTests: XCTestCase {
     XCTAssertEqual(lie(desk), ["z"])
   }
 
+  func testGoingOnKeepsOneUnlessItWasUnpinned() {
+    var desk = Desk()
+    desk.put("k")
+    desk.lay("a")
+    desk.goOn(from: "a")
+    XCTAssertEqual(lie(desk), ["a", "k"])
+    desk.loosen("a")
+    desk.goOn(from: "a")
+    XCTAssertEqual(lie(desk), ["~a", "k"])
+    // Taken off and opened again, it's as any other.
+    desk.take("a")
+    desk.lay("a")
+    desk.goOn(from: "a")
+    XCTAssertEqual(lie(desk), ["a", "k"])
+  }
+
   func testOneFromBeforeThereWasALooseOneIsAllKept() async throws {
     let old = #"{"pieces": ["a", "b"], "staying": ["b"], "awaited": []}"#
     let desk = try JSONDecoder().decode(Desk.self, from: Data(old.utf8))

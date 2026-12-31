@@ -151,8 +151,8 @@ The article is a web page inside the app; everything around it is native.
   signing in again with `features` (`Session.allow`), and the new session takes the old one's place.
 - **Beside the page is the Desk** (`Desk` in the kit, `DeskCards`), by the web app's rules, kept on
   the phone. What's opened lies there loose (`loose`), drawn at a slight angle, and the next one
-  opened takes its place. Going on from it to another keeps it, and so does Pin on Home or the
-  switch under More. Not going back from a link's page to the one the link was in, and not a
+  opened takes its place. Going on from it to another keeps it, and so does Pin on Home, on the
+  small page or under More. One the reader unpinned isn't kept by going on from it (`Desk.goOn`). Not going back from a link's page to the one the link was in, and not a
   highlight only looked at. One screen shows them all in turn, each with a `ReaderController` of its
   own; the last few stay loaded. Everything a swipe does along it can also be done with a tap or a
   VoiceOver action.

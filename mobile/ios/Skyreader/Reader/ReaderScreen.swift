@@ -313,7 +313,7 @@ struct ReaderScreen: View {
     guard !save.isArchived || reader.look != nil || library.desk.pieces.contains(open) else {
       return
     }
-    library.changeDesk { $0.keep(open) }
+    library.changeDesk { $0.goOn(from: open) }
   }
 
   private func show(_ rkey: String) {

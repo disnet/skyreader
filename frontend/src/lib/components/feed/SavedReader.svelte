@@ -864,7 +864,7 @@
     if (left && isArchivedPiece(left.entry) && !left.fromArchive) takeOffDesk(left.entry);
   }
   function toggleKept() {
-    if (onDesk && !loose) deskStore.loosen(deskCurrent);
+    if (onDesk && !loose) deskStore.loosen(deskCurrent, true);
     else deskStore.keep(deskCurrent);
   }
   /** It may be there as its save, under another key. */
@@ -4385,7 +4385,15 @@
     {here}
     {desk}
   />
-  <DeskCards {stage} {desk} {lifted} paged={articlesPaged} page={leafPage} />
+  <DeskCards
+    {stage}
+    {desk}
+    {lifted}
+    paged={articlesPaged}
+    page={leafPage}
+    pinned={onDesk && !loose}
+    onpin={toggleKept}
+  />
   <div
     class="screen-edge"
     class:ground={lifted || stage.posed}

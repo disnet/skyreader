@@ -181,20 +181,24 @@ function createDeskStore() {
     },
     /** Keep a piece until it's taken off, putting it here if it isn't. */
     keep,
-    /** Let the next piece opened take this one's place. */
-    loosen(entry: DeskEntry) {
+    /**
+     * Let the next piece opened take this one's place. `unpinned` when the reader asked
+     * for that: going on from it then doesn't keep it.
+     */
+    loosen(entry: DeskEntry, unpinned = false) {
       const there = lying(entry);
       if (!there || there.loose) return;
       madeWay = desk.entries.find((e) => e.loose) ?? null;
-      commit(loosenOnDesk(desk, entry));
+      commit(loosenOnDesk(desk, entry, unpinned));
     },
     /**
      * The reader goes on from `entry` to `key`, which keeps it. Going back to the
-     * page a link was in leaves the link's page loose.
+     * page a link was in leaves the link's page loose, and so does having unpinned it.
      */
     goOn(entry: DeskEntry, key: string) {
       const back = link && samePiece(link.of, entry) && pieceKeys(link.from).includes(key);
-      if (!back && lying(entry)?.loose) keep(entry);
+      const there = lying(entry);
+      if (!back && there?.loose && !there.unpinned) keep(entry);
     },
     isLoose(entry: DeskEntry): boolean {
       return !!lying(entry)?.loose;
