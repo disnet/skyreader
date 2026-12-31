@@ -34,15 +34,15 @@ While you're reading in a wide enough window, Feeds, the Queue and the Shelf ope
 
 These act on the item you've moved to.
 
-| Key       | Does                                                                                        |
-| --------- | ------------------------------------------------------------------------------------------- |
-| `j` / `k` | next or previous item                                                                       |
-| `Enter`   | open it (in Feeds as a list, expand or collapse it)                                         |
-| `[` / `]` | in Feeds, the tab to the left or right                                                      |
-| `o`       | open the original in a new tab                                                              |
-| `s` | in Feeds, save, or unsave |
-| `e` | in the Queue, or on a save in a channel: done with it, or put it back in the Queue |
-| `t`       | tag it (not in Feeds by site)                                                               |
+| Key       | Does                                                                               |
+| --------- | ---------------------------------------------------------------------------------- |
+| `j` / `k` | next or previous item                                                              |
+| `Enter`   | open it (in Feeds as a list, expand or collapse it)                                |
+| `[` / `]` | in Feeds, the tab to the left or right                                             |
+| `o`       | open the original in a new tab                                                     |
+| `s`       | in Feeds, save, or unsave                                                          |
+| `e`       | in the Queue, or on a save in a channel: done with it, or put it back in the Queue |
+| `t`       | tag it (not in Feeds by site)                                                      |
 
 In Feeds as a list, there are more:
 
@@ -60,30 +60,30 @@ In Feeds as a list, there are more:
 
 These act on the article you're reading, wherever you opened it from.
 
-| Key                   | Does                                                                             |
-| --------------------- | -------------------------------------------------------------------------------- |
-| `j` / `k`             | next or previous paragraph (in page view, next or previous page)                 |
-| `↓` / `↑`             | next or previous paragraph                                                       |
-| `[` / `]`             | the article to the left or right on your Desk                                    |
-| `` ` ``               | flip to the article you had open before this one                                 |
-| `p`                   | pin the article to your Desk, or unpin it                                        |
-| `-`                   | minimize it, which pins it to your Desk                                          |
-| `f`                   | full screen, or back (not in page view)                                          |
-| `s` | save, or unsave, a post you opened from Feeds or a linkblog |
-| `e` | done with a save, or put it back in the Queue (not when you opened it from Feeds, search or Highlights) |
-| `t`                   | tag it                                                                           |
-| `o`                   | open the original in a new tab                                                   |
-| `m`                   | mark a post from your feeds read, or unread                                      |
-| `h`                   | highlight the selected text, or the paragraph you're on                          |
-| `e`                   | with text selected, grow it to the sentence, then the paragraph                  |
-| `Shift E`             | with text selected, shrink it back a step                                        |
-| `c`                   | fold the article down to its **Contents**, or back                               |
-| `Shift H`             | fold the article down to its **Highlights**, or back                             |
-| `Shift +`             | larger text, or zoom in on a PDF's original pages                                |
-| `Shift -`             | smaller text, or zoom out                                                        |
-| `Shift 0`             | reset the text size, or fit a PDF to the width                                   |
-| `Shift ←` / `Shift →` | on an article standing beside the page, move it along your Desk                  |
-| `Esc`                 | go back from the article; it stays on your Desk                                  |
+| Key                   | Does                                                                                                    |
+| --------------------- | ------------------------------------------------------------------------------------------------------- |
+| `j` / `k`             | next or previous paragraph (in page view, next or previous page)                                        |
+| `↓` / `↑`             | next or previous paragraph                                                                              |
+| `[` / `]`             | the article to the left or right on your Desk                                                           |
+| `` ` ``               | flip to the article you had open before this one                                                        |
+| `p`                   | pin the article to your Desk, or unpin it                                                               |
+| `-`                   | minimize it, which pins it to your Desk                                                                 |
+| `f`                   | full screen, or back (not in page view)                                                                 |
+| `s`                   | save, or unsave, a post you opened from Feeds or a linkblog                                             |
+| `e`                   | done with a save, or put it back in the Queue (not when you opened it from Feeds, search or Highlights) |
+| `t`                   | tag it                                                                                                  |
+| `o`                   | open the original in a new tab                                                                          |
+| `m`                   | mark a post from your feeds read, or unread                                                             |
+| `h`                   | highlight the selected text, or the paragraph you're on                                                 |
+| `e`                   | with text selected, grow it to the sentence, then the paragraph                                         |
+| `Shift E`             | with text selected, shrink it back a step                                                               |
+| `c`                   | fold the article down to its **Contents**, or back                                                      |
+| `Shift H`             | fold the article down to its **Highlights**, or back                                                    |
+| `Shift +`             | larger text, or zoom in on a PDF's original pages                                                       |
+| `Shift -`             | smaller text, or zoom out                                                                               |
+| `Shift 0`             | reset the text size, or fit a PDF to the width                                                          |
+| `Shift ←` / `Shift →` | on an article standing beside the page, move it along your Desk                                         |
+| `Esc`                 | go back from the article; it stays on your Desk                                                         |
 
 While the article is folded down to its [highlights](/guide/saving-and-highlights/#all-of-an-articles-highlights):
 
@@ -110,11 +110,11 @@ While the article is folded down to its [highlights](/guide/saving-and-highlight
 
 Most keys are the same. These are different:
 
-| Key                 | Does                                                                                                                                                       |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `0` to `8`          | open a page: `0` Home, `1` Feeds, `2` Queue, `3` Linkblog, `4` Highlights, `5` Discover, `6` Manage Sources, `7` Settings, `8` Look back                      |
-| `g`                 | open a list of your places and feeds, as `/` does where there's no search to open                                                                           |
-| `[` / `]`           | the feed above or below in the sidebar                                                                                                                      |
-| `e` in Look back    | write a note                                                                                                                                                |
+| Key              | Does                                                                                                                                     |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `0` to `8`       | open a page: `0` Home, `1` Feeds, `2` Queue, `3` Linkblog, `4` Highlights, `5` Discover, `6` Manage Sources, `7` Settings, `8` Look back |
+| `g`              | open a list of your places and feeds, as `/` does where there's no search to open                                                        |
+| `[` / `]`        | the feed above or below in the sidebar                                                                                                   |
+| `e` in Look back | write a note                                                                                                                             |
 
 `p`, `-`, `[` and `]` along your Desk, and `f` for full screen are only in the new design.
