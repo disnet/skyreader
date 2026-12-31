@@ -20,15 +20,17 @@ These are the same thing with a new home. The rooms you joined are on your Shelf
 
 ![A shared collection on the Shelf: its name, four people reading along, and its pieces, with who added each and how many have read it](../../../assets/screenshots/shared-collection.png)
 
-Open the link and look around. Nobody can see that you did. To join, choose **Read along**. That puts the collection on your Shelf, among your own piles, and gives it a lane on [Home](/guide/reading/#home).
+Open the link and look around. Nobody can see that you did. To join, choose **Read along**. That puts the collection on your Shelf, among your own, and gives it a lane on [Home](/guide/reading/#home).
 
 **Reading along is public.** Your name and picture show on the collection, and anyone can see you're reading it, in Skyreader and in other apps.
 
-To leave, choose **Stop reading along**. Your name goes, and so does the pile. Anything you saved from it stays yours.
+To leave, choose **Stop reading along**. Your name goes, and the collection leaves your Shelf. Anything you saved from it stays yours.
 
 ### Finding one
 
-At the foot of your Shelf is **People you follow are reading**, with the collections that people you follow on Bluesky read along with. **More to read along with** opens the **Read along** page, which has those and a few anyone can join. You can also paste a link there. **New collection → Read along from a link** goes to the same page.
+The **Read along** page has the collections that people you follow on Bluesky read along with, and a few anyone can join. You can also paste a link there. To open it, choose **Read along** in the row of collections at the top of your Shelf; once you have collections, it's under **All**, at the end of that row.
+
+In [the new design](/getting-started/#try-the-new-design), those of people you follow are also at the foot of your Shelf, where **More to read along with** opens the page.
 
 ![The Read along page: a box to paste a link, collections people you follow are reading, and a few to read along with](../../../assets/screenshots/read-along.png)
 

@@ -230,7 +230,7 @@ describe('Tier-Aware Enforcement', () => {
       expect(result.warnings).toHaveLength(0);
       expect(parkedWarning?.kind).toBe('feeds');
       expect(parkedWarning?.message).toContain('50 feeds');
-      expect(parkedWarning?.message).toContain('active limit of 100');
+      expect(parkedWarning?.message).toContain('shows 100 at a time');
       expect(await getActiveCount(TEST_DID)).toBe(100);
       expect(await getSubscriptionCount(TEST_DID)).toBe(150);
     });

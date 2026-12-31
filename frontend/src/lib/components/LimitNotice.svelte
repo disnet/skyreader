@@ -1,6 +1,10 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { onMount } from 'svelte';
   import { auth } from '$lib/stores/auth.svelte';
+  import { plansStore } from '$lib/stores/plans.svelte';
+  import type { LimitKind } from '$lib/utils/limitCopy';
+  import { supporterLimits } from '$lib/constants/tierLimits';
 
   /**
    * The one upgrade prompt for plan limits. It supplies the frame and the
@@ -8,72 +12,100 @@
    * whether the reader was blocked, warned, or told about feeds already parked.
    *
    * Deliberately not a modal. Hitting a limit interrupts enough on its own; a
-   * paywall interstitial would be the SaaS chrome /supporter refuses.
+   * paywall interstitial would be the SaaS chrome /supporter refuses. Nor a box:
+   * it's mostly in a dialog or a card already, and only gets a card of its own
+   * where it lies on the ground.
    *
    * A Supporter who reaches their own (much higher) ceiling gets the sentence
    * and no upsell, so this is safe to render unconditionally at any limit.
    */
-  type LimitKind = 'feeds' | 'saves' | 'mirror';
+  interface Props {
+    kind: LimitKind;
+    /** The free way out: where feeds are parked. Not for a page that has it already. */
+    sources?: boolean;
+    children: Snippet;
+  }
 
-  let { kind, children }: { kind: LimitKind; children: Snippet } = $props();
+  let { kind, sources = false, children }: Props = $props();
 
-  // Mirrors the supporter tier in backend/src/config/tier-limits.ts. Kept as
-  // prose rather than piped from auth.user.limits, which only ever carries the
-  // *current* plan's numbers, never the one being sold.
+  // The supporter tier's numbers, not auth.user.limits, which only ever carries
+  // the *current* plan's, never the one being sold.
   const RAISED: Record<LimitKind, string> = {
-    feeds: 'Supporters get 1,000 active feeds.',
-    saves: 'Supporters get 1,000 saves a month.',
-    mirror: 'Supporters mirror 5,000 subscriptions.',
+    feeds: `Supporters get ${supporterLimits.feeds} active feeds`,
+    saves: `Supporters get ${supporterLimits.saves} saves a month`,
+    mirror: `Supporters get room for ${supporterLimits.mirrored} feeds in all`,
+    both: `Supporters get ${supporterLimits.feeds} active feeds, and room for ${supporterLimits.mirrored} in all`,
   };
 
   const isSupporter = $derived(auth.user?.tier === 'supporter');
+
+  onMount(() => {
+    if (!isSupporter) plansStore.load();
+  });
 </script>
 
 <div class="limit-notice">
   <div class="limit-body">{@render children()}</div>
   {#if !isSupporter}
     <p class="limit-upsell">
-      {RAISED[kind]}
-      <a href="/supporter">Become a Supporter</a>
+      {RAISED[kind]}{plansStore.from ? `, from ${plansStore.from}` : ''}.
+    </p>
+  {/if}
+  {#if !isSupporter || sources}
+    <p class="limit-ways">
+      {#if !isSupporter}<a href="/supporter">Become a Supporter</a>{/if}
+      {#if sources}<a href="/sources">Manage Sources</a>{/if}
     </p>
   {/if}
 </div>
 
 <style>
-  /* Flat by default: a bordered block, no shadow. It never floats over
-     anything, so it earns no elevation. */
   .limit-notice {
-    border: 1px solid var(--color-border);
-    border-radius: 6px;
-    background: var(--color-bg-secondary);
-    font-size: 0.875rem;
-    line-height: 1.5;
+    font-size: var(--text-md);
+    line-height: var(--leading-normal);
     color: var(--color-text);
   }
 
-  .limit-body {
-    padding: 0.75rem 0.875rem;
+  :global(.lies-on-ground) .limit-notice {
+    padding: 0.875rem 1rem;
+    border-radius: 12px;
+    background: var(--color-bg);
   }
 
-  /* The pitch sits below a hairline so the fact above it reads as fact, not as
-     part of the sales line. */
+  /* On a card already (Settings). */
+  :global(.lies-on-ground .panel) .limit-notice {
+    padding: 0;
+  }
+
+  .limit-upsell,
+  .limit-ways {
+    margin: 0.5rem 0 0;
+  }
+
   .limit-upsell {
-    margin: 0;
-    padding: 0.625rem 0.875rem;
-    border-top: 1px solid var(--color-border);
-    font-size: 0.8125rem;
     color: var(--color-text-secondary);
   }
 
-  .limit-upsell a {
-    color: var(--color-primary);
-    text-decoration: none;
-    font-weight: 500;
-    white-space: nowrap;
+  .limit-ways {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1.25rem;
   }
 
-  .limit-upsell a:hover {
+  .limit-ways a {
+    color: var(--color-primary);
+    text-decoration: none;
+    font-weight: var(--weight-medium);
+  }
+
+  .limit-ways a:hover {
     text-decoration: underline;
+  }
+
+  @media (hover: none) and (pointer: coarse) {
+    .limit-ways a {
+      padding: 0.5rem 0;
+    }
   }
 
   /* Call sites hand in plain paragraphs; normalize their spacing here so each

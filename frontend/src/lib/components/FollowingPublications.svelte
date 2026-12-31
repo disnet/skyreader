@@ -175,7 +175,7 @@
 
   {#if limitHit}
     <div class="notice">
-      <LimitNotice kind="feeds">
+      <LimitNotice kind="feeds" sources>
         <p>{feedLimitLine(subscriptionsStore.maxSubscriptions)}</p>
       </LimitNotice>
     </div>

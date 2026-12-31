@@ -653,7 +653,7 @@
     </div>
   {/if}
 
-  <SyncLimitBanner />
+  {#if !newDesign.on}<SyncLimitBanner />{/if}
 
   <div class="shell-frame" class:places={newDesign.on}>
     {#if newDesign.active}
@@ -703,6 +703,7 @@
 
     <div class="shell-card">
       <main id={APP_SCROLL_ID} class="shell-scroll" bind:this={scrollEl}>
+        {#if newDesign.on}<SyncLimitBanner />{/if}
         <div class="shell-page">{@render children()}</div>
       </main>
     </div>

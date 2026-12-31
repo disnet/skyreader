@@ -465,7 +465,7 @@ describe('Subscription parking', () => {
 
       expect(result.success).toBe(true);
       expect(await countWhere('')).toBe(1000); // hard ceiling, not 1003
-      const capWarning = result.limitNotices.find((n) => n.message.includes('mirror limit'));
+      const capWarning = result.limitNotices.find((n) => n.kind === 'mirror');
       expect(capWarning).toBeDefined();
       expect(capWarning?.kind).toBe('mirror');
       expect(capWarning?.message).toContain('3 feeds');

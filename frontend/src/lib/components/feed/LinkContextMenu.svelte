@@ -35,9 +35,10 @@
   import { sameArticle } from '$lib/stores/recentReads.svelte';
   import type { IntegrationKind } from '$lib/stores/collections.svelte';
   import { api, UrlSaveLimitError } from '$lib/services/api';
+  import { failedSaveAction, supporterAction } from '$lib/services/upgrade';
   import { saidSaved } from '$lib/services/publicSave';
   import { saveLimitLine } from '$lib/utils/limitCopy';
-  import { failedSaveLine, blockedSaveAction, extensionCanHelp } from '$lib/utils/saveAnywhere';
+  import { failedSaveLine } from '$lib/utils/saveAnywhere';
   import { deskEntryForSave, deskStore } from '$lib/stores/desk.svelte';
   import type { DeskEntry } from '$lib/utils/desk';
   import { savedItemDisplayKey } from '$lib/utils/dailyMagazine';
@@ -297,7 +298,7 @@
             id,
             saved.url,
             failedSaveLine(saved.fetchFailed),
-            extensionCanHelp(saved.fetchFailed) ? blockedSaveAction() : undefined
+            failedSaveAction(saved.fetchFailed)
           );
         } else {
           void saidSaved(id, saved.url, 'Saved to your Queue');
@@ -307,10 +308,7 @@
         // The monthly save cap has a reason and a way out, so it says so
         // instead of hiding behind a generic failure.
         if (err instanceof UrlSaveLimitError) {
-          toastStore.update(id, 'error', saveLimitLine(err.limit, err.resetsAt), {
-            label: 'Become a Supporter',
-            href: '/supporter',
-          });
+          toastStore.update(id, 'error', saveLimitLine(err.limit, err.resetsAt), supporterAction());
           return;
         }
         toastStore.update(id, 'error', 'Failed to save article');
@@ -353,7 +351,7 @@
             id,
             saved.url,
             failedSaveLine(saved.fetchFailed),
-            extensionCanHelp(saved.fetchFailed) ? blockedSaveAction() : undefined
+            failedSaveAction(saved.fetchFailed)
           );
         } else {
           void saidSaved(
@@ -370,10 +368,7 @@
           return;
         }
         if (err instanceof UrlSaveLimitError) {
-          toastStore.update(id, 'error', saveLimitLine(err.limit, err.resetsAt), {
-            label: 'Become a Supporter',
-            href: '/supporter',
-          });
+          toastStore.update(id, 'error', saveLimitLine(err.limit, err.resetsAt), supporterAction());
           return;
         }
         toastStore.update(id, 'error', 'Failed to save article');

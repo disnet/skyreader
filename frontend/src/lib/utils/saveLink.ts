@@ -6,12 +6,13 @@
 // in the control itself (the tray loses its arrow), so only the failure has to say
 // anything, or that it's public; a toast for the happy path would be noise on a
 // reading surface.
+import { failedSaveAction, supporterAction } from '$lib/services/upgrade';
 import { saidSaved, tellIfPublic } from '$lib/services/publicSave';
 import { savesStore } from '$lib/stores/saves.svelte';
 import { toastStore } from '$lib/stores/toast.svelte';
 import { UrlSaveLimitError } from '$lib/services/api';
 import { saveLimitLine } from '$lib/utils/limitCopy';
-import { failedSaveLine, blockedSaveAction, extensionCanHelp } from '$lib/utils/saveAnywhere';
+import { failedSaveLine } from '$lib/utils/saveAnywhere';
 
 /** Toggle `url` in and out of Saved. Resolves once the list reflects the change. */
 export async function toggleSavedLink(url: string, title?: string): Promise<void> {
@@ -48,7 +49,7 @@ export async function saveLink(
         toastStore.add(line, 'queue'),
         saved.url,
         line,
-        extensionCanHelp(saved.fetchFailed) ? blockedSaveAction() : undefined
+        failedSaveAction(saved.fetchFailed)
       );
     } else void tellIfPublic(saved.url);
     return true;
@@ -58,10 +59,7 @@ export async function saveLink(
     // about it, so it gets the real sentence and a way out.
     if (err instanceof UrlSaveLimitError) {
       const id = toastStore.add(saveLimitLine(err.limit, err.resetsAt));
-      toastStore.update(id, 'error', undefined, {
-        label: 'Become a Supporter',
-        href: '/supporter',
-      });
+      toastStore.update(id, 'error', undefined, supporterAction());
       return false;
     }
     const id = toastStore.add('Could not save that');

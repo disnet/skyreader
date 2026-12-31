@@ -137,6 +137,14 @@ describe('POST /api/saved/import', () => {
     expect(a.updated_at).toBeGreaterThan(0);
     expect(rows[0].domain).toBe('example.org');
 
+    // The app leaves these out of the month's count, as the limit does.
+    const list = await call(
+      new IncomingRequest('http://localhost/api/saved', {
+        headers: { Cookie: `session_id=${SESSION}`, Origin: env.FRONTEND_URL },
+      })
+    );
+    expect(list.body.articles[0].importedFrom).toBe('pocket');
+
     const aLabels = await labels(a.record_uri);
     expect(aLabels.archived.item_type).toBe('saved');
     expect(aLabels.archived.props).toEqual({ archivedAt: savedAt });

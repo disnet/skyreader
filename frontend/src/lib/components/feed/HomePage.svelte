@@ -95,9 +95,10 @@
   import { goto } from '$app/navigation';
   import { laneOpening, type LaneCardVM } from '$lib/components/feed/homeLane';
   import { savesStore } from '$lib/stores/saves.svelte';
+  import { deskItem, deskPlaceIn } from '$lib/services/deskPageText';
   import { deskEntryForSave, deskProgress, deskStore, isPutAway } from '$lib/stores/desk.svelte';
   import { newDesign } from '$lib/stores/newDesign.svelte';
-  import { fetchReaderDocument, resolveReaderItem } from '$lib/utils/readerLink';
+  import { fetchReaderDocument } from '$lib/utils/readerLink';
   import { fetchCollectionDoc } from '$lib/utils/collectionPiece';
   import { toastStore } from '$lib/stores/toast.svelte';
   import { savedCoverUrl } from '$lib/services/api';
@@ -123,6 +124,7 @@
   import { sidebarStore } from '$lib/stores/sidebar.svelte';
   import { notificationsStore } from '$lib/stores/notifications.svelte';
   import { mobileStore } from '$lib/stores/mediaQuery.svelte';
+  import { useHighlightPiece } from '$lib/hooks/useHighlightPiece.svelte';
   import { useReaderStack } from '$lib/hooks/useReaderStack.svelte';
   import { useScrollDirection } from '$lib/hooks/useScrollDirection.svelte';
   import { getFaviconUrl } from '$lib/utils/favicon';
@@ -343,11 +345,6 @@
 
   function askAgain(vm: LaneCardVM) {
     if (vm.displayItem?.type === 'saved') resurfaceStore.openFor(vm.displayItem.item);
-  }
-
-  function openHighlightSource(source: HighlightSource) {
-    if (source.displayItem) reader.openReader(source.displayItem);
-    else if (source.url) window.open(source.url, '_blank', 'noopener,noreferrer');
   }
 
   async function saveHighlightNote(entry: HighlightEntry, source: HighlightSource, note: string) {
@@ -1100,6 +1097,7 @@
 
   // --- Reader stack (shared with the saved list) ---
   const reader = useReaderStack();
+  const highlightPiece = useHighlightPiece(reader);
   let readerItem = $derived(reader.readerItem);
 
   // A post from the lane open in the reader: a feed post, not a save, so the
@@ -1127,26 +1125,6 @@
   $effect(() => {
     if (newDesign.on && cacheHydrated && !readerItem) untrack(() => deskStore.tidy(''));
   });
-  /** The paragraph a piece was left at; null when that was a page of an original PDF. */
-  function placeIn(keys: string[]): number | null {
-    const paragraph = itemLabelsStore.getLatestReadProgress(keys);
-    const newest = itemLabelsStore.getReadActivity(keys)?.progress;
-    if (newest && newest.totalParagraphs !== paragraph?.totalParagraphs) return null;
-    return paragraph?.paragraphIndex ?? 0;
-  }
-
-  function itemByKey(key: string): FeedDisplayItem | null {
-    return (
-      resolveReaderItem(key, {
-        saves: savesStore.articles,
-        getArticle: (guid) => articlesStore.getByGuid(guid),
-        documents: socialStore.documents,
-      }) ??
-      deskStore.itemFor(key) ??
-      null
-    );
-  }
-
   let deskPieces = $derived.by((): DeskPiece[] => {
     // The pages are drawn once the rest of Home is, and not behind an open
     // reader, where every paragraph read moves the place.
@@ -1159,9 +1137,9 @@
         ...entry,
         image: vm?.image ?? null,
         meta: vm?.metaLabel ?? (progress === null ? null : `${Math.round(progress * 100)}% read`),
-        place: placeIn(entry.progressKeys),
+        place: deskPlaceIn(entry.progressKeys),
         progress,
-        item: settled ? itemByKey(entry.key) : null,
+        item: settled ? deskItem(entry.key) : null,
       };
     });
   });
@@ -1193,7 +1171,7 @@
     else sidebarStore.openAddModal('start', text);
   }
   async function openDeskKey(key: string) {
-    const item = itemByKey(key) ?? (await fetchReaderDocument(key, fetchCollectionDoc));
+    const item = deskItem(key) ?? (await fetchReaderDocument(key, fetchCollectionDoc));
     if (openingDeskKey !== key) return;
     openingDeskKey = null;
     if (readerItem) return;
@@ -1527,7 +1505,8 @@
         due={together || id === HOME_SECTION.backAgain ? backAgainItems : []}
         dueFirst={lookBackFirst === HOME_SECTION.backAgain}
         {askedWhen}
-        onOpenSource={openHighlightSource}
+        onOpenSource={(source) => void highlightPiece.open(source)}
+        openingSource={highlightPiece.opening}
         onSaveNote={saveHighlightNote}
         onOpen={openLaneItem}
         onHover={handlePrefetch}
@@ -1990,7 +1969,9 @@
           : isFollowedPick(item)
             ? undefined
             : () => handleArchive(item)}
-        onRemove={shared || item.type !== 'saved' ? undefined : () => handleRemove(item)}
+        onRemove={shared || item.type !== 'saved' || !item.item.rkey
+          ? undefined
+          : () => handleRemove(item)}
         onMarkRead={shared && !shared.save ? finish : undefined}
         markedRead={Boolean(shared && !shared.save && shared.done)}
         onToggleSave={shared && item.type === 'saved' && !item.item.rkey

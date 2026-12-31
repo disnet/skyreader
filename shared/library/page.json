@@ -34,6 +34,7 @@
         }
       ],
       "image": null,
+      "importedFrom": null,
       "itemGuid": null,
       "originalUrl": null,
       "pdfPlace": {
@@ -73,6 +74,7 @@
       "domain": null,
       "highlights": [],
       "image": null,
+      "importedFrom": null,
       "itemGuid": null,
       "originalUrl": null,
       "pdfPlace": null,

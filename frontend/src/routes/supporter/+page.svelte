@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { goto } from '$app/navigation';
+  import { afterNavigate, goto } from '$app/navigation';
   import { auth } from '$lib/stores/auth.svelte';
   import { syncStore } from '$lib/stores/sync.svelte';
   import { subscriptionsStore } from '$lib/stores/subscriptions.svelte';
@@ -12,10 +12,13 @@
     cheapest,
     compareAt,
     formatCents,
+    intervalNoun,
     monthlyPrice,
     supporterPlans,
   } from '$lib/utils/pricing';
-  import { freeLimits, supporterLimits } from '$lib/constants/tierLimits';
+  import { supporterBenefits } from '$lib/constants/supporterBenefits';
+  import { searchStore } from '$lib/stores/search.svelte';
+  import { sidebarStore } from '$lib/stores/sidebar.svelte';
   import StaticPageChrome from '$lib/components/feed/StaticPageChrome.svelte';
   import { newDesign } from '$lib/stores/newDesign.svelte';
   import { countUrlSavesThisMonth } from '$lib/utils/usage';
@@ -29,10 +32,18 @@
   let isPaidSupporter = $derived(isPaidTier(auth.user));
   let grantedSupporter = $derived(isGrantedSupporter(auth.user));
   let keepsGrantIfCancelled = $derived(hasGrantFallback(auth.user));
-  // Offered as a benefit only once full-text search is live in this environment.
-  let searchLive = $derived(Boolean(auth.user?.searchEnabled));
-  // Likewise saved searches, behind their own operator switch.
-  let savedSearchLive = $derived(Boolean(auth.user?.savedSearchEnabled));
+  // Search and saved searches are each behind an operator switch.
+  let benefits = $derived(
+    supporterBenefits({
+      search: Boolean(auth.user?.searchEnabled),
+      savedSearch: Boolean(auth.user?.savedSearchEnabled),
+    })
+  );
+  let firstSteps = $derived(benefits.filter((b) => b.start));
+  let alsoHave = $derived(benefits.filter((b) => !b.start));
+
+  // The page's name is on the ground over it in the new design; elsewhere it's here.
+  let namedAbove = $derived(newDesign.on && auth.isAuthenticated);
 
   // Plans mirrored from the Polar dashboard. The flow never depends on this
   // fetch: 'failed' falls back to a plain button that uses the backend's
@@ -131,9 +142,6 @@
   const selectedCompareAt = $derived(
     billingInterval === 'year' ? yearlyCompareAt : monthlyCompareAt
   );
-  // The lede's founding line and the card note both key off this, so the
-  // framing appears and disappears together with the founding products.
-  const foundingActive = $derived(Boolean(yearlyCompareAt || monthlyCompareAt));
 
   // Current usage makes the raised limits concrete. Only shown once the
   // backing store actually has data, so a not-yet-loaded store never reads
@@ -141,6 +149,43 @@
   let feedsInUse = $derived(subscriptionsStore.subscriptions.length);
   let savesThisMonth = $derived(countUrlSavesThisMonth(savesStore.articles));
   let hasSavesData = $derived(savesStore.articles.length > 0);
+
+  /** "up from 100, 37 in use today", under a limit that's raised. */
+  function raisedFrom(id: string, free: string): string {
+    if (id === 'feeds' && feedsInUse > 0) return `up from ${free}, ${feedsInUse} in use today`;
+    if (id === 'saves' && hasSavesData) return `up from ${free}, ${savesThisMonth} this month`;
+    return `up from ${free}`;
+  }
+
+  // Where the reader was when they came to this page, often a limit they'd hit.
+  // Kept over the trip to checkout, which leaves the app, to offer the way back.
+  const CAME_FROM_KEY = 'skyreader-supporter-from';
+  let justPaid = $state(false);
+  let cameFrom = $state<string | null>(null);
+
+  afterNavigate(({ from }) => {
+    const path = from?.url.pathname;
+    if (!path || path === '/supporter' || path.startsWith('/auth/')) return;
+    try {
+      sessionStorage.setItem(CAME_FROM_KEY, path + from.url.search);
+    } catch {
+      // No storage, no way back offered.
+    }
+  });
+
+  function offerWayBack() {
+    justPaid = true;
+    try {
+      cameFrom = sessionStorage.getItem(CAME_FROM_KEY);
+    } catch {
+      cameFrom = null;
+    }
+  }
+
+  function openStart(what: 'upload' | 'search') {
+    if (what === 'search') searchStore.open();
+    else sidebarStore.openAddModal('file');
+  }
 
   // Polar's success redirect lands on /supporter?checkout=success. Payment is
   // done at that point, but the tier flip rides the webhook and can trail the
@@ -177,6 +222,7 @@
     if (new URL(window.location.href).searchParams.get('checkout') === 'success') {
       // Strip the param so a reload or bookmark doesn't re-enter confirming.
       window.history.replaceState(window.history.state, '', '/supporter');
+      offerWayBack();
       if (!isPaidTier(auth.user)) void confirmPurchase();
     }
     // Refresh tier from the server; non-blocking, offline is a no-op.
@@ -200,10 +246,9 @@ table. It refuses the SaaS tier-comparison grid.
 OWN-WORLD: Inherits Skyreader's system: white surface, system sans, One Blue,
 1px dividers, flat bordered plan buttons. No cards-of-icons, no gradients.
 STORY: A free reader learns Skyreader is one person's independent software,
-sees exactly what supporting raises (real numbers, their own usage beside
-them), and picks monthly or annual checkout at Polar.
-FIRST VIEWPORT: Title, three short sentences of honest pitch, then the
-benefits ledger; plan buttons directly beneath, one screen down at most.
+sees the price with its button right under it, then what supporting adds (real
+numbers, their own usage beside them), and pays at Polar.
+FIRST VIEWPORT: Title, a short honest pitch, the price and the button.
 FORM: Precisely specified extension of the established world; shaped
 directly, no concept tournament.
 -->
@@ -238,64 +283,53 @@ directly, no concept tournament.
 <!-- App navigation chrome belongs to the app: a signed-out visitor gets the
      marketing layout's own header and footer instead. -->
 {#if auth.isAuthenticated}
-  <StaticPageChrome title="Supporter" />
+  <StaticPageChrome
+    title={isPaidSupporter
+      ? "You're a Supporter"
+      : confirming
+        ? 'Thank you'
+        : grantedSupporter
+          ? "You're a Supporter"
+          : 'Become a Supporter'}
+  />
 {/if}
 
-<!-- Search and saved searches are each shown once live in this environment
-     (the operator switches /api/auth/me reports), never ahead of it. -->
-{#snippet benefitsLedger()}
-  <ul class="benefits">
-    <li class="benefit">
-      <span class="benefit-figure">{supporterLimits.feeds} active feeds</span>
-      <span class="benefit-desc">Follow widely without rationing slots.</span>
-    </li>
-    <li class="benefit">
-      <span class="benefit-figure">{supporterLimits.saves} saves a month</span>
-      <span class="benefit-desc">Save from the web, your phone, or the extension.</span>
-    </li>
-    <li class="benefit">
-      <span class="benefit-figure">{supporterLimits.mirrored} mirrored subscriptions</span>
-      <span class="benefit-desc">Headroom for everything a public feed list brings along.</span>
-    </li>
-    <li class="benefit">
-      <span class="benefit-figure">Newsletters by email</span>
-      <span class="benefit-desc">A private address; each newsletter becomes a source.</span>
-    </li>
-    <li class="benefit">
-      <span class="benefit-figure">PDFs and EPUBs</span>
-      <span class="benefit-desc"
-        >Save by link or upload; read and highlight them like any article.</span
-      >
-    </li>
-    <li class="benefit">
-      <span class="benefit-figure">Pictures kept</span>
-      <span class="benefit-desc">A saved article keeps its pictures, so they outlast the site.</span
-      >
-    </li>
-    <li class="benefit">
-      <span class="benefit-figure">Obsidian and Zotero sync</span>
-      <span class="benefit-desc">Highlights and notes, with citations, where you write.</span>
-    </li>
-    <li class="benefit">
-      <span class="benefit-figure">AI apps</span>
-      <span class="benefit-desc">Let Claude or another AI app search and read your library.</span>
-    </li>
-    {#if searchLive}
-      <li class="benefit">
-        <span class="benefit-figure">Search everything you’ve read</span>
-        <span class="benefit-desc">Find a passage by its words, across reads, saves and notes.</span
-        >
-      </li>
-    {/if}
-    {#if savedSearchLive}
-      <li class="benefit">
-        <span class="benefit-figure">{supporterLimits.savedSearches} saved keyword searches</span>
-        <span class="benefit-desc"
-          >Channels that fill with whatever matches your keywords, as it arrives.</span
-        >
-      </li>
-    {/if}
-  </ul>
+{#snippet whatYouHave()}
+  <section class="have">
+    <h2>Start here</h2>
+    <ul>
+      {#each firstSteps as { id, name, line, start } (id)}
+        {#if start}
+          <li>
+            <span class="have-text">
+              <b>{name}</b>
+              <small>{line}</small>
+            </span>
+            {#if 'href' in start}
+              <a class="btn btn-secondary" href={start.href}>{start.label}</a>
+            {:else}
+              <button class="btn btn-secondary" onclick={() => openStart(start.open)}
+                >{start.label}</button
+              >
+            {/if}
+          </li>
+        {/if}
+      {/each}
+    </ul>
+  </section>
+  <section class="have">
+    <h2>You also have</h2>
+    <ul>
+      {#each alsoHave as { id, name, line } (id)}
+        <li>
+          <span class="have-text">
+            <b>{name}</b>
+            <small>{line}</small>
+          </span>
+        </li>
+      {/each}
+    </ul>
+  </section>
 {/snippet}
 
 {#snippet planOptions(ctaLabel: string, showFeatures: boolean)}
@@ -333,111 +367,19 @@ directly, no concept tournament.
           <span class="plan-card-price">
             {monthlyPrice(selectedProduct)}<span class="plan-card-per">/month</span>
           </span>
-          <span class="plan-card-billing">
-            {#if selectedCompareAt}
-              <!-- The spoken version of the strike lives in the note below,
-                       so screen readers hear "normally $99 a year" in words. -->
-              <s class="plan-card-compare" aria-hidden="true"
-                >{formatCents(selectedCompareAt.priceAmount, selectedCompareAt.priceCurrency)}</s
-              >
-            {/if}
-            {billingLine(selectedProduct)}
-          </span>
+          <span class="plan-card-billing">{billingLine(selectedProduct)}</span>
         </div>
         {#if selectedCompareAt}
-          <p class="plan-card-savings">
-            Founding price; the standard price is {formatCents(
-              selectedCompareAt.priceAmount,
-              selectedCompareAt.priceCurrency
-            )}
-            {billingInterval === 'year' ? 'a year' : 'a month'}. Keep the founding price for as long
-            as you're subscribed.
+          <p class="plan-card-note">
+            The founding price, yours for as long as you stay subscribed. The standard price is
+            {formatCents(selectedCompareAt.priceAmount, selectedCompareAt.priceCurrency)}
+            {intervalNoun(selectedCompareAt)}.
           </p>
         {:else if annualSavings}
-          <p class="plan-card-savings">{annualSavings} with annual billing</p>
+          <p class="plan-card-note">{annualSavings} with yearly billing.</p>
         {/if}
       {:else if productsState === 'loading'}
         <p class="plan-card-loading">Loading plans…</p>
-      {/if}
-
-      {#if showFeatures}
-        <ul class="plan-features">
-          <li>
-            <span class="feature-check"><Icon name="check" size={16} strokeWidth={2.5} /></span>
-            <span class="feature-text">
-              {supporterLimits.feeds} active feeds
-              <span class="feature-sub"
-                >up from {freeLimits.feeds}{feedsInUse > 0
-                  ? `, ${feedsInUse} in use today`
-                  : ''}</span
-              >
-            </span>
-          </li>
-          <li>
-            <span class="feature-check"><Icon name="check" size={16} strokeWidth={2.5} /></span>
-            <span class="feature-text">
-              {supporterLimits.saves} saves a month
-              <span class="feature-sub"
-                >up from {freeLimits.saves}{hasSavesData
-                  ? `, ${savesThisMonth} saved this month`
-                  : ''}</span
-              >
-            </span>
-          </li>
-          <li>
-            <span class="feature-check"><Icon name="check" size={16} strokeWidth={2.5} /></span>
-            <span class="feature-text">
-              {supporterLimits.mirrored} mirrored subscriptions
-              <span class="feature-sub">headroom for everything a public feed list brings</span>
-            </span>
-          </li>
-          <li>
-            <span class="feature-check"><Icon name="check" size={16} strokeWidth={2.5} /></span>
-            <span class="feature-text">
-              Newsletters by email
-              <span class="feature-sub">a private address; read them here, not in your inbox</span>
-            </span>
-          </li>
-          <li>
-            <span class="feature-check"><Icon name="check" size={16} strokeWidth={2.5} /></span>
-            <span class="feature-text">
-              PDFs and EPUBs, by link or upload
-              <span class="feature-sub">papers, reports and books, read and highlighted here</span>
-            </span>
-          </li>
-          <li>
-            <span class="feature-check"><Icon name="check" size={16} strokeWidth={2.5} /></span>
-            <span class="feature-text">
-              Pictures kept with saved articles
-              <span class="feature-sub">so they still show after the site loses them</span>
-            </span>
-          </li>
-          {#if searchLive}
-            <li>
-              <span class="feature-check"><Icon name="check" size={16} strokeWidth={2.5} /></span>
-              <span class="feature-text">
-                Search everything you’ve read
-                <span class="feature-sub">reads, saves, highlights and your notes</span>
-              </span>
-            </li>
-          {/if}
-          {#if savedSearchLive}
-            <li>
-              <span class="feature-check"><Icon name="check" size={16} strokeWidth={2.5} /></span>
-              <span class="feature-text">
-                {supporterLimits.savedSearches} saved keyword searches
-                <span class="feature-sub">channels that fill with whatever matches</span>
-              </span>
-            </li>
-          {/if}
-          <li>
-            <span class="feature-check"><Icon name="check" size={16} strokeWidth={2.5} /></span>
-            <span class="feature-text">
-              An independent, ad-free Skyreader
-              <span class="feature-sub">your support keeps it calm, fast, and sustainable</span>
-            </span>
-          </li>
-        </ul>
       {/if}
 
       <button
@@ -452,6 +394,24 @@ directly, no concept tournament.
       {/if}
       {#if upgradeError}
         <p class="checkout-error">{upgradeError}</p>
+      {/if}
+      <p class="plan-card-terms">
+        Cancel anytime. Checkout is handled by
+        <a href="https://polar.sh" target="_blank" rel="noopener noreferrer">Polar</a>.
+      </p>
+
+      {#if showFeatures}
+        <ul class="plan-features">
+          {#each benefits as { id, name, line, free } (id)}
+            <li>
+              <span class="feature-check"><Icon name="check" size={16} strokeWidth={2.5} /></span>
+              <span class="feature-text">
+                {name}
+                <span class="feature-sub">{free ? raisedFrom(id, free) : line}</span>
+              </span>
+            </li>
+          {/each}
+        </ul>
       {/if}
     </div>
 
@@ -480,11 +440,6 @@ directly, no concept tournament.
         </button>
       </div>
     {/if}
-    <p class="fine-print">
-      Checkout is handled by <a href="https://polar.sh" target="_blank" rel="noopener noreferrer"
-        >Polar</a
-      >.
-    </p>
   </section>
 {/snippet}
 
@@ -496,14 +451,17 @@ directly, no concept tournament.
   >
     {#if isPaidSupporter}
       <header class="page-header">
-        <h1>You're a Supporter</h1>
+        {#if !namedAbove}<h1>You're a Supporter</h1>{/if}
         <p class="lede">
           Thank you. Skyreader stays independent because of readers like you, and your limits are
           raised for as long as you're here.
         </p>
+        {#if justPaid && cameFrom}
+          <p class="way-back"><a href={cameFrom}>Back to where you were</a></p>
+        {/if}
       </header>
 
-      {@render benefitsLedger()}
+      {@render whatYouHave()}
 
       <button
         class="btn btn-secondary manage-billing"
@@ -530,7 +488,7 @@ directly, no concept tournament.
       </p>
     {:else if confirming}
       <header class="page-header">
-        <h1>Thank you</h1>
+        {#if !namedAbove}<h1>Thank you</h1>{/if}
         <p class="lede">Payment received. Confirming your purchase…</p>
       </header>
     {:else if grantedSupporter}
@@ -538,14 +496,14 @@ directly, no concept tournament.
            anything. This branch never sells: it confirms the access is theirs
            to keep, and only then mentions that paying is possible. -->
       <header class="page-header">
-        <h1>You're a Supporter</h1>
+        {#if !namedAbove}<h1>You're a Supporter</h1>{/if}
         <p class="lede">
           You've had Supporter access since before Skyreader had paid plans. It stays yours, at no
           charge, for as long as Skyreader runs. Thank you for backing this early.
         </p>
       </header>
 
-      {@render benefitsLedger()}
+      {@render whatYouHave()}
 
       {#if confirmSlow}
         <p class="fine-print confirm-slow">
@@ -570,7 +528,7 @@ directly, no concept tournament.
       </p>
     {:else}
       <header class="page-header">
-        <h1>Support Skyreader</h1>
+        {#if !namedAbove}<h1>Become a Supporter</h1>{/if}
         <p class="lede">
           Skyreader is independent software, built and run by Tim (<a
             href="https://bsky.app/profile/disnetdev.com"
@@ -578,12 +536,6 @@ directly, no concept tournament.
             rel="noopener noreferrer">@disnetdev.com</a
           >). No ads, no growth team, just me.
         </p>
-        {#if foundingActive}
-          <p class="lede">
-            Plans are at founding prices while Skyreader is young. The price you join at is yours
-            for as long as you stay subscribed.
-          </p>
-        {/if}
       </header>
 
       {#if confirmSlow}
@@ -651,38 +603,76 @@ directly, no concept tournament.
     text-decoration: underline;
   }
 
-  .lede + .lede {
-    margin-top: 0.75rem;
+  .way-back {
+    margin: 0.75rem 0 0;
+    font-size: var(--text-md);
+    font-weight: var(--weight-medium);
   }
 
-  /* The benefits ledger: quiet hairline-ruled rows, not icon cards. The
-     number is the headline of each row. */
-  .benefits {
+  .way-back a {
+    color: var(--color-primary);
+    text-decoration: none;
+  }
+
+  .way-back a:hover {
+    text-decoration: underline;
+  }
+
+  /* What a Supporter has: hairline-ruled rows, a first step beside each. */
+  .have {
+    margin-bottom: 1.5rem;
+  }
+
+  .have h2 {
+    margin: 0 0 0.5rem;
+    font-size: var(--text-lg);
+    font-weight: var(--weight-semibold);
+  }
+
+  .have ul {
+    margin: 0;
+    padding: 0 1rem;
     list-style: none;
-    margin: 0 0 2.5rem;
-    padding: 0;
+    border: 1px solid var(--color-border);
+    border-radius: 12px;
+    background: var(--color-bg);
+  }
+
+  .lies-on-ground .have ul {
+    border: 0;
+  }
+
+  .have li {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.75rem 0;
+  }
+
+  .have li + li {
     border-top: 1px solid var(--color-border);
   }
 
-  .benefit {
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-    padding: 1rem 0;
-    border-bottom: 1px solid var(--color-border);
+  .have .btn {
+    flex: none;
+    text-decoration: none;
   }
 
-  .benefit-figure {
-    font-size: var(--text-xl);
-    font-weight: var(--weight-semibold);
-    letter-spacing: var(--tracking-tight);
-  }
-
-  .benefit-desc {
-    font-size: var(--text-md);
+  .have-text {
+    flex: 1;
+    min-width: 0;
     line-height: var(--leading-normal);
+  }
+
+  .have-text b {
+    display: block;
+    font-size: var(--text-md);
+    font-weight: var(--weight-medium);
+  }
+
+  .have-text small {
+    font-size: var(--text-sm);
     color: var(--color-text-secondary);
-    max-width: 60ch;
   }
 
   /* The optional paid block on a granted supporter's page: ruled off from the
@@ -709,8 +699,8 @@ directly, no concept tournament.
   }
 
   /* The one plan card: flat per the system — 1px Divider border, Surface
-     background, no resting shadow. One Blue is reserved for the savings note,
-     the CTA, and focus. */
+     background, no resting shadow. One Blue is reserved for the
+     CTA, links and focus. */
   .plan-card {
     background: var(--color-bg);
     border: 1px solid var(--color-border);
@@ -799,15 +789,12 @@ directly, no concept tournament.
     color: var(--color-text-secondary);
   }
 
-  .plan-card-compare {
-    text-decoration: line-through;
-    margin-right: 0.125rem;
-  }
-
-  .plan-card-savings {
+  .plan-card-note {
     font-size: var(--text-sm);
-    color: var(--color-primary);
+    line-height: var(--leading-normal);
+    color: var(--color-text-secondary);
     margin: 0.375rem 0 0;
+    max-width: 60ch;
   }
 
   .plan-card-loading {
@@ -818,7 +805,7 @@ directly, no concept tournament.
 
   .plan-features {
     list-style: none;
-    margin: 1rem 0;
+    margin: 1rem 0 0;
     padding: 1rem 0 0;
     border-top: 1px solid var(--color-border);
     display: flex;
@@ -844,13 +831,31 @@ directly, no concept tournament.
   }
 
   .feature-sub {
+    display: block;
     font-size: var(--text-sm);
     color: var(--color-text-secondary);
     font-variant-numeric: tabular-nums;
   }
 
+  .plan-card-terms {
+    margin: 0.625rem 0 0;
+    font-size: var(--text-sm);
+    color: var(--color-text-secondary);
+    text-align: center;
+  }
+
+  .plan-card-terms a {
+    color: var(--color-primary);
+    text-decoration: none;
+  }
+
+  .plan-card-terms a:hover {
+    text-decoration: underline;
+  }
+
   .plan-card-cta {
     width: 100%;
+    margin-top: 1rem;
     padding: 0.625rem 1rem;
   }
 

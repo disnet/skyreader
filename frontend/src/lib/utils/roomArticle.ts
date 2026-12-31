@@ -108,6 +108,13 @@ function openFailure(err: unknown): ArticleOpenFailure {
   return 'failed';
 }
 
+const OPEN_FAILED_MARKER = 'data-skyreader-note="open-failed"';
+
+/** Whether `html` is that note (`articleOpenFailedBody`). */
+export function isOpenFailedBody(html: string | null | undefined): boolean {
+  return Boolean(html?.includes(OPEN_FAILED_MARKER));
+}
+
 /**
  * What the reader shows in place of an article it couldn't fetch: what happened
  * and a link to the page itself. The link is tapped inside the reader, so it
@@ -124,7 +131,7 @@ export function articleOpenFailedBody(url: string, reason: ArticleOpenFailure): 
   const link = (href: string, text: string) =>
     `<a href="${escapeHtml(href)}">${escapeHtml(text)}</a>`;
   return [
-    `<p>${why}</p>`,
+    `<p ${OPEN_FAILED_MARKER}>${why}</p>`,
     `<p>${link(url, `Read it on ${host}`)}</p>`,
     ...(reason === 'blocked'
       ? [`<p>${link(docsUrl('siteBlocksSaving'), "When a site won't let Skyreader read it")}</p>`]

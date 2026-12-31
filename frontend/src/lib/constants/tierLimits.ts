@@ -11,18 +11,25 @@
 
 const display = (n: number) => n.toLocaleString('en-US');
 
-const FREE = { subscriptions: 100, urlSavesPerMonth: 100, mirroredSubscriptions: 1000 };
+const FREE = {
+  subscriptions: 100,
+  urlSavesPerMonth: 100,
+  mirroredSubscriptions: 1000,
+  watchedSaves: 5,
+};
 const SUPPORTER = {
   subscriptions: 1000,
   urlSavesPerMonth: 1000,
   mirroredSubscriptions: 5000,
   savedSearches: 25,
+  watchedSaves: 1000,
 };
 
 export const freeLimits = {
   feeds: display(FREE.subscriptions),
   saves: display(FREE.urlSavesPerMonth),
   mirrored: display(FREE.mirroredSubscriptions),
+  watchedSaves: display(FREE.watchedSaves),
 };
 
 export const supporterLimits = {
@@ -30,4 +37,5 @@ export const supporterLimits = {
   saves: display(SUPPORTER.urlSavesPerMonth),
   mirrored: display(SUPPORTER.mirroredSubscriptions),
   savedSearches: display(SUPPORTER.savedSearches),
+  watchedSaves: display(SUPPORTER.watchedSaves),
 };

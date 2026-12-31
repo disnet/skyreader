@@ -16,6 +16,7 @@
     findFollowing,
     followSiteKey,
     isPageKey,
+    readFoundSource,
     type FoundSource,
   } from '$lib/utils/followSource';
   import Icon from '$lib/components/Icon.svelte';
@@ -28,9 +29,11 @@
     /** The page's author or channel, named instead of the host where the host
         is shared by everyone (a YouTube video, a GitHub repo). */
     authorName?: string;
+    /** Only a picture of the page: say what's known, and look nothing up. */
+    still?: boolean;
   }
 
-  let { url, siteName, authorName = '' }: Props = $props();
+  let { url, siteName, authorName = '', still = false }: Props = $props();
 
   let siteKey = $derived(followSiteKey(url));
   let found = $state<FoundSource | null>(null);
@@ -53,6 +56,10 @@
     adding = false;
     if (!key || !pageUrl || !auth.isAuthenticated) return;
     if (untrack(() => findFollowing(subscriptionsStore.subscriptions, key))) return;
+    if (still) {
+      found = readFoundSource(key) ?? null;
+      return;
+    }
     let stale = false;
     void lookUpFoundSource(key, pageUrl).then((answer) => {
       if (!stale) found = answer;

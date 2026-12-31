@@ -2,7 +2,7 @@
 paths:
   - 'src/lib/stores/newDesign.svelte.ts'
   - 'src/lib/stores/beside.svelte.ts'
-  - 'src/lib/components/{AppShell,PlacesBar,PlacesEnd,Sidebar,NavigationDropdown,Toast}.svelte'
+  - 'src/lib/components/{AppShell,PlacesBar,PlacesEnd,Sidebar,NavigationDropdown,Toast,SyncLimitBanner,LimitNotice}.svelte'
   - 'src/lib/stores/toast.svelte.ts'
   - 'src/lib/components/common/{PageTitle,ViewSwitch}.svelte'
   - 'src/lib/components/beside/**'
@@ -18,9 +18,8 @@ paths:
 
 # The new desktop design
 
-On for everyone. A switch in Settings › Reading goes back to the old design for
-now (`preferences.oldDesign` in storage, device-local; `preferences.newDesign` in code). E2E tests
-get the new design too; one about the sidebar says `test.use({ oldDesign: true })`. In `stores/newDesign.svelte.ts`,
+Off until a reader turns it on in Settings › Reading (`preferences.newDesign`, device-local). E2E tests
+get the new design all the same; one about the old design says `test.use({ oldDesign: true })`. In `stores/newDesign.svelte.ts`,
 `newDesign.on` is the look, on phones too (in CSS, `html.new-design`), and `newDesign.active` its wide
 layout: the bar across the top, spines, reading beside notes.
 
@@ -36,13 +35,18 @@ edit dialogs. Feeds and its channels open with `FeedTabs` instead of a name: the
 (`SourcesPanel`) as the first tab, then a tab for each channel.
 `placeFor(url)` says which place a page belongs to.
 
+What a sync ran into (`SyncLimitBanner`) is a card in the scroller, under a page's strip and over
+the page, not a bar across the window. Limits all speak through `LimitNotice`, or `supporterAction`
+(`services/upgrade.ts`) in a toast: neither sells to a Supporter.
+
 Highlights are a side of the Shelf: `/shelf` and `/highlights` are both named Shelf, with `ShelfSwitch`
 between them at the same spot on each, so keep their columns alike. The bar's Shelf
 always opens its collections.
 
 `/highlights` has no rail in the wide layout: search and sort are in the title row, and views and tags are
 a row of chips. A passage is whole (`passage` in `HighlightsPage`; one over `LONG_PASSAGE` has Show more) and
-opens its piece at it (`ReaderPages`' `headedTo`). Nothing on it sticks. Its ⋯ always shows and has every
+opens its piece at it (`ReaderPages`' `headedTo`), always in the reader: one that isn't on the device is
+fetched (`utils/highlightPiece.ts`). Nothing on it sticks. Its ⋯ always shows and has every
 action; the three buttons that come up on hover are only quicker. Phones keep the lines that open.
 
 The bar floats: `#app-scroll` starts at the window's top edge, padded by `--places-bar-height`, and

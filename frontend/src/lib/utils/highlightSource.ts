@@ -29,6 +29,8 @@ export interface HighlightSourceLookups {
 }
 
 export interface HighlightSource {
+  /** What its highlights are kept under. */
+  itemKey: string;
   title: string;
   /** Who wrote it, when anything on the device says so. */
   author: string | null;
@@ -75,8 +77,8 @@ export function domainFromUrl(url: string | null | undefined): string | null {
 /**
  * Resolve the source article for a highlight: local article → social document →
  * saved copy → the highlight's own `sourceTitle`/`sourceUrl` (imported
- * highlights). Only the first three can open in the in-app reader; the last
- * falls back to the external URL.
+ * highlights). Only the first three are on the device for the reader; the last is
+ * fetched when it's opened (`highlightPieceForReader`).
  */
 export function resolveHighlightSource(
   itemKey: string,
@@ -128,6 +130,7 @@ export function resolveHighlightSource(
 
   const resolvedTitle = decodeEntities(title) || domainFromUrl(url) || 'Untitled';
   return {
+    itemKey,
     title: resolvedTitle,
     author: author ? decodeEntities(author) : null,
     url,

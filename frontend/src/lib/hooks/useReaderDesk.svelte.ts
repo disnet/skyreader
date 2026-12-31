@@ -1,6 +1,8 @@
 import { onDestroy, untrack } from 'svelte';
-import { SvelteMap } from 'svelte/reactivity';
+import { SvelteMap, SvelteSet } from 'svelte/reactivity';
+import { deskLeaf, deskPlaceIn, type Leaf } from '$lib/services/deskPageText';
 import { deskEntryForSave, deskStore, isArchived } from '$lib/stores/desk.svelte';
+import { syncStore } from '$lib/stores/sync.svelte';
 import { toastStore } from '$lib/stores/toast.svelte';
 import type { SavedItem } from '$lib/types';
 import { samePiece, type DeskEntry } from '$lib/utils/desk';
@@ -27,19 +29,6 @@ const COVER_MS = 2500;
 /** How long the reader gets to swap to a piece it may have to fetch. */
 const SWAP_MS = 10_000;
 
-/** What was on screen when a piece was left, for its card to look like its page. */
-export interface Leaf {
-  text: string[];
-  /** Where the first of it starts, px from the page's top. */
-  top: number;
-  /** Where the title starts, while it's on the page. */
-  title?: number;
-  /** Which paragraph the first of it is. */
-  first: number;
-  /** The reader's saved place then, to tell whether it has moved since. */
-  place: number;
-}
-
 export interface ReaderDeskOptions {
   stage: ReaderStage;
   enabled: () => boolean;
@@ -51,7 +40,14 @@ export interface ReaderDeskOptions {
   stay: () => void;
   /** The open piece's text is there, at the reader's place in it. */
   ready: () => boolean;
+  /** What's on the page now, for its card to look like it. */
   onScreen: () => Leaf | undefined;
+  /** The page is lifted, or further: there may be a move along. */
+  lifted: () => boolean;
+  /** Articles are read in pages. */
+  paged: () => boolean;
+  /** It opens as an original PDF, which isn't drawn. */
+  printed: (entry: DeskEntry) => boolean;
 }
 
 export function useReaderDesk(options: ReaderDeskOptions) {
@@ -63,6 +59,8 @@ export function useReaderDesk(options: ReaderDeskOptions) {
   let loading = $state(false);
   let ghost = $state.raw<{ title: string; from: DOMRect } | null>(null);
   const leaves = new SvelteMap<string, Leaf>();
+  // Pieces whose page can't be drawn, at the place it was tried for.
+  const undrawn = new SvelteSet<string>();
   let expecting: DeskEntry | null = null;
   let arrived: Promise<void> | undefined;
   let closed = false;
@@ -100,6 +98,9 @@ export function useReaderDesk(options: ReaderDeskOptions) {
     const open = options.current();
     untrack(() => {
       if (!expecting || !samePiece(open, expecting)) return;
+      // It may be there as its save now, under another key.
+      const leaf = leaves.get(expecting.key);
+      if (leaf) leaves.set(open.key, leaf);
       expecting = null;
       loading = true;
       arrived = stage.arrive();
@@ -300,6 +301,37 @@ export function useReaderDesk(options: ReaderDeskOptions) {
       picking = false;
       leaves.delete(key);
     });
+  });
+  // Text that scrolls and text in pages lie differently.
+  $effect(() => {
+    void options.paged();
+    untrack(() => leaves.clear());
+  });
+  // The pages to either side are drawn before they're gone to, the nearest first and
+  // one at a time, each in a pause of its own. One left here has its own copy, unless
+  // it has been read further somewhere else since.
+  $effect(() => {
+    if (!options.enabled() || !options.lifted() || loading || !options.ready()) return;
+    const online = syncStore.isOnline;
+    for (const at of [1, -1, 2, -2]) {
+      const entry = row[index + at];
+      if (!entry || options.printed(entry)) continue;
+      const place = deskPlaceIn(entry.progressKeys);
+      // Its text may be there once there's a connection.
+      const tried = `${entry.key}\n${place}\n${online}`;
+      if (place === null || leaves.get(entry.key)?.place === place || undrawn.has(tried)) continue;
+      let gone = false;
+      const timer = setTimeout(async () => {
+        const leaf = await deskLeaf(entry, place).catch(() => null);
+        if (gone) return;
+        if (leaf) leaves.set(entry.key, leaf);
+        else undrawn.add(tried);
+      }, 50);
+      return () => {
+        gone = true;
+        clearTimeout(timer);
+      };
+    }
   });
   // Off the phone layout, or folded down: there's no Desk around the page.
   $effect(() => {

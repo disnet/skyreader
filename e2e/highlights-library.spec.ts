@@ -293,6 +293,99 @@ test.describe('highlights library', () => {
     await expect(authedPage.locator('.highlight-popover')).toHaveCount(0);
   });
 
+  test('an article that is not on the device opens in the reader too, with its highlight', async ({
+    authedPage,
+    testUser,
+  }) => {
+    const url = 'https://example.com/never-saved';
+    await seedItemLabel(testUser, {
+      itemKey: url,
+      itemType: 'article',
+      label: 'highlights',
+      props: JSON.stringify({
+        highlights: [
+          {
+            id: 'hl-elsewhere',
+            selector: { type: 'TextQuoteSelector', exact: 'Marked on another app.' },
+            createdAt: Date.now() - DAY,
+            sourceUrl: url,
+            sourceTitle: 'Never Saved Here',
+          },
+        ],
+      }),
+    });
+    let send = () => {};
+    const sent = new Promise<void>((done) => (send = done));
+    await authedPage.route('**/api/extract', async (route) => {
+      await sent;
+      await route.fulfill({
+        json: {
+          title: 'Never Saved Here',
+          content: `<p>${'It starts elsewhere. '.repeat(20)}</p><p>Marked on another app.</p>`,
+        },
+      });
+    });
+    const tabs: string[] = [];
+    authedPage.context().on('page', (tab) => tabs.push(tab.url()));
+
+    await authedPage.goto('/highlights');
+    const card = authedPage.locator('.source-card');
+    const passage = card.getByRole('button', { name: 'Marked on another app.' });
+    await passage.click({ timeout: 15_000 });
+    await expect(card.locator('.source-info')).toContainText('Opening…');
+    // Off to search meanwhile, it's given up on.
+    await authedPage.keyboard.press('/');
+    await expect(authedPage.getByTestId('search-overlay')).toBeVisible();
+    await authedPage.keyboard.press('Escape');
+    await expect(card.locator('.source-info')).not.toContainText('Opening…');
+    await passage.click();
+    send();
+    const mark = authedPage.locator('.reader-body mark', { hasText: 'Marked on another app.' });
+    await expect(mark).toBeVisible();
+    expect(tabs).toEqual([]);
+
+    // Its title does the same, and Back is the page of highlights.
+    await authedPage.goBack();
+    await expect(authedPage.locator('.reader-body')).toHaveCount(0);
+    await card.getByRole('heading').getByRole('button').click();
+    await expect(mark).toBeVisible();
+    expect(tabs).toEqual([]);
+  });
+
+  test('a page saved apart from its highlights opens as the save, marked', async ({
+    authedPage,
+    testUser,
+  }) => {
+    const url = 'https://example.com/saved-later';
+    await seedSavedArticle(testUser, {
+      url,
+      title: 'Saved Later',
+      contentType: 'article',
+      content: `<p>${'Kept with its text. '.repeat(30)}</p><p>Marked in a feed.</p>`,
+    });
+    await seedItemLabel(testUser, {
+      itemKey: 'a-feed-post-long-gone',
+      itemType: 'article',
+      label: 'highlights',
+      props: JSON.stringify({
+        highlights: [
+          {
+            id: 'hl-apart',
+            selector: { type: 'TextQuoteSelector', exact: 'Marked in a feed.' },
+            createdAt: Date.now() - DAY,
+            sourceUrl: url,
+            sourceTitle: 'Saved Later',
+          },
+        ],
+      }),
+    });
+    await authedPage.goto('/highlights');
+    await authedPage.getByRole('button', { name: 'Marked in a feed.' }).click({ timeout: 15_000 });
+    const body = authedPage.locator('.reader-body');
+    await expect(body.locator('mark', { hasText: 'Marked in a feed.' })).toBeVisible();
+    await expect(body).toContainText('Kept with its text.');
+  });
+
   test('a pin and a new tag survive a reload', async ({ authedPage, testUser }) => {
     await seed(testUser);
     await authedPage.goto('/highlights');
@@ -365,6 +458,17 @@ test.describe('highlights library', () => {
     await expect(passage.getByRole('button', { name: 'Its article is not' })).toHaveCount(0);
 
     const chips = authedPage.getByRole('group', { name: 'Filter highlights' });
+    // What the sync with Margin is doing shares the filters' row, at the end of it.
+    const [sync, filters, card] = await Promise.all(
+      [
+        authedPage.locator('.margin-sync .status'),
+        chips,
+        authedPage.locator('.library.wide .results'),
+      ].map(async (part) => (await part.boundingBox())!)
+    );
+    expect(sync.y).toBeCloseTo(filters.y, 0);
+    expect(sync.x + sync.width).toBeCloseTo(card.x + card.width, 0);
+
     await chips.getByRole('button', { name: '#fleeting' }).click();
     await passage.getByRole('button', { name: 'More' }).click();
     await authedPage.getByRole('menuitem', { name: 'Tag' }).click();

@@ -9,5 +9,6 @@ export function countUrlSavesThisMonth(articles: SavedItem[]): number {
   const monthStart = new Date(
     Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1)
   ).toISOString();
-  return articles.filter((a) => a.source === 'url' && a.savedAt >= monthStart).length;
+  return articles.filter((a) => a.source === 'url' && !a.importedFrom && a.savedAt >= monthStart)
+    .length;
 }

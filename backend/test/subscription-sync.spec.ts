@@ -372,7 +372,7 @@ describe('Subscription Sync', () => {
       expect(parkedWarning).toBeDefined();
       expect(parkedWarning?.kind).toBe('feeds');
       expect(parkedWarning?.message).toContain('50 feeds');
-      expect(parkedWarning?.message).toContain('active limit of 100');
+      expect(parkedWarning?.message).toContain('shows 100 at a time');
       // A full sync is a loop of these calls, and the client has to add the
       // counts up before it can quote a total. Pinned because the prose alone
       // can't be summed: two batches produce two different sentences.

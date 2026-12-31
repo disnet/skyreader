@@ -5,13 +5,14 @@ import { goto } from '$app/navigation';
 import { ScopeUpgradeError, SubscriptionLimitError, UrlSaveLimitError } from '$lib/services/api';
 import { fetchAllDocuments } from '$lib/services/feedFetcher';
 import { saidSaved } from '$lib/services/publicSave';
+import { failedSaveAction, supporterAction } from '$lib/services/upgrade';
 import { savesStore } from '$lib/stores/saves.svelte';
 import { subscriptionsStore } from '$lib/stores/subscriptions.svelte';
 import { toastStore } from '$lib/stores/toast.svelte';
 import { documentSave } from '$lib/utils/collectionPiece';
 import { feedLimitLine, saveLimitLine } from '$lib/utils/limitCopy';
 import { readerUrl } from '$lib/utils/readerLink';
-import { blockedSaveAction, extensionCanHelp, failedSaveLine } from '$lib/utils/saveAnywhere';
+import { failedSaveLine } from '$lib/utils/saveAnywhere';
 import { collectionOf, isRecordUri, repoOf, type WorkspaceItem } from './protocol';
 
 export const DOCUMENT = 'site.standard.document';
@@ -98,18 +99,19 @@ async function save(item: WorkspaceItem): Promise<void> {
       const saved = await savesStore.saveFromUrl(item.url!, { title: item.title || undefined });
       // Only the link was kept: say so, and offer what a blocked save always does.
       if (saved.fetchFailed) {
-        const action = extensionCanHelp(saved.fetchFailed) ? blockedSaveAction() : undefined;
-        await saidSaved(toast, saved.url, failedSaveLine(saved.fetchFailed), action);
+        await saidSaved(
+          toast,
+          saved.url,
+          failedSaveLine(saved.fetchFailed),
+          failedSaveAction(saved.fetchFailed)
+        );
         return;
       }
     }
     await saidSaved(toast, url, 'Saved to Skyreader');
   } catch (err) {
     if (err instanceof UrlSaveLimitError) {
-      toastStore.update(toast, 'error', saveLimitLine(err.limit, err.resetsAt), {
-        label: 'Become a Supporter',
-        href: '/supporter',
-      });
+      toastStore.update(toast, 'error', saveLimitLine(err.limit, err.resetsAt), supporterAction());
       return;
     }
     toastStore.update(toast, 'error', failure(err, 'Could not save that'));
@@ -141,13 +143,11 @@ async function follow(item: WorkspaceItem): Promise<void> {
     void fetchAllDocuments(subscriptionsStore.subscriptions);
     toastStore.update(toast, 'success', `Following ${title}`);
   } catch (err) {
-    toastStore.update(
-      toast,
-      'error',
-      err instanceof SubscriptionLimitError
-        ? feedLimitLine(err.limit)
-        : failure(err, 'Could not follow that')
-    );
+    if (err instanceof SubscriptionLimitError) {
+      toastStore.update(toast, 'error', feedLimitLine(err.limit), supporterAction());
+      return;
+    }
+    toastStore.update(toast, 'error', failure(err, 'Could not follow that'));
   } finally {
     pending.delete(uri);
   }

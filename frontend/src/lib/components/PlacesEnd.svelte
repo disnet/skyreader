@@ -18,7 +18,7 @@
     { label: 'Settings', href: '/settings', icon: 'settings' },
     { label: 'Feedback', href: '/feedback', icon: 'message-circle' },
     ...(auth.user && auth.user.tier !== 'supporter'
-      ? [{ label: 'Support Skyreader', href: '/supporter', icon: 'heart' as const }]
+      ? [{ label: 'Become a Supporter', href: '/supporter', icon: 'heart' as const }]
       : []),
   ]);
   const isCurrent = (href: string) =>

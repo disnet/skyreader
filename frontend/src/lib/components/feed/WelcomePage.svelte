@@ -145,13 +145,13 @@
         media="(prefers-color-scheme: dark)"
         srcset="/landing/app-desktop-dark.jpg"
         width="2880"
-        height="1968"
+        height="1720"
       />
       <img
         src="/landing/app-desktop-light.jpg"
         width="2880"
-        height="1968"
-        alt="Skyreader's Home: articles lying open on the Desk, each at the place it was left, and passages highlighted weeks ago below them."
+        height="1720"
+        alt="Skyreader's Queue: six saved articles from different sites, each with its length and when it was saved."
         fetchpriority="high"
       />
     </picture>
@@ -210,8 +210,8 @@
           {/if}
         </div>
         <p class="plan-desc">
-          Raises the limits to {supporterLimits.saves} saves a month and {supporterLimits.feeds} feeds,
-          and helps keep Skyreader calm, fast, and independent.
+          Newsletters by email, PDFs and EPUBs, sync to Obsidian and Zotero, and room for {supporterLimits.saves}
+          saves a month and {supporterLimits.feeds} feeds. It also keeps Skyreader independent.
         </p>
         {#if offer}
           <!-- The billing line names the amount actually charged, in the same
@@ -294,7 +294,7 @@
     text-align: center;
   }
 
-  /* ── The app, whole: a real screenshot of Home ──────────── */
+  /* ── The app, whole: a real screenshot of the Queue ──────────── */
   .hero-shot {
     max-width: 72rem;
     margin: 0 auto;

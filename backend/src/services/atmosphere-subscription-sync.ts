@@ -375,9 +375,8 @@ export async function reconcileAtmosphereSubscriptions(
         count: parkedOnImport,
         limit: limits.maxSubscriptions,
         message:
-          `${parkedOnImport} followed linkblog${parkedOnImport === 1 ? '' : 's'} over your plan's ` +
-          `active limit of ${limits.maxSubscriptions} ${parkedOnImport === 1 ? 'was' : 'were'} parked. ` +
-          `Reactivate from Manage feeds.`,
+          `${parkedOnImport} followed linkblog${parkedOnImport === 1 ? ' was' : 's were'} parked, kept but not shown. ` +
+          `Your plan shows ${limits.maxSubscriptions} feeds at a time.`,
       });
     }
 
@@ -388,9 +387,9 @@ export async function reconcileAtmosphereSubscriptions(
         count: droppedOverCap,
         limit: maxMirrored,
         message:
-          `${droppedOverCap} followed linkblog${droppedOverCap === 1 ? '' : 's'} over your plan's ` +
-          `mirror limit of ${maxMirrored} ${droppedOverCap === 1 ? 'was' : 'were'} not imported. ` +
-          `${droppedOverCap === 1 ? 'It stays' : 'They stay'} in your Atmosphere graph.`,
+          `${droppedOverCap} followed linkblog${droppedOverCap === 1 ? " wasn't" : "s weren't"} brought in. ` +
+          `Your plan has room for ${maxMirrored} feeds in all, active and parked. ` +
+          `${droppedOverCap === 1 ? "It's" : "They're"} still in your Atmosphere account.`,
       });
     }
 

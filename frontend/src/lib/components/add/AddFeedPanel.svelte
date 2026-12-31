@@ -277,7 +277,7 @@
     </div>
   {:else if isAtLimit}
     <div class="limit-wrap">
-      <LimitNotice kind="feeds">
+      <LimitNotice kind="feeds" sources>
         <p>{feedLimitLine(subscriptionsStore.maxSubscriptions)}</p>
         <p class="limit-aside">Parked feeds stay saved to your account, nothing is deleted.</p>
       </LimitNotice>

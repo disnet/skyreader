@@ -29,7 +29,11 @@
     },
     { category: 'Navigation', key: 'Enter', description: 'Toggle expand' },
     { category: 'Navigation', key: 'o', description: 'Open in new tab' },
-    { category: 'Navigation', key: 'f', description: 'Open in the reader, or full screen in it' },
+    {
+      category: 'Navigation',
+      key: 'f',
+      description: newDesign.on ? 'Open in the reader, or full screen in it' : 'Open in the reader',
+    },
 
     // Views
     { category: 'Views', key: '0', description: 'Home' },
@@ -67,7 +71,9 @@
     { category: 'Article', key: 'E', description: 'With text selected: shrink back' },
     { category: 'Article', key: 'c', description: 'Table of contents (in the reader)' },
     { category: 'Article', key: 'H', description: "The article's highlights (in the reader)" },
-    { category: 'Article', key: '-', description: 'Minimize it, leaving it on your Desk' },
+    ...(newDesign.on
+      ? [{ category: 'Article', key: '-', description: 'Minimize it, leaving it on your Desk' }]
+      : []),
     { category: 'Article', key: '`', description: 'Flip to the piece open before this one' },
     { category: 'Article', key: '+', description: 'Increase font size / zoom in PDF' },
     { category: 'Article', key: '_', description: 'Decrease font size / zoom out PDF' },
