@@ -1,6 +1,13 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
-import { seedSavedArticle, seedShelfCollection, type TestUser } from './seed';
+import {
+  cleanupFeedItems,
+  seedFeedItems,
+  seedSavedArticle,
+  seedShelfCollection,
+  seedSubscription,
+  type TestUser,
+} from './seed';
 
 /**
  * Putting the open article in a collection: the line under its title says what it's in,
@@ -99,6 +106,102 @@ test.describe('in the new design', () => {
       .click();
     await done;
     await expect(header(page).getByRole('button', { name: 'In Course' })).toBeVisible();
+  });
+
+  test('an unsaved post come back to from the Desk can still be filed', async ({
+    authedPage: page,
+    testUser,
+  }) => {
+    const feed = `https://collect-${Date.now()}.example/feed.xml`;
+    await seedShelfCollection(testUser, { id: '3readercoll001', name: 'Field notes', position: 0 });
+    await seedSubscription(testUser, { feedUrl: feed, title: 'Collect Feed' });
+    await seedFeedItems(feed, [
+      { guid: `${feed}#1`, title: 'Only Read', content: '<p>A post nobody saved.</p>' },
+    ]);
+    const add = header(page).getByRole('button', { name: 'Add to a collection' });
+    try {
+      await page.goto('/feeds');
+      await page.getByRole('button', { name: 'Reader', exact: true }).click({ timeout: 20_000 });
+      await expect(add).toBeVisible({ timeout: 15_000 });
+      await page.keyboard.press('Escape');
+      await expect(reader(page)).toHaveCount(0);
+
+      await page.getByRole('navigation', { name: 'Places' }).getByText('Home').click();
+      await page
+        .getByRole('button', { name: /Only Read/ })
+        .first()
+        .click();
+      await expect(add).toBeVisible({ timeout: 15_000 });
+      await expect(row(page).getByRole('button', { name: 'Save', exact: true })).toBeVisible();
+      await add.click();
+      const done = filed(page);
+      await picker(page)
+        .getByRole('option', { name: /Field notes/ })
+        .click();
+      expect((await done).status()).toBe(200);
+      await expect(header(page).getByRole('button', { name: 'In Field notes' })).toBeVisible();
+    } finally {
+      await cleanupFeedItems(feed);
+    }
+  });
+
+  test('Save is offered in the Queue only for what is not saved, and can be taken back', async ({
+    authedPage: page,
+    testUser,
+  }) => {
+    const feed = `https://collect-${Date.now()}.example/feed.xml`;
+    const link = 'https://example.com/by-link';
+    await seedSubscription(testUser, { feedUrl: feed, title: 'Collect Feed' });
+    await seedFeedItems(feed, [
+      { guid: `${feed}#1`, title: 'Not Saved', content: '<p>A post nobody saved.</p>' },
+      { guid: `${feed}#2`, title: 'Saved By Link', url: link, content: '<p>Its text.</p>' },
+    ]);
+    await seedSavedArticle(testUser, {
+      url: link,
+      title: 'Saved By Link',
+      content: '<p>Its text.</p>',
+    });
+    await seedSavedArticle(testUser, {
+      url: '',
+      title: 'An Upload',
+      source: 'upload',
+      content: '<p>From a file.</p>',
+    });
+    const save = row(page).getByRole('button', { name: /^Saved?$/ });
+    const finish = row(page).getByRole('button', { name: 'Done', exact: true });
+    const posts: string[] = [];
+    page.on('request', (r) => {
+      if (r.method() === 'POST' && /\/api\/saved$/.test(r.url())) posts.push(r.url());
+    });
+    const says = (title: string) =>
+      expect(reader(page).locator('.reader-title')).toHaveText(title, { timeout: 15_000 });
+    try {
+      await page.goto('/feeds');
+      await expect(page.getByText('Not Saved').first()).toBeVisible({ timeout: 20_000 });
+
+      await page.goto('/saved');
+      await page.locator('.bookmark-title', { hasText: 'An Upload' }).click({ timeout: 15_000 });
+      await says('An Upload');
+      await expect(finish).toBeVisible();
+      await expect(save).toHaveCount(0);
+      await page.keyboard.press('s');
+
+      await page.goto(`/saved?read=${encodeURIComponent(`${feed}#2`)}`);
+      await says('Saved By Link');
+      await page.keyboard.press('s');
+
+      await page.goto(`/saved?read=${encodeURIComponent(`${feed}#1`)}`);
+      await says('Not Saved');
+      expect(posts).toEqual([]);
+      await expect(save).toHaveText(/Save$/);
+      await page.keyboard.press('s');
+      await expect(finish).toBeVisible();
+      await expect.poll(() => posts.length).toBe(1);
+      await page.keyboard.press('s');
+      await expect(save).toHaveText(/Save$/);
+    } finally {
+      await cleanupFeedItems(feed);
+    }
   });
 
   test('l, a name and Enter make a collection with it in', async ({

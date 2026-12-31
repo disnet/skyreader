@@ -13,8 +13,11 @@
 // lookup maps don't index — asking `savesStore.isSaved` about it answers "not
 // saved" for an item that plainly is.
 import { tellIfPublic } from '$lib/services/publicSave';
+import type { FeedDisplayItem } from '$lib/stores/feedView.svelte';
+import { itemLabelsStore } from '$lib/stores/itemLabels.svelte';
 import { savesStore } from '$lib/stores/saves.svelte';
 import type { SavedItem } from '$lib/types';
+import { getDocumentEffectiveUrl } from '$lib/utils/linkPost';
 
 /**
  * The live row for `save`, or undefined once it's been unsaved. Reactive: it
@@ -82,4 +85,22 @@ export async function toggleSavedItemSave(save: SavedItem): Promise<void> {
     publishedAt: save.publishedAt ?? undefined,
   });
   void tellIfPublic(save.url);
+}
+
+/** Save or unsave whatever the reader has open: a save, a feed's post or a document. */
+export async function toggleItemSave(open: FeedDisplayItem): Promise<void> {
+  if (open.type === 'saved') return toggleSavedItemSave(open.item);
+  if (open.type === 'document') {
+    const { recordUri, title, description, publishedAt } = open.item;
+    const url = getDocumentEffectiveUrl(open.item);
+    return itemLabelsStore.toggleSave(recordUri, 'document', url, title, {
+      type: 'document',
+      ...{ recordUri, url, title, description, publishedAt },
+    });
+  }
+  const { guid, subscriptionId, url, title, author, summary, imageUrl, publishedAt } = open.item;
+  return itemLabelsStore.toggleSave(guid, 'article', url, title, {
+    type: 'article',
+    ...{ guid, subscriptionId, url, title, author, summary, imageUrl, publishedAt },
+  });
 }

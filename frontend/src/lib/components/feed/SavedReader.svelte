@@ -119,7 +119,7 @@
   import { toastStore } from '$lib/stores/toast.svelte';
   import { shareTargetForDisplayItem } from '$lib/utils/shareTarget';
   import { askAgentMenuItems } from '$lib/utils/askAgentMenu';
-  import { isSavedItemSaved } from '$lib/utils/readerSave';
+  import { isSavedItemSaved, toggleItemSave } from '$lib/utils/readerSave';
   import { readProgressKeys } from '$lib/utils/readProgressKeys';
   import {
     PARAGRAPH_MIN_TEXT,
@@ -191,8 +191,26 @@
   // would act on a save that doesn't exist, or make one, so it gets none.
   let isWelcome = $derived(isWelcomeKey(readerItem.key));
   let onArchive = $derived(isWelcome ? undefined : onArchiveProp);
-  let onRemove = $derived(isWelcome ? undefined : onRemoveProp);
-  let onToggleSave = $derived(isWelcome ? undefined : onToggleSaveProp);
+  // The Desk carries unsaved pieces to pages that expect only saves (Home, the Queue),
+  // which give no way to make one, so the reader has its own. It's kept once used: those
+  // pages' Remove knows only the save they opened, not one made here.
+  let savedHere = $state<string | null>(null);
+  let unsaved = $derived.by(() => {
+    if (isSaved || comeBackSave) return false;
+    // An upload has nothing to save it again from.
+    return readerItem.type !== 'saved' || Boolean(readerItem.item.itemGuid || readerItem.item.url);
+  });
+  let savesItself = $derived.by(
+    () => !isWelcome && !onToggleSaveProp && (unsaved || savedHere === itemKey)
+  );
+  function saveItself() {
+    savedHere = itemKey;
+    void toggleItemSave(readerItem);
+  }
+  let onToggleSave = $derived(
+    isWelcome ? undefined : (onToggleSaveProp ?? (savesItself ? saveItself : undefined))
+  );
+  let onRemove = $derived(isWelcome || savesItself ? undefined : onRemoveProp);
 
   // Saving out to Semble / Margin. The picker is global (mounted in AppShell),
   // so the reader offers these wherever it is hosted rather than only on the
