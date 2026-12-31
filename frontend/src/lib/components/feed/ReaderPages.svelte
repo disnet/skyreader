@@ -51,11 +51,13 @@
 
   interface Props {
     reader: ReturnType<typeof useReaderStack>;
+    /** The highlight the first piece was opened at, by the piece's key. */
+    headedTo?: { key: string; highlight: string } | null;
     /** The reader for a piece, with what its host lets it do. */
     children: Snippet<[FeedDisplayItem]>;
   }
 
-  let { reader, children }: Props = $props();
+  let { reader, headedTo = null, children }: Props = $props();
 
   let windowWidth = $state(window.innerWidth);
   const handles = new SvelteMap<number, PageHandle>();
@@ -447,7 +449,7 @@
 
   // --- Going from piece to piece --------------------------------------------------
 
-  let headed: { key: string; highlight: string } | null = null;
+  let headed = untrack(() => headedTo);
 
   function enter(level: ReaderLevel) {
     if (level.id !== reader.currentId) reader.choose(level.id);
@@ -537,6 +539,8 @@
 
   /** Chosen for the empty place: it takes it, and opens there. */
   function pick(save: SavedItem) {
+    const there = deskStore.entryForSave(save);
+    if (there) return go(there.key);
     const key = savedItemDisplayKey(save);
     deskStore.lend({ type: 'saved', item: save, key });
     if (!pageOf(key)) deskStore.place(deskEntryForSave(save), deskStore.entries.length);

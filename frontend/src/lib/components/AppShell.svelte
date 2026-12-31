@@ -332,7 +332,7 @@
       condition: () => auth.isAuthenticated,
     });
 
-    // Add modal shortcut (website, Atmosphere account, newsletter, save a link)
+    // Add modal shortcut (add/AddModal.svelte)
     keyboardStore.register({
       key: 'a',
       description: 'Add a source or save a link',
@@ -343,8 +343,8 @@
 
     // `/` is search. With full-text search (utils/search.ts) it opens the search
     // overlay from anywhere, focused — or refocuses it if it's already open. Without
-    // it, `/` keeps its older meaning: search the saved list when the saved page
-    // is mounted, else the navigation switcher. Registered once here rather than
+    // it, `/` searches the saved list when the saved page is mounted, else it opens
+    // the overlay over what's on this device, or the old design's switcher. Registered once here rather than
     // re-registered per page, because the store keys shortcuts by key: a second
     // '/' registration would clobber this one and take the fallbacks with it.
     // Gated on `available` (the saved page is mounted *now*) rather than on the
@@ -358,7 +358,9 @@
           searchStore.open();
         } else if (savedSearchStore.available) {
           savedSearchStore.openSearch();
-        } else if (!newDesign.on) {
+        } else if (newDesign.on) {
+          searchStore.open();
+        } else {
           sidebarStore.toggleNavigationDropdown();
         }
       },
@@ -1001,12 +1003,19 @@
       max-width: none;
     }
 
-    /* A sheet is no wider than what's on it, and nor is a name over it. */
+    /* A sheet is no wider than what's on it, and nor is a name over it. The strip is
+       put in the scroller by script, hence its :global: Svelte would drop the rule. */
     .places .shell-scroll:not(:has(:global(.lies-on-ground))) > .shell-page,
     .places
       .shell-scroll:not(:has(:global(.lies-on-ground), :global(.feed-tabs)))
-      > .shell-toolbar {
+      > :global(.shell-toolbar) {
       max-width: 64rem;
+    }
+
+    /* The linkblog's is only its column, so its name is over its first line. */
+    .places .shell-scroll:has(:global(.own-linkblog)) > .shell-page,
+    .places .shell-scroll:has(:global(.own-linkblog)) > :global(.shell-toolbar) {
+      max-width: 52rem;
     }
   }
 
@@ -1050,6 +1059,13 @@
     .places .shell-toolbar {
       display: block;
       --color-text-secondary: var(--ground-dim);
+    }
+
+    /* A tablet's linkblog keeps to its column. */
+    .places .shell-scroll:has(:global(.own-linkblog)) > :global(.shell-toolbar) {
+      width: 100%;
+      max-width: 800px;
+      margin-inline: auto;
     }
 
     .places .shell-page {

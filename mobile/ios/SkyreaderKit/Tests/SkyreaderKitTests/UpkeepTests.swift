@@ -228,6 +228,30 @@ final class UpkeepTests: XCTestCase {
     XCTAssertNotNil(model.save(of: "https://www.example.com/x"))
   }
 
+  func testAPageIsLookedAtBeforeItIsSaved() async throws {
+    let model = try await open()
+    let link = "https://www.example.com/x"
+    server.refusedArticle = #"{"error":"No","blocked":true}"#
+    do {
+      _ = try await model.look(at: link)
+      XCTFail()
+    } catch { XCTAssertEqual(error as? SkyreaderError, .blocked) }
+    XCTAssertTrue(model.save("https://www.example.com/closed"))
+    await model.sync()
+    XCTAssertNotNil(model.save(of: "https://www.example.com/closed"), "it can still be saved")
+    server.articles[link] = #"{"title":"Ferns","content":"<p>Unroll</p>","wordCount":900}"#
+    let page = try await model.look(at: link)
+    XCTAssertEqual(page.title, "Ferns")
+    XCTAssertNil(model.save(of: link))
+    XCTAssertTrue(model.save(link, called: "On ferns, and how they unroll"))
+    XCTAssertEqual(model.coming, ["On ferns, and how they unroll"])
+    server.isOffline = true
+    do {
+      _ = try await model.look(at: link)
+      XCTFail()
+    } catch { XCTAssertTrue(error is URLError) }
+  }
+
   func testAFileIsKeptUntilItIsSent() async throws {
     let model = try await open()
     server.isOffline = true

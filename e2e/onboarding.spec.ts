@@ -12,9 +12,10 @@ test("a new account's Home leads with saving, and folds the feed options away", 
   authedPage,
 }) => {
   await authedPage.goto('/home');
-  await expect(authedPage.getByRole('heading', { name: 'Welcome to Skyreader' })).toBeVisible({
-    timeout: 15_000,
-  });
+  const welcome = authedPage.getByRole('heading', { name: 'Welcome to Skyreader' });
+  await expect(welcome).toBeVisible({ timeout: 15_000 });
+  // Seen, not only read out, as Home's name is later.
+  await expect(welcome.locator('..')).toBeInViewport({ ratio: 1 });
   await expect(authedPage.getByRole('heading', { name: 'Save something to read' })).toBeVisible();
   await expect(authedPage.getByRole('textbox', { name: 'Article URL' })).toBeVisible();
   // The Article URL field isn't focused on load: Home isn't a dialog.
@@ -103,7 +104,7 @@ test('the welcome tour opens in the reader, and its links offer Save', async ({ 
   await expect(menu).toHaveCount(0);
 });
 
-test("Home keeps a paste box in the masthead once there's something saved", async ({
+test('the paste box goes once there’s something saved: Find takes links', async ({
   authedPage,
   testUser,
 }) => {
@@ -119,10 +120,9 @@ test("Home keeps a paste box in the masthead once there's something saved", asyn
   // The library has loaded (its lanes show the save), so this isn't the first run.
   await expect(authedPage.getByText('Already Saved').first()).toBeVisible({ timeout: 15_000 });
   await expect(masthead.getByRole('heading', { level: 1 })).not.toHaveText('Welcome to Skyreader');
-  // One paste box, the masthead's: the first run's is gone.
-  await expect(authedPage.getByRole('textbox', { name: 'Article URL' })).toHaveCount(1);
-  await expect(masthead.getByRole('textbox', { name: 'Article URL' })).toBeVisible();
-  if (SHOTS) await authedPage.screenshot({ path: `${SHOTS}/home-masthead-add.png` });
+  await expect(authedPage.getByRole('textbox', { name: 'Article URL' })).toHaveCount(0);
+  await authedPage.getByRole('button', { name: 'Find something to read' }).click();
+  await expect(authedPage.getByPlaceholder('Search, or paste a link')).toBeVisible();
 });
 
 test('the empty Queue has a paste box', async ({ authedPage }) => {

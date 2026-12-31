@@ -7,11 +7,9 @@
   import Icon from './Icon.svelte';
   import PlacesEnd from './PlacesEnd.svelte';
   import { besideStore } from '$lib/stores/beside.svelte';
-  import { auth } from '$lib/stores/auth.svelte';
   import { toastStore } from '$lib/stores/toast.svelte';
   import { searchStore } from '$lib/stores/search.svelte';
   import { useNewInFeeds } from '$lib/hooks/useNewInFeeds.svelte';
-  import { canUseSearch } from '$lib/utils/search';
   import { PLACES, placeFor, type Place } from '$lib/utils/newDesign';
 
   let current = $derived(placeFor($page.url));
@@ -57,17 +55,15 @@
         {/if}
       </a>
     {/each}
-    {#if canUseSearch(auth.user)}
-      <button
-        class="place"
-        aria-haspopup="dialog"
-        aria-expanded={searchStore.isOpen}
-        onclick={() => searchStore.open()}
-      >
-        <span class="place-icon"><Icon name="search" size={17} /></span>
-        Search
-      </button>
-    {/if}
+    <button
+      class="place"
+      aria-haspopup="dialog"
+      aria-expanded={searchStore.isOpen}
+      onclick={() => searchStore.open()}
+    >
+      <span class="place-icon"><Icon name="search" size={17} /></span>
+      Search
+    </button>
   </nav>
 
   <div class="end"><PlacesEnd /></div>

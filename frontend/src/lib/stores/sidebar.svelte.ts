@@ -13,13 +13,13 @@ function clampRailWidth(px: number): number {
   return Math.round(Math.min(RAIL_MAX_WIDTH, Math.max(RAIL_MIN_WIDTH, px)));
 }
 
-/* The tabs of the "+" Add modal (AddModal): one place for every way something
+/* The views of the "+" Add modal (AddModal): one place for every way something
    comes into the reader. */
-export type AddTab = 'web' | 'atmosphere' | 'newsletters' | 'save' | 'file';
+export type AddView = 'start' | 'web' | 'atmosphere' | 'newsletters' | 'file';
 
 interface SidebarState {
   isOpen: boolean; // For mobile overlay
-  addModalTab: AddTab | null; // The Add modal's open tab, or null when closed
+  addModalView: AddView | null; // What the Add modal shows, or null when closed
   navigationDropdownOpen: boolean; // For navigation dropdown
   expandedSections: {
     shared: boolean;
@@ -47,7 +47,7 @@ interface SidebarState {
 function createSidebarStore() {
   let state = $state<SidebarState>({
     isOpen: false,
-    addModalTab: null,
+    addModalView: null,
     navigationDropdownOpen: false,
     expandedSections: {
       shared: false,
@@ -173,36 +173,26 @@ function createSidebarStore() {
   let editingChannelId = $state<number | null>(null);
   let initialChannelType = $state<'feed' | 'saved' | null>(null);
 
-  // The tab the Add modal last showed, so "+" reopens where the reader was.
-  let lastAddTab: AddTab = 'web';
-
-  function openAddModal(tab: AddTab = lastAddTab, initialValue = '') {
+  function openAddModal(view: AddView = 'start', initialValue = '') {
     // Opened over the navigation dropdown, the modal must be what's on top.
     state.navigationDropdownOpen = false;
     addSourceInitialValue = initialValue;
-    lastAddTab = tab;
-    state.addModalTab = tab;
-  }
-
-  function setAddModalTab(tab: AddTab, initialValue = '') {
-    addSourceInitialValue = initialValue;
     addFeedModalInitialDid = null;
-    lastAddTab = tab;
-    state.addModalTab = tab;
+    state.addModalView = view;
   }
 
   function closeAddModal() {
-    state.addModalTab = null;
+    state.addModalView = null;
     addFeedModalInitialDid = null;
     addSourceInitialValue = '';
   }
 
   function toggleAddModal() {
-    if (state.addModalTab) closeAddModal();
+    if (state.addModalView) closeAddModal();
     else openAddModal();
   }
 
-  // Entry points that already know what is being added open straight to its tab.
+  // Entry points that already know what is being added open straight to its view.
   function openAddFeedModal(initialValue = '') {
     openAddModal('web', initialValue);
   }
@@ -216,8 +206,14 @@ function createSidebarStore() {
     addFeedModalInitialDid = did;
   }
 
+  /** Follow someone, by handle or DID. */
+  function openAddPerson(id: string) {
+    if (id.startsWith('did:')) openAddFeedModalForDid(id);
+    else openAddHandleModal(id);
+  }
+
   function openSaveArticleModal() {
-    openAddModal('save');
+    openAddModal();
   }
 
   function openChannelModal(
@@ -249,8 +245,8 @@ function createSidebarStore() {
     get isOpen() {
       return state.isOpen;
     },
-    get addModalTab() {
-      return state.addModalTab;
+    get addModalView() {
+      return state.addModalView;
     },
     get addFeedModalInitialDid() {
       return addFeedModalInitialDid;
@@ -296,12 +292,12 @@ function createSidebarStore() {
     isCategoryExpanded,
     toggleShowOnlyUnread,
     openAddModal,
-    setAddModalTab,
     closeAddModal,
     toggleAddModal,
     openAddFeedModal,
     openAddFeedModalForDid,
     openAddHandleModal,
+    openAddPerson,
     openSaveArticleModal,
     toggleNavigationDropdown,
     closeNavigationDropdown,

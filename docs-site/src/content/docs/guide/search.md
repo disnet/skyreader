@@ -1,17 +1,31 @@
 ---
 title: Search
-description: Find anything you've read, saved or highlighted, by the words in it.
+description: Find what you've saved, highlighted or read, by the words in it.
 ---
 
-Search finds things by what they say: a phrase you remember from an article last spring, a word from a note you wrote in the margin. It covers everything you've read, saved and highlighted in Skyreader, and your notes.
-
-Search is part of the [Supporter plan](/supporter/).
+Search finds things by what they say: a phrase you remember from an article last spring, a word from a note you wrote in the margin. It looks through your saved articles, your highlights and your notes. With the [Supporter plan](/supporter/), it also covers everything you've read.
 
 ## Searching
 
-Press `/` anywhere in Skyreader, choose **Search** in the bar at the top, or on your phone tap the magnifying glass at the top right of the page. Search opens over whatever you're reading, so closing it puts you back where you were. Start typing; results appear as you go, best matches first. Choose a result to open it in the reader, and close the reader to get back to your results.
+On a phone, tap the magnifying glass beside the bar at the bottom. On a computer, choose **Search** in the bar at the top, or press `/`. Search opens over the page you're on, so closing it puts you back where you were. Start typing; results appear as you go, best matches first, with any collections that have those words in their name above them. Choose a result to open it in the reader, and close the reader to get back to your results.
 
-Use the buttons under the search box to narrow it to what you **Saved**, **Highlighted** or **Read**.
+Use the buttons above the results to see only what you **Saved** or **Highlighted**, or, with the Supporter plan, what you **Read**.
+
+Your last few searches wait under **Recent**, on that device only. **Clear** forgets them, and so does signing out.
+
+## Look around
+
+Before you type, Search also lists parts of Skyreader that aren't in the bar: your [Highlights](/guide/saving-and-highlights/#your-highlights), [Look back](/guide/saving-and-highlights/#look-back), your [Linkblog](/guide/sharing-and-your-linkblog/) and [Discover](/guide/adding-sources/). If you're not sure where something is, start here.
+
+## On the free plan
+
+Search looks through the saves and highlights kept on your device. That covers titles, authors, summaries, the text of your saves, and your highlights and notes. It finds pieces that have every word you type, in any order, and it works offline. Quotes and `*` make no difference here.
+
+In a very large library, older saves you haven't opened lately are matched on their title, author and summary, not their full text.
+
+## With the Supporter plan
+
+Search covers everything you've read as well as what you've saved and highlighted, and understands a little more:
 
 | Type             | Finds                               |
 | ---------------- | ----------------------------------- |
@@ -22,7 +36,7 @@ Use the buttons under the search box to narrow it to what you **Saved**, **Highl
 
 Searching for "glacier" also finds "glaciers".
 
-## What's searched
+### What's searched
 
 - **Saved and highlighted articles:** the whole text.
 - **Saved PDFs and books:** the whole text, up to about 100,000 words.
@@ -33,13 +47,13 @@ Notes you write in Margin or Semble outside Skyreader aren't included yet.
 
 The first time you search, Skyreader builds your search index from your reading history. With a long history that takes a few minutes, and results fill in while it works.
 
+### Offline
+
+Searching everything you've read needs a connection. Offline, Search carries on with the saves and highlights on your device, as [on the free plan](#on-the-free-plan), and says so.
+
 ## Privacy
 
-Your search index is private to you. It's kept on Skyreader's servers and built only from your own reading, so nothing about what you search for or find is published.
-
-## Offline
-
-Search needs a connection. Offline, you can still search your saved articles, which are kept on your device: search offers this when you're offline, or open your **Queue** and press the search button. In a very large library, older saves you haven't opened lately are matched on their title, author and summary, not their full text.
+What you search for is private to you. On the free plan, the search happens on your device. With the Supporter plan, your search index is kept on Skyreader's servers and built only from your own reading. Nothing about what you search for or find is published.
 
 ## Shortcuts
 

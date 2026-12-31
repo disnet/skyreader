@@ -20,8 +20,10 @@ extension LibraryModel {
     save(address, called: text, from: (post.url ?? "", post.title))
   }
 
-  /// One the reader typed or pasted.
-  public func save(_ address: String) -> Bool { save(address, called: "", from: ("", "")) }
+  /// One the reader typed or pasted, and its title if that's known.
+  public func save(_ address: String, called title: String = "") -> Bool {
+    save(address, called: title, from: ("", ""))
+  }
 
   private func save(
     _ address: String, called text: String, from source: (url: String, title: String)

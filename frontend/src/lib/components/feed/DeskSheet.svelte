@@ -108,7 +108,7 @@
     display: flex;
     flex-direction: column;
     width: 100%;
-    height: 24rem;
+    height: var(--page-height, 24rem);
     padding: 0;
     overflow: hidden;
     border: 0;

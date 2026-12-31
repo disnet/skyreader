@@ -106,6 +106,11 @@ public final class FeedsModel {
     await run()
   }
 
+  /// Unless they came a moment ago.
+  public func refreshIfOld() async {
+    if fetchedAt.map({ -$0.timeIntervalSinceNow > 120 }) ?? true { await refresh() }
+  }
+
   /// All of it, also what could still be undone: before the reader signs out, say.
   public func send() async {
     isUndoOver = true
@@ -313,6 +318,27 @@ public final class FeedsModel {
   /// Throws what there is to say to the reader.
   public func find(_ query: String) async throws -> FoundSites {
     try await asking { try await client.find(query) }
+  }
+
+  /// What can be followed at any of these, those of the first before the next's. Throws if none of
+  /// them could be read.
+  public func find(atAnyOf places: [String]) async throws -> [FoundSite] {
+    let looks = places.map { place in Task { try await find(place).found } }
+    return try await withTaskCancellationHandler {
+      var found: [FoundSite] = []
+      var trouble: (any Error)?
+      for look in looks {
+        do {
+          for site in try await look.value where !found.contains(where: { $0.id == site.id }) {
+            found.append(site)
+          }
+        } catch { trouble = trouble ?? error }
+      }
+      if found.isEmpty, let trouble { throw trouble }
+      return found
+    } onCancel: {
+      looks.forEach { $0.cancel() }
+    }
   }
 
   /// The one the reader follows, if they do.

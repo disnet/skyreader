@@ -262,13 +262,15 @@ test('the piles are there in a narrow window too, and what is typed goes with it
   await page.setViewportSize({ width: 800, height: 900 });
   await page.goto('/shelf');
   await expect(page.locator(OWN_PILE)).toHaveCount(5);
-  // Both widths show what was found, and then the piles again.
+  // Search is beside the bar there, so the Shelf has no field of its own.
   const find = page.getByRole('searchbox', { name: 'Find on your Shelf' });
+  await expect(find).toHaveCount(0);
+  await page.setViewportSize({ width: 1440, height: 900 });
   await find.fill('riv');
   const found = page.getByRole('button', { name: /^Rivers/ });
   await expect(found).toBeVisible();
   await expect(page.locator(OWN_PILE)).toHaveCount(0);
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.setViewportSize({ width: 800, height: 900 });
   await expect(found).toBeVisible();
   await expect(page.locator(OWN_PILE)).toHaveCount(0);
   await find.fill('');
@@ -360,13 +362,15 @@ test('highlights lie in columns that hold when one opens', async ({
   await expect.poll(async () => new Set(await lefts()).size).toBeGreaterThan(1);
 
   const before = await lefts();
-  await cards.nth(0).locator('.quote-btn').click();
-  await expect(cards.nth(0).locator('.row-details')).toBeVisible();
+  await cards.nth(0).getByRole('button', { name: 'Show more' }).click();
+  await expect(cards.nth(0).getByRole('button', { name: 'Show less' })).toBeVisible();
   expect(await lefts()).toEqual(before);
 
-  // Room for one column: they all take it.
+  // Less room, fewer columns.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect.poll(async () => new Set(await lefts()).size).toBe(3);
   await page.setViewportSize({ width: 1001, height: 900 });
-  await expect.poll(async () => new Set(await lefts()).size).toBe(1);
+  await expect.poll(async () => new Set(await lefts()).size).toBe(2);
 });
 
 test('Escape closes the Queue’s menu and keeps what is selected', async ({

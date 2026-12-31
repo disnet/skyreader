@@ -45,7 +45,6 @@ for (const width of [320, 390, 820]) {
       ['Feeds', '/feeds'],
       ['Queue', '/saved'],
       ['Shelf', '/shelf'],
-      ['Highlights', '/highlights'],
       ['Home', '/home'],
     ]) {
       const link = places(page).getByRole('link', { name });
@@ -58,6 +57,38 @@ for (const width of [320, 390, 820]) {
     }
   });
 }
+
+test('what each place opens with is level with the buttons at the top right', async ({
+  authedPage: page,
+  testUser,
+}) => {
+  // Five pages loaded afresh.
+  test.slow();
+  // With nothing saved, Home's first line is the longer "Welcome to Skyreader".
+  await save(testUser, 'A Small Screen');
+  const middle = async (selector: string) => {
+    const box = (await page.locator(selector).boundingBox())!;
+    return box.y + box.height / 2;
+  };
+  for (const [path, name] of [
+    ['/home', '.masthead-text'],
+    ['/feeds', 'h1'],
+    ['/saved', 'h1'],
+    ['/shelf', 'h1'],
+    ['/highlights', 'h1'],
+  ]) {
+    await page.goto(path);
+    await expect(page.locator(name)).toBeVisible();
+    for (const width of [320, 390, 820]) {
+      await page.setViewportSize({ width, height: 800 });
+      await expect
+        .poll(async () => Math.abs((await middle(name)) - (await middle('.bar-end'))), {
+          message: `${path} at ${width}px`,
+        })
+        .toBeLessThanOrEqual(1);
+    }
+  }
+});
 
 test('the place you are at goes back to its top', async ({ authedPage: page, testUser }) => {
   for (let i = 0; i < 12; i++) await save(testUser, `Piece ${i}`);
@@ -101,8 +132,17 @@ test('what was read lies on Home, one piece to a swipe, and + has its own place'
 
   await desk.getByRole('button', { name: 'Find something to read' }).scrollIntoViewIfNeeded();
   await desk.getByRole('button', { name: 'Find something to read' }).click();
-  await expect(page.getByRole('searchbox', { name: 'Search your saves' })).toBeVisible();
-  await noSidewaysScroll(page);
+  const search = page.getByRole('searchbox', { name: /^Search your saves/ });
+  // On the smallest screen too there's room to type, and it's all on the screen.
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 700 });
+    await expect(search).toBeVisible();
+    await expect.poll(async () => (await search.boundingBox())!.width).toBeGreaterThan(110);
+    await expect(page.getByRole('dialog', { name: 'Find something to read' })).toBeInViewport({
+      ratio: 1,
+    });
+    await noSidewaysScroll(page);
+  }
   await page.keyboard.press('Escape');
 
   // Reading takes the whole screen, and going back returns to the Desk.
@@ -113,6 +153,20 @@ test('what was read lies on Home, one piece to a swipe, and + has its own place'
   await expect(reader(page)).toHaveCount(0);
   await expect(desk.getByRole('button', { name: 'Read “First Piece”' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Account and more' })).toBeVisible();
+});
+
+test('a tap that closes the search on an empty Desk lands where it was aimed', async ({
+  authedPage: page,
+  testUser,
+}) => {
+  await save(testUser, 'A Small Screen');
+  await page.goto('/home');
+  const all = page.getByRole('link', { name: 'See all' }).first();
+  await expect(all).toBeVisible({ timeout: 15_000 });
+  await page.getByRole('button', { name: 'Find something to read' }).tap();
+  await expect(page.getByRole('searchbox', { name: /^Search your saves/ })).toBeVisible();
+  await all.tap();
+  await expect(page).toHaveURL(/\/saved/);
 });
 
 test.describe("the Queue's name", () => {
@@ -142,7 +196,7 @@ test.describe("the Queue's name", () => {
     await expect(cards.nth(0)).toContainText('Newer Piece');
     await expect(cards).toHaveCount(2);
 
-    // One search, at the top right.
+    // One search, beside the bar.
     await expect(page.getByRole('button', { name: /^Search/ })).toHaveCount(1);
     const name = page.locator('h1').getByRole('button').first();
     await expect(name).toHaveText('Queue');

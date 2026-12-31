@@ -1,11 +1,12 @@
 <script lang="ts">
   // A place beside the page being read (the new desktop design): Feeds, the
-  // Queue, the Shelf or Highlights as one narrow list. Choosing something opens
+  // Queue or the Shelf (its collections or its highlights) as one narrow list. Choosing something opens
   // it in the page's place, and the page goes to the Desk.
   import { tick } from 'svelte';
   import { page } from '$app/state';
-  import Icon, { type IconName } from '$lib/components/Icon.svelte';
+  import Icon from '$lib/components/Icon.svelte';
   import { articlesStore } from '$lib/stores/articles.svelte';
+  import ShelfSwitch from '$lib/components/shelf/ShelfSwitch.svelte';
   import { besideStore, type BesidePlace } from '$lib/stores/beside.svelte';
   import { deskEntryForSave, deskProgress } from '$lib/stores/desk.svelte';
   import { feedsVisitStore } from '$lib/stores/feedsVisit.svelte';
@@ -71,11 +72,10 @@
     rows: Row[];
   }
 
-  const NAMES: Record<BesidePlace, { name: string; icon: IconName }> = {
-    feeds: { name: 'Feeds', icon: 'rss' },
-    queue: { name: 'Queue', icon: 'inbox' },
-    shelf: { name: 'Shelf', icon: 'shelf' },
-    highlights: { name: 'Highlights', icon: 'highlighter' },
+  const NAMES: Record<BesidePlace, string> = {
+    feeds: 'Feeds',
+    queue: 'Queue',
+    shelf: 'Shelf',
   };
 
   let now = $state(Date.now());
@@ -85,6 +85,8 @@
     if (place === 'feeds') void sitesStore.load();
     if (place === 'shelf') void shelfStore.load();
   });
+
+  let onHighlights = $derived(place === 'shelf' && besideStore.shelfSide === 'highlights');
 
   // Opened over Feeds as a list: that list comes along, as it's filtered there.
   let fromList = $derived(besideStore.listUnder);
@@ -286,9 +288,9 @@
       ? feedSections()
       : place === 'queue'
         ? queueSections()
-        : place === 'shelf'
-          ? shelfSections()
-          : highlightSections()
+        : onHighlights
+          ? highlightSections()
+          : shelfSections()
   );
 
   // --- The list itself ----------------------------------------------------------
@@ -296,7 +298,7 @@
   // Only so many are drawn until the end comes near.
   const STEP = 60;
   let drawn = $state(STEP);
-  let showing = $derived([place, collectionId].join());
+  let showing = $derived([place, onHighlights, collectionId].join());
   let listEl = $state<HTMLElement>();
   let backEl = $state<HTMLElement>();
   $effect(() => {
@@ -305,7 +307,7 @@
     listEl?.scrollTo(0, 0);
   });
   $effect(() => {
-    if (place !== 'shelf') collectionId = null;
+    if (place !== 'shelf' || onHighlights) collectionId = null;
   });
   let total = $derived(sections.reduce((n, s) => n + s.rows.length, 0));
   let visible = $derived.by(() => {
@@ -326,7 +328,7 @@
   }
 
   let title = $derived(
-    place === 'feeds' && fromList ? listName : (collection?.name ?? NAMES[place].name)
+    place === 'feeds' && fromList ? listName : (collection?.name ?? NAMES[place])
   );
   let href = $derived(
     place === 'feeds'
@@ -335,26 +337,25 @@
         : FEEDS_PATH
       : place === 'queue'
         ? SAVED_PATH
-        : place === 'shelf'
-          ? collection
-            ? collectionPath(collection.id)
+        : collection
+          ? collectionPath(collection.id)
+          : onHighlights
+            ? '/highlights'
             : SHELF_PATH
-          : '/highlights'
   );
   let loading = $derived(
     place === 'feeds' && !fromList
       ? !sitesStore.loaded && !sitesStore.failed
-      : place === 'shelf'
-        ? shelfStore.loading
-        : place === 'highlights'
-          ? itemLabelsStore.isLoading
+      : onHighlights
+        ? itemLabelsStore.isLoading
+        : place === 'shelf'
+          ? shelfStore.loading
           : savesStore.loading
   );
   const EMPTY: Record<BesidePlace, string> = {
     feeds: 'Nothing new here.',
     queue: 'Nothing in your Queue.',
     shelf: 'Nothing on your Shelf yet.',
-    highlights: 'Nothing highlighted yet.',
   };
 
   function close() {
@@ -410,6 +411,11 @@
       <Icon name="x" size={18} />
     </button>
   </header>
+  {#if place === 'shelf' && !collection}
+    <div class="sides">
+      <ShelfSwitch side={besideStore.shelfSide} onchoose={(side) => besideStore.showShelf(side)} />
+    </div>
+  {/if}
   <div class="list" bind:this={listEl} {onscroll}>
     {#each visible as section (section.id)}
       {#if section.title}<h3>{section.title}</h3>{/if}
@@ -435,7 +441,7 @@
         {/each}
       </ul>
     {:else}
-      <p>{loading ? 'Loading…' : EMPTY[place]}</p>
+      <p>{loading ? 'Loading…' : onHighlights ? 'Nothing highlighted yet.' : EMPTY[place]}</p>
     {/each}
   </div>
 </section>
@@ -498,6 +504,10 @@
     background: none;
     color: var(--color-text-secondary);
     cursor: pointer;
+  }
+
+  .sides {
+    padding: 0 1rem 0.5rem;
   }
 
   .list {

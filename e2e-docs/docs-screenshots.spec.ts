@@ -588,27 +588,11 @@ test.describe('Adding sources', () => {
     await authedPage.locator('button.add-trigger').first().click();
     const modal = authedPage.locator('.modal');
     await expect(modal).toBeVisible({ timeout: 5_000 });
-    await modal.getByRole('tab', { name: /Website/ }).click();
-    await modal.getByLabel('Website or feed URL').fill('commonplace.example.com');
-    await modal.locator('button.add-btn', { hasText: 'Add' }).click();
+    await modal.getByLabel('A link, a website or an @name').fill('commonplace.example.com');
+    await modal.getByRole('button', { name: 'Follow', exact: true }).click();
     await expect(modal.getByText('Multiple feeds found')).toBeVisible();
     await authedPage.evaluate(() => document.fonts.ready);
     await shootElement(authedPage, modal, 'add-feed.png');
-  });
-});
-
-// ── Getting started ─────────────────────────────────────────────────────────
-
-test.describe('Getting started', () => {
-  test('the welcome page', async ({ page }) => {
-    await page.goto('/');
-    await expect(page.getByRole('link', { name: 'Start Reading' }).first()).toBeVisible({
-      timeout: 15_000,
-    });
-    // Let the hero's entrance animation settle before freezing the frame.
-    await page.waitForTimeout(1_200);
-    await page.evaluate(() => document.fonts.ready);
-    await page.screenshot({ path: join(OUT_DIR, 'welcome.png'), animations: 'disabled' });
   });
 });
 

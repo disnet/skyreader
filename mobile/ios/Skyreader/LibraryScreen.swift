@@ -1,20 +1,22 @@
 import SkyreaderKit
 import SwiftUI
 
-/// Home to pick up from, Feeds for what's new, the Queue to read next, the Shelf for
-/// everything saved, and what was highlighted in it. Each has a way to search at its top.
+/// Home to pick up from, Feeds for what's new, the Queue to read next, and the Shelf for
+/// everything saved and what was highlighted in it. Beside them is Search, with the ways to
+/// whatever has no tab.
 struct LibraryScreen: View {
   private enum Place: String {
     case home = "Home"
     case feeds = "Feeds"
     case queue = "Queue"
     case shelf = "Shelf"
-    case highlights = "Highlights"
+    case search = "Search"
   }
 
   let reader: Reader
   @Environment(Session.self) private var session
   @SceneStorage("place") private var place = Place.home
+  @State private var shelfSide = ShelfSide.collections
   @State private var feeds: FeedsModel
   @State private var home = HomeReading()
   @State private var prompts = LibraryPrompts()
@@ -22,6 +24,8 @@ struct LibraryScreen: View {
   @State private var acts: PublicActs
   @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverOn
   @State private var isLosingChanges = false
+  /// What was found in Add to Skyreader, to be opened once that has gone.
+  @State private var readAdded: (() -> Void)?
   @Environment(\.scenePhase) private var scenePhase
 
   init(reader: Reader) {
@@ -46,7 +50,7 @@ struct LibraryScreen: View {
     if let done = prompts.done {
       VStack(alignment: .leading, spacing: 0) {
         HStack(spacing: 4) {
-          Text(done.text)
+          Text(done.text).padding(.trailing, done.undo == nil ? 20 : 0).frame(minHeight: 48)
           if done.offersShelf {
             Button("Show") {
               prompts.done = nil
@@ -56,13 +60,15 @@ struct LibraryScreen: View {
             .padding(.leading, 14).frame(minHeight: 48).contentShape(.rect)
             .layoutPriority(1)
           }
-          Button("Undo") {
-            done.undo()
-            prompts.done = nil
+          if let undo = done.undo {
+            Button("Undo") {
+              undo()
+              prompts.done = nil
+            }
+            .fontWeight(.semibold).foregroundStyle(Color.accentColor)
+            .padding(.horizontal, 14).frame(minHeight: 48).contentShape(.rect)
+            .layoutPriority(1)
           }
-          .fontWeight(.semibold).foregroundStyle(Color.accentColor)
-          .padding(.horizontal, 14).frame(minHeight: 48).contentShape(.rect)
-          .layoutPriority(1)
         }
         if let more = done.more {
           Button(more.title) {
@@ -90,13 +96,7 @@ struct LibraryScreen: View {
 
   var body: some View {
     screen
-      .alert(
-        "That didn’t work",
-        isPresented: .init(get: { model.refusal != nil }, set: { _ in model.refusal = nil })
-      ) {
-      } message: {
-        Text(model.refusal ?? "")
-      }
+      .saysRefusals(of: model, isOn: prompts.adding == nil)
       .confirmationDialog(
         "Delete this?",
         isPresented: .init(
@@ -154,6 +154,16 @@ struct LibraryScreen: View {
       .overlay { OpenedPage(home: home) }
       .overlay(alignment: .bottom) { undo }
       .sheet(item: $prompts.filing) { FilingSheet(filing: $0) }
+      .sheet(item: $prompts.adding) {
+        readAdded?()
+        readAdded = nil
+      } content: { adding in
+        AddSheet(adding) { save in
+          let rkey = save.rkey
+          // It has no place to grow out of.
+          readAdded = { (adding.read ?? { home.open($0, at: .desk($0)) })(rkey) }
+        }
+      }
       .animation(.easeOut(duration: 0.25), value: prompts.done?.id)
       .environment(model)
       .environment(feeds)
@@ -164,6 +174,7 @@ struct LibraryScreen: View {
       .onChange(of: prompts.timesDoneShown) {
         home.isPicking = false
         home.leave()
+        shelfSide = .collections
         place = .shelf
       }
       .task {
@@ -201,22 +212,77 @@ struct LibraryScreen: View {
       }
   }
 
-  private var tabs: some View {
-    TabView(selection: $place) {
-      HomePage(
-        handle: reader.handle, home: home, showQueue: { place = .queue },
-        showHighlights: { place = .highlights }
-      )
-      .tabItem { Label("Home", systemImage: "house") }.tag(Place.home)
-      FeedsPage(handle: reader.handle, home: home, isShown: place == .feeds)
-        .tabItem { Label("Feeds", systemImage: "newspaper") }.tag(Place.feeds)
-      QueuePage(handle: reader.handle)
-        .tabItem { Label("Queue", systemImage: "tray") }.tag(Place.queue)
-      ShelfPage(handle: reader.handle)
-        .tabItem { Label("Shelf", systemImage: "books.vertical") }.tag(Place.shelf)
-      HighlightsPage(handle: reader.handle)
-        .tabItem { Label("Highlights", systemImage: "highlighter") }.tag(Place.highlights)
+  /// What the reader taps. The Shelf's tab is the way to its collections, whatever was looked at
+  /// there last.
+  private var tapped: Binding<Place> {
+    .init(
+      get: { place },
+      set: {
+        if $0 == .shelf { shelfSide = .collections }
+        place = $0
+      })
+  }
+
+  /// From iOS 26 Search is a button of its own beside the others, and before that the last of them.
+  @ViewBuilder private var tabs: some View {
+    if #available(iOS 18.0, *) {
+      TabView(selection: tapped) {
+        Tab(Place.home.rawValue, systemImage: "house", value: Place.home) { homePage }
+        Tab(Place.feeds.rawValue, systemImage: "newspaper", value: Place.feeds) { feedsPage }
+        Tab(Place.queue.rawValue, systemImage: "tray", value: Place.queue) { queuePage }
+        Tab(Place.shelf.rawValue, systemImage: "books.vertical", value: Place.shelf) { shelfPage }
+        Tab(value: Place.search, role: .search) { searchPage }
+      }
+      .searchesAtOnce()
+    } else {
+      TabView(selection: tapped) {
+        homePage.tabItem { Label("Home", systemImage: "house") }.tag(Place.home)
+        feedsPage.tabItem { Label("Feeds", systemImage: "newspaper") }.tag(Place.feeds)
+        queuePage.tabItem { Label("Queue", systemImage: "tray") }.tag(Place.queue)
+        shelfPage.tabItem { Label("Shelf", systemImage: "books.vertical") }.tag(Place.shelf)
+        searchPage.tabItem { Label("Search", systemImage: "magnifyingglass") }.tag(Place.search)
+      }
     }
+  }
+
+  private var homePage: some View {
+    HomePage(
+      handle: reader.handle, home: home, showQueue: { place = .queue },
+      showHighlights: { showHighlights() })
+  }
+
+  private var feedsPage: some View {
+    FeedsPage(handle: reader.handle, home: home, isShown: place == .feeds)
+  }
+
+  private var queuePage: some View { QueuePage(handle: reader.handle) }
+  private var shelfPage: some View { ShelfPage(handle: reader.handle, side: $shelfSide) }
+
+  private var searchPage: some View {
+    SearchPage(
+      did: reader.did, home: home, showHighlights: { showHighlights() },
+      lookBack: { showHighlights(lookingBack: true) })
+  }
+
+  private func showHighlights(lookingBack: Bool = false) {
+    prompts.showHighlights(lookingBack: lookingBack)
+    shelfSide = .highlights
+    place = .shelf
+  }
+}
+
+extension View {
+  /// Going to Search is starting to type, and giving up goes back to the tab before.
+  @ViewBuilder fileprivate func searchesAtOnce() -> some View {
+    #if compiler(>=6.2)
+      if #available(iOS 26.0, *) {
+        tabViewSearchActivation(.searchTabSelection)
+      } else {
+        self
+      }
+    #else
+      self
+    #endif
   }
 }
 
@@ -234,9 +300,14 @@ final class LibraryPrompts {
   }
   /// Goes up each time the reader asks to see what they're done with, on the Shelf.
   private(set) var timesDoneShown = 0
+  /// And each time they ask for their highlights, which are on its other side.
+  private(set) var timesHighlightsShown = 0
+  /// The last time, it was to look back on a few.
+  private(set) var isLookingBack = false
   /// Saves whose collections are being chosen from a list. Up here, as the list may give way to
   /// something else while they are.
   var filing: Filing?
+  var adding: Adding?
   var isSigningOut = false
   var isDeletingAccount = false
   var loadFailed = false
@@ -245,7 +316,8 @@ final class LibraryPrompts {
 struct Done: Identifiable {
   let id = UUID()
   let text: String
-  let undo: () -> Void
+  /// Nil if it only says what happened.
+  let undo: (() -> Void)?
   /// Something else it may have been about.
   var more: More?
   /// It's among what's done with, on the Shelf.
@@ -258,7 +330,7 @@ struct Done: Identifiable {
     let act: () -> Void
   }
 
-  init(_ text: String, undo: @escaping () -> Void) {
+  init(_ text: String, undo: (() -> Void)? = nil) {
     self.text = text
     self.undo = undo
   }
@@ -278,6 +350,11 @@ extension Done {
 
 extension LibraryPrompts {
   func showDone() { timesDoneShown += 1 }
+
+  func showHighlights(lookingBack: Bool) {
+    isLookingBack = lookingBack
+    timesHighlightsShown += 1
+  }
 
   /// Deletes it, after asking if there would be no way back.
   func askToDelete(_ save: Save, in model: LibraryModel) {
@@ -343,7 +420,6 @@ enum Opened: Hashable {
   case done, kept
   /// A few highlights to see again.
   case lookBack
-  case search
   /// One the reader follows, in Feeds.
   case site(Site)
 }
@@ -354,7 +430,6 @@ private struct QueuePage: View {
   @Environment(LibraryPrompts.self) private var prompts
   @State private var opened: [Opened] = []
   @State private var picking = Picking()
-  @State private var adding: Adding?
   @AppStorage("queue.oldestFirst") private var isOldestFirst = false
 
   var body: some View {
@@ -397,14 +472,12 @@ private struct QueuePage: View {
           if picking.isOn {
             PickingTools(saves: all, picking: $picking)
           } else {
-            SearchButton(opened: $opened)
-            AddMenu(adding: $adding)
+            AddButton()
             AccountMenu(handle: handle)
           }
         }
       }
       .picks($picking, from: saves, offersShelf: true)
-      .adds($adding) { opened = [.save($0.rkey)] }
       .opensSaves(of: model, $opened)
     }
   }
@@ -414,16 +487,6 @@ private struct QueuePage: View {
     guard let first = model.coming.first else { return nil }
     let what = model.coming.count == 1 ? "“\(first)”" : "\(model.coming.count) things"
     return model.isSyncing || model.isSendingFiles ? "Adding \(what)…" : "Waiting to add \(what)."
-  }
-}
-
-/// On each tab but Highlights, which has a search of its own.
-struct SearchButton: View {
-  @Binding var opened: [Opened]
-
-  var body: some View {
-    Button("Search", systemImage: "magnifyingglass") { opened = [.search] }
-      .accessibilityIdentifier("search")
   }
 }
 
@@ -485,7 +548,6 @@ extension View {
       case .done: CollectionScreen(list: .everything, part: .done, opened: opened)
       case .kept: CollectionScreen(list: .kept, opened: opened)
       case .lookBack: LookBack()
-      case .search: SearchPage { opened.wrappedValue.append(.save($0.rkey)) }
       case .site(let site): SitePage(opened: site)
       }
     }

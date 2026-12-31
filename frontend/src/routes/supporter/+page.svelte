@@ -17,6 +17,7 @@
   } from '$lib/utils/pricing';
   import { freeLimits, supporterLimits } from '$lib/constants/tierLimits';
   import StaticPageChrome from '$lib/components/feed/StaticPageChrome.svelte';
+  import { newDesign } from '$lib/stores/newDesign.svelte';
   import { countUrlSavesThisMonth } from '$lib/utils/usage';
   import { isPaidTier, isGrantedSupporter, hasGrantFallback } from '$lib/utils/tier';
   import Icon from '$lib/components/Icon.svelte';
@@ -488,7 +489,11 @@ directly, no concept tournament.
 {/snippet}
 
 {#if !auth.isLoading}
-  <div class="supporter-page" class:standalone={!auth.isAuthenticated}>
+  <div
+    class="supporter-page static-page"
+    class:lies-on-ground={newDesign.on && auth.isAuthenticated}
+    class:standalone={!auth.isAuthenticated}
+  >
     {#if isPaidSupporter}
       <header class="page-header">
         <h1>You're a Supporter</h1>
@@ -707,6 +712,7 @@ directly, no concept tournament.
      background, no resting shadow. One Blue is reserved for the savings note,
      the CTA, and focus. */
   .plan-card {
+    background: var(--color-bg);
     border: 1px solid var(--color-border);
     border-radius: 8px;
     padding: 1.25rem;

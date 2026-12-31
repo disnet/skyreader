@@ -781,9 +781,15 @@ final class FeedsTests: XCTestCase {
     XCTAssertEqual(feeds.followed(new)?.rkey, "new")
     XCTAssertEqual(server.followed.first?["sourceType"], .string("atproto.documents"))
     XCTAssertEqual(server.followed.first?["subjectDid"], .string("did:plc:a"))
+    let both = try await feeds.find(atAnyOf: ["https://tide.example", "https://b.example"])
+    XCTAssertEqual(both.map(\.title), ["Tide"], "the same one once")
     server.found = nil
     do {
       _ = try await feeds.find("gone.example")
+      XCTFail()
+    } catch { XCTAssertEqual(error as? FeedsTrouble, .init(message: "It isn’t there")) }
+    do {
+      _ = try await feeds.find(atAnyOf: ["https://a.example", "https://b.example"])
       XCTFail()
     } catch { XCTAssertEqual(error as? FeedsTrouble, .init(message: "It isn’t there")) }
   }

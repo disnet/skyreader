@@ -194,7 +194,7 @@ test("the reader's tag and collection fields are at least 16px", async ({
   await expectNoZoomingFields(page, "the reader's tags");
 });
 
-test("the Shelf's search and new collection fields are at least 16px", async ({
+test("the Shelf's new collection field is at least 16px", async ({
   authedPage: page,
   testUser,
 }) => {
@@ -202,17 +202,30 @@ test("the Shelf's search and new collection fields are at least 16px", async ({
   await page.goto('/shelf');
   await page.getByRole('button', { name: 'New collection' }).click({ timeout: 15_000 });
   await expect(page.getByPlaceholder('Collection name')).toBeVisible();
-  await expect(page.getByRole('searchbox').first()).toBeVisible();
   await expectNoZoomingFields(page, 'the Shelf');
 });
 
+test('the search field beside the bar is at least 16px', async ({ authedPage: page }) => {
+  await page.goto('/shelf');
+  await page.getByRole('button', { name: 'Search', exact: true }).tap({ timeout: 15_000 });
+  await expect(page.getByTestId('search-input')).toBeVisible();
+  await expectNoZoomingFields(page, 'search');
+});
+
 test('the Desk’s find field is at least 16px', async ({ authedPage: page, testUser }) => {
-  // With nothing saved, Home has no Desk.
+  // So that Home isn’t the first run’s, which has no Desk.
   await seedSavedArticle(testUser, { url: 'https://example.com/ios-zoom/desk', title: 'A Save' });
   await page.goto('/home');
   await page.getByRole('button', { name: 'Find something to read' }).tap({ timeout: 15_000 });
-  await expect(page.getByRole('searchbox', { name: 'Search your saves' })).toBeVisible();
+  await expect(page.getByRole('searchbox', { name: /^Search your saves/ })).toBeVisible();
   await expectNoZoomingFields(page, 'the Desk’s find field');
+});
+
+test('the Add dialog’s field is at least 16px', async ({ authedPage: page }) => {
+  await page.goto('/home');
+  await page.getByRole('button', { name: 'Add', exact: true }).first().tap({ timeout: 15_000 });
+  await expect(page.getByRole('textbox', { name: 'A link, a website or an @name' })).toBeVisible();
+  await expectNoZoomingFields(page, 'the Add dialog');
 });
 
 test("the filter in an article's link list is at least 16px", async ({

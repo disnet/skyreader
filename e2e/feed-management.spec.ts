@@ -6,16 +6,15 @@ test.beforeEach(({ authedPage }) => authedPage.goto('/feeds'));
 
 test.describe('Feed Management', () => {
   test('add feed by URL via the add button', async ({ authedPage }) => {
-    // The "+" opens the Add modal on its Website tab
+    // The "+" opens the Add dialog, with one field for any address
     await authedPage.locator('button.add-trigger[aria-label="Add"]:visible').first().click();
 
-    await authedPage.getByRole('tab', { name: 'Website' }).click();
-    const addFeedInput = authedPage.getByRole('textbox', { name: 'Website or feed URL' });
+    const addFeedInput = authedPage.getByRole('textbox', { name: 'A link, a website or an @name' });
     await expect(addFeedInput).toBeVisible({ timeout: 15_000 });
     await addFeedInput.fill('https://xkcd.com/atom.xml');
     await expect(addFeedInput).toHaveValue('https://xkcd.com/atom.xml');
 
-    await authedPage.locator('.modal-content button.add-btn', { hasText: 'Add' }).click();
+    await authedPage.getByRole('button', { name: 'Follow', exact: true }).click();
 
     // Navigate to the sources page via SPA navigation (preserves store state)
     await authedPage.getByRole('button', { name: 'Account and more' }).click();
@@ -57,13 +56,12 @@ test.describe('Feed Management', () => {
   test('articles load after adding feed', async ({ authedPage }) => {
     await authedPage.locator('button.add-trigger[aria-label="Add"]:visible').first().click();
 
-    await authedPage.getByRole('tab', { name: 'Website' }).click();
-    const addFeedInput = authedPage.getByRole('textbox', { name: 'Website or feed URL' });
+    const addFeedInput = authedPage.getByRole('textbox', { name: 'A link, a website or an @name' });
     await expect(addFeedInput).toBeVisible({ timeout: 15_000 });
     await addFeedInput.fill('https://xkcd.com/atom.xml');
     await expect(addFeedInput).toHaveValue('https://xkcd.com/atom.xml');
 
-    await authedPage.locator('.modal-content button.add-btn', { hasText: 'Add' }).click();
+    await authedPage.getByRole('button', { name: 'Follow', exact: true }).click();
 
     // Already on the main feed — articles should load as the feed is fetched
     await expect(authedPage.locator('article.article-item').first()).toBeVisible({

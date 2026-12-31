@@ -46,8 +46,8 @@ The article is a web page inside the app; everything around it is native.
   `LibraryModel+Reading` (texts, places, readings), `LibraryModel+Pictures`, `LibraryModel+Original` (a PDF's own file), `LibraryModel+Art`
   (sites' icons and covers, for the lists), `Lists` (what each list holds, and tags), `Searching` and `LibraryModel+Search`, `SaveAge`,
   `Home` (what each part of Home holds, by the web app's rules, and how it's arranged),
-  `Highlights` (all of them, found and sorted, and what's done to one), `SaveDetails` (editing them, and when a save can come back),
-  `Sharing` (saving a shared page), `LibraryModel+Links` (saving one a text links to), `LibraryModel+Upkeep`
+  `Highlights` (all of them, sorted, and what's done to one), `SaveDetails` (editing them, and when a save can come back),
+  `Sharing` (saving a shared page), `LibraryModel+Links` (saving one a text links to), `AddInput` (what an address typed or pasted is), `LibraryModel+Upkeep`
   (the same done to several saves, and files added), `Narration` (a text as it's read aloud), `Feeds` and
   `FeedsModel` (the sites the reader follows, and what they do there), `FindingSites`, `Discussion`
   (what people have said about a page) and `DiscussionNote`.
@@ -98,7 +98,11 @@ The article is a web page inside the app; everything around it is native.
   texts of what's done as well. What only it found goes under the rest, so nothing moves.
 - A page shared goes into the outbox before anything is sent, with its save's rkey already chosen.
   The share sheet sends it if it can, and otherwise the app's next sync does.
-- A link or a PDF or EPUB added in the app goes the same way (`ios/Skyreader/Upkeep/`). A file is
+- **Find something to read takes a link too, and Add to Skyreader is one field** for a link, a site or a
+  person (`ios/Skyreader/Upkeep/`), as on the web. `AddInput` says what an address is by the web's rules
+  (`addInput.ts`): a change to one is a change to both. A page is looked at before it's saved, and
+  can be saved without that, so offline too.
+- A link or a PDF or EPUB added in the app goes the same way. A file is
   copied into the outbox beside its page, and sent apart from the sync (`sendFiles`), which it would hold
   up. One the server has trouble with is tried once each time the app opens, three times in all: it
   can be 50 MB.
@@ -159,12 +163,14 @@ The article is a web page inside the app; everything around it is native.
   (`PagePictures`): the one just closed leaves its own, and the rest are taken in `PageStudio`,
   behind everything. A highlight opened from there is only looked at (`ReaderController.look`):
   until the reader goes on from it, their place and the Desk stay as they were.
-- **The design is shared with the web app's phone pages**: Home, Feeds, Queue, Shelf and Highlights are the
-  tabs, and search is at the top right (Highlights has its own). A list page lies on `Color(.ground)`
+- **The design is shared with the web app's phone pages**: Home, Feeds, Queue and Shelf are the
+  tabs, with Search beside them (the last tab before iOS 26). Before anything is typed, Search has **Look
+  around**: the ways to what has no tab (`SearchPage.ways`), where a new view goes. A list page lies on `Color(.ground)`
   with cards of `Color(.chip)`, never the system's greys, and words straight on the ground that aren't the
   first to be read are `.groundDim`. A page's name opens the menu of what it can show (`TitleMenu`). The
   reader's notes are in `Font.hand`: Kalam, one file made of the web app's two. Switches are blue.
-- **The page of all highlights** (`ios/Skyreader/Highlights/`, a tab, and Home's "See all") follows the web
+- **The page of all highlights** (`ios/Skyreader/Highlights/`) is the Shelf's other side (`ShelfSide`; the tab itself always
+  opens the collections), also reached from Home's "See all" and from Search, and follows the web
   app's rules (`Highlights.swift` in the kit). A passage opens there as Home's does, from its own
   `Listing`, and is only looked at. A pinned one is also still in the list. Look back is the web's Look back (`HighlightReview`): five, dealt once, each seen
   when it's gone on from. The library has only saves' highlights, so one on a feed post that was

@@ -21,12 +21,40 @@ import {
   hasReadableContent,
   isFailedSaveBody,
   linkTitle,
+  saveAnywhereOffer,
 } from './saveAnywhere';
 
 const CHROME_USER_AGENT =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/140.0.0.0 Safari/537.36';
 const FIREFOX_USER_AGENT =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:140.0) Gecko/20100101 Firefox/140.0';
+
+describe('saveAnywhereOffer', () => {
+  const SAFARI = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Version/18.0 Safari/605.1.15';
+
+  it("offers the browser's own extension", () => {
+    expect(saveAnywhereOffer(CHROME_USER_AGENT)).toMatchObject({
+      way: 'extension',
+      action: 'Add to Chrome',
+    });
+    expect(saveAnywhereOffer(FIREFOX_USER_AGENT).action).toBe('Add to Firefox');
+  });
+
+  it('offers the bookmarks-bar button elsewhere on a computer, and the share menu on an iPad', () => {
+    expect(saveAnywhereOffer(SAFARI).way).toBe('bookmark');
+    expect(saveAnywhereOffer(SAFARI, 5).way).toBe('share');
+  });
+
+  it('offers the share menu on a phone, whatever its browser', () => {
+    expect(saveAnywhereOffer('Mozilla/5.0 (Linux; Android 15) Chrome/140.0 Mobile Safari')).toEqual(
+      {
+        way: 'share',
+        action: 'Set it up',
+        href: '/settings/save-anywhere',
+      }
+    );
+  });
+});
 
 describe('saveAnywhereUrl', () => {
   it('routes desktop Chrome to the Chrome Web Store', () => {
