@@ -220,7 +220,7 @@
 
   let besideFits = $derived(grounded && listFits(windowWidth));
   $effect(() => {
-    besideStore.offer(besideFits && !full);
+    besideStore.offer(besideFits && !full, besideFits && full ? () => (full = false) : null);
     return () => besideStore.offer(false);
   });
   onDestroy(() => besideStore.close());

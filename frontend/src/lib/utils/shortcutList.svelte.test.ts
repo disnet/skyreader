@@ -7,7 +7,7 @@ describe('shortcutPage', () => {
   it('is the reader over anything, else the page with keys of its own', () => {
     expect(shortcutPage(at('/saved'), true, false)).toBe('reader');
     expect(shortcutPage(at('/saved'), false, false)).toBe('queue');
-    expect(shortcutPage(at('/saved?view=x'), false, false)).toBe('feeds');
+    expect(shortcutPage(at('/saved?view=x'), false, false)).toBe('queue');
     expect(shortcutPage(at('/feeds'), false, true)).toBe('sites');
     expect(shortcutPage(at('/feeds?feed=3'), false, false)).toBe('feeds');
     expect(shortcutPage(at('/highlights/review'), false, false)).toBe('lookBack');

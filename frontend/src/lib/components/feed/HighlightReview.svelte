@@ -1224,7 +1224,7 @@
         <Icon name="arrow-right" size={16} />
       </button>
 
-      <p class="hint">→ or space next · ← back · o open · e note</p>
+      <p class="hint">→ or space next · ← back · o open · {newDesign.on ? 'n' : 'e'} note</p>
       <p class="swipe-hint">
         Swipe across for the next one{pageScrollable ? '.' : ', up to stop showing one.'}
       </p>

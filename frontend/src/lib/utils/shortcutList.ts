@@ -2,7 +2,6 @@
 // themselves are registered in AppShell, useFeedKeyboardShortcuts, SavedReader and
 // HighlightReview, so a change to one is a change here (and to the help page).
 import { FEEDS_PATH, SAVED_PATH } from '$lib/utils/viewNav';
-import { placeFor } from '$lib/utils/newDesign';
 
 export interface ShortcutRow {
   /** Pressed one after the other, or either of them (`or`). */
@@ -22,8 +21,9 @@ type Page = 'reader' | 'sites' | 'feeds' | 'queue' | 'lookBack';
 export function shortcutPage(url: URL, reading: boolean, bySite: boolean): Page | null {
   if (reading) return 'reader';
   if (url.pathname === '/highlights/review') return 'lookBack';
-  if (placeFor(url) === 'feeds') return url.pathname === FEEDS_PATH && bySite ? 'sites' : 'feeds';
-  return url.pathname === SAVED_PATH ? 'queue' : null;
+  // A channel of saves works as the Queue does.
+  if (url.pathname === SAVED_PATH) return 'queue';
+  return url.pathname === FEEDS_PATH ? (bySite ? 'sites' : 'feeds') : null;
 }
 
 const row = (keys: string, does: string): ShortcutRow => ({ keys: keys.split(' '), does });
@@ -97,6 +97,7 @@ export function shortcutSections(
         row('e', 'Done'),
         row('t', 'Tag'),
         row('o', 'Open the original'),
+        either('[ ]', 'In a channel, the tab to the left or right'),
       ],
     },
     lookBack: {

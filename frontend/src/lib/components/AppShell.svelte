@@ -111,17 +111,18 @@
 
   // Going to a place: `g` and its letter in the new design, whose bar shows the letters;
   // a number in the old one, where `g` is the switcher.
-  function goToPlace(place: Place, href: string) {
-    if (!besideStore.offered || place === 'home') return void goto(href);
-    // While reading, it opens beside the page, as it does from the bar.
-    besideStore.toggle(place);
-    void tick().then(() => {
-      const list = document.querySelector('.place-list');
-      const row =
-        list?.querySelector<HTMLElement>(".row[aria-current='true']") ??
-        list?.querySelector<HTMLElement>('.row');
-      row?.focus();
-    });
+  async function goToPlace(place: Place, href: string) {
+    if (place === 'home' || !besideStore.makeRoom()) return void goto(href);
+    // While reading, it opens beside the page, as it does from the bar, and has the
+    // keys. Pressed again from there, it closes.
+    const list = () => document.querySelector<HTMLElement>('.place-list');
+    if (besideStore.place === place && list()?.contains(document.activeElement)) {
+      return besideStore.close();
+    }
+    if (besideStore.place !== place) besideStore.open(place);
+    await tick();
+    // Its rows may still be on their way: the list takes the keys all the same.
+    (list()?.querySelector<HTMLElement>(".row[aria-current='true']") ?? list())?.focus();
   }
 
   $effect(() => {
@@ -137,7 +138,7 @@
             ...PLACES.map(({ place, label, href, key }) => ({
               key,
               description: label,
-              action: () => goToPlace(place, href),
+              action: () => void goToPlace(place, href),
             })),
             { key: 'H', shift: true, description: 'Highlights', action: to('/highlights') },
             {
@@ -183,7 +184,9 @@
       action: newDesign.on
         ? keyboardStore.awaitPlace
         : () => sidebarStore.toggleNavigationDropdown(),
-      condition: () => auth.isAuthenticated,
+      // Not behind a dialog, which a list opened beside the page would leave standing.
+      condition: () =>
+        auth.isAuthenticated && !(newDesign.on && document.querySelector('.modal-backdrop')),
     });
     return () => {
       keyboardStore.unregister('g');

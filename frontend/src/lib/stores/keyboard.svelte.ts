@@ -107,7 +107,15 @@ function createKeyboardStore() {
    *  keys included: `g` `s` is the Shelf, not Save. A letter with no place does nothing. */
   function handlePlaceKey(e: KeyboardEvent) {
     if (!state.awaitingPlace || ['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
+    // Held a little long, it's still the same `g`.
+    if (e.repeat) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      return;
+    }
     stopAwaitingPlace();
+    // Tab, the arrows and the like still do what they do.
+    if (e.key.length > 1 && e.key !== 'Escape') return;
     if (isInputFocused() || suspensions > 0 || e.metaKey || e.ctrlKey || e.altKey) return;
     e.preventDefault();
     e.stopImmediatePropagation();

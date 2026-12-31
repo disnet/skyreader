@@ -28,7 +28,7 @@ Press `g`, let go, then press the letter. After `g`, the letters appear on the b
 | `g` `m`       | Manage Sources                                                                 |
 | `g` `,`       | Settings                                                                       |
 
-While you're reading in a wide enough window, Feeds, the Queue and the Shelf open as a list beside the article, ready for `j` and `k`. Press the same keys again to close it.
+While you're reading in a wide enough window, Feeds, the Queue and the Shelf open as a list beside the article, ready for `j` and `k`. Press the same keys again to close the list.
 
 ## In Feeds and the Queue
 
@@ -40,8 +40,8 @@ These act on the item you've moved to.
 | `Enter`   | open it (in Feeds as a list, expand or collapse it)                                         |
 | `[` / `]` | in Feeds, the tab to the left or right                                                      |
 | `o`       | open the original in a new tab                                                              |
-| `s`       | save, or unsave                                                                             |
-| `e`       | done with a save, or put it back in the Queue                                               |
+| `s` | in Feeds, save, or unsave |
+| `e` | in the Queue, or on a save in a channel: done with it, or put it back in the Queue |
 | `t`       | tag it (not in Feeds by site)                                                               |
 
 In Feeds as a list, there are more:
@@ -69,8 +69,8 @@ These act on the article you're reading, wherever you opened it from.
 | `p`                   | pin the article to your Desk, or unpin it                                        |
 | `-`                   | minimize it, which pins it to your Desk                                          |
 | `f`                   | full screen, or back (not in page view)                                          |
-| `s`                   | save it, or choose where the save goes                                           |
-| `e`                   | done with a save, or put it back in the Queue                                    |
+| `s` | save, or unsave, a post you opened from Feeds or a linkblog |
+| `e` | done with a save, or put it back in the Queue (not when you opened it from Feeds, search or Highlights) |
 | `t`                   | tag it                                                                           |
 | `o`                   | open the original in a new tab                                                   |
 | `m`                   | mark a post from your feeds read, or unread                                      |

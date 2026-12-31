@@ -93,6 +93,34 @@ test('while reading, a place opens beside the page, and the letter is not the re
   await expect(title(page)).toHaveText('Second Piece');
 });
 
+test('the list has the keys before its rows are in, in full screen too, and not behind a dialog', async ({
+  authedPage: page,
+  testUser,
+}) => {
+  await seedPieces(testUser);
+  await seedSubscription(testUser, { feedUrl: FEED, title: 'Keys' });
+  await seedFeedItems(FEED, [{ guid: 'keys-1', title: 'A post' }]);
+  await page.goto('/saved');
+  await open(page, 'Second Piece');
+  await page.keyboard.press('f');
+  await expect(page.locator('body')).toHaveClass(/reader-full/);
+  await go(page, 'f');
+  await expect(beside(page)).toBeFocused();
+  await expect(page.locator('body')).not.toHaveClass(/reader-full/);
+  await expect(beside(page).locator('.row').first()).toBeVisible();
+  await page.keyboard.press('j');
+  await expect(beside(page).locator('.row').first()).toBeFocused();
+  await expect(title(page)).toHaveText('Second Piece');
+
+  await page.keyboard.press('a');
+  const dialog = page.locator('.modal-backdrop');
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button').first().focus();
+  await go(page, 'q');
+  await expect(beside(page)).toHaveAccessibleName(/^Feeds/);
+  await expect(dialog).toBeVisible();
+});
+
 test('[ and ] go along the Desk, and p pins and unpins', async ({ authedPage: page, testUser }) => {
   await seedPieces(testUser);
   await page.goto('/saved');
@@ -145,6 +173,25 @@ test('o opens the original of the piece being read, and m leaves the Queue alone
   const opened = context.waitForEvent('page');
   await page.keyboard.press('o');
   expect((await opened).url()).toBe(urlOf('Second Piece'));
+});
+
+test('a key in the reader never acts on the post selected behind it', async ({
+  authedPage: page,
+  testUser,
+}) => {
+  await seedSubscription(testUser, { feedUrl: FEED, title: 'Keys' });
+  await seedFeedItems(
+    FEED,
+    [1, 2].map((n) => ({ guid: `keys-${n}`, title: `Post ${n}`, content: body(`Post ${n}`) }))
+  );
+  await page.goto('/feeds');
+  await expect(page.getByText('Post 2').first()).toBeVisible();
+  await page.keyboard.press('j');
+  await page.keyboard.press('f');
+  await expect(title(page)).toHaveText('Post 1');
+  await page.keyboard.press('Shift+S');
+  await page.waitForTimeout(300);
+  await expect(page.locator('.composer, .composer-minibar')).toHaveCount(0);
 });
 
 test('/ searches over a piece from the Queue, on any plan', async ({

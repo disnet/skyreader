@@ -71,6 +71,13 @@ describe('the key after g', () => {
       expect(down('z').defaultPrevented).toBe(true);
       expect(keyboardStore.awaitingPlace).toBe(false);
 
+      // Held a little long, `g` is still waiting. Tab is still Tab.
+      down('g');
+      down('g', { repeat: true });
+      expect(keyboardStore.awaitingPlace).toBe(true);
+      expect(down('Tab').defaultPrevented).toBe(false);
+      expect(keyboardStore.awaitingPlace).toBe(false);
+
       // One held with Cmd is the browser's.
       down('g');
       expect(down('s', { metaKey: true }).defaultPrevented).toBe(false);

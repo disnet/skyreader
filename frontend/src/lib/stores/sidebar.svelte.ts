@@ -33,7 +33,6 @@ interface SidebarState {
     shared: boolean;
     feeds: boolean;
   };
-  // Sorted IDs for keyboard navigation (matches visual sidebar order)
   // Which categories are expanded in the Sources section
   expandedCategories: Record<string, boolean>;
   // Width of the desktop navigation rail, in px (see RAIL_* bounds above).

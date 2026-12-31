@@ -3,7 +3,7 @@ import { onDestroy } from 'svelte';
 import { tick } from 'svelte';
 import { keyboardStore } from '$lib/stores/keyboard.svelte';
 import { auth } from '$lib/stores/auth.svelte';
-import { feedViewStore, type RiverItem } from '$lib/stores/feedView.svelte';
+import { feedViewStore, isSavedRowArchived, type RiverItem } from '$lib/stores/feedView.svelte';
 import { toggleSavedLink } from '$lib/utils/saveLink';
 import { toggleItemRead } from '$lib/services/toggleRead';
 import { newDesign } from '$lib/stores/newDesign.svelte';
@@ -207,8 +207,14 @@ export function useFeedKeyboardShortcuts(params: KeyboardShortcutsParams) {
     return auth.isAuthenticated && feedViewStore.currentItems.length > 0;
   }
 
+  /** In the new design the reader's keys are for the piece being read, never the one
+   *  selected in the list behind it. */
+  function isBehindReader() {
+    return newDesign.on && keyboardStore.isListCovered;
+  }
+
   function hasSelected() {
-    if (sites()) return false;
+    if (sites() || isBehindReader()) return false;
     return auth.isAuthenticated && feedViewStore.selectedKey !== null;
   }
 
@@ -291,10 +297,10 @@ export function useFeedKeyboardShortcuts(params: KeyboardShortcutsParams) {
       description: 'Mark read/unread',
       category: 'Article',
       action: toggleSelectedRead,
-      // In the new design it's for posts: a save is finished with `e`, and the reader has its own.
+      // In the new design it's for posts: a save is finished with `e`.
       condition: () =>
         hasSelected() &&
-        (!newDesign.on || (!keyboardStore.isListCovered && getSelectedItem()?.type !== 'saved')),
+        (!newDesign.on || getSelectedItem()?.type !== 'saved'),
     });
 
     keyboardStore.register({
@@ -342,6 +348,10 @@ export function useFeedKeyboardShortcuts(params: KeyboardShortcutsParams) {
       action: () => {
         const item = getSelectedItem();
         if (!item || item.type === 'link') return;
+        // It stays in a channel's unread posts until the reader moves on, like one marked read.
+        if (item.type === 'saved' && !feedViewStore.savedFilter && !isSavedRowArchived(item)) {
+          feedViewStore.trackSeenThisSession(item);
+        }
         toggleDone(item);
       },
       condition: () =>
@@ -379,6 +389,7 @@ export function useFeedKeyboardShortcuts(params: KeyboardShortcutsParams) {
       action: fetchSelectedOriginal,
       condition: () => {
         const item = getSelectedItem();
+        if (isBehindReader()) return false;
         return auth.isAuthenticated && item?.type === 'article' && !!item.item.url;
       },
     });

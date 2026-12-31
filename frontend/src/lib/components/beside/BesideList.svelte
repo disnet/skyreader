@@ -385,9 +385,10 @@
   }
 </script>
 
-<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_no_noninteractive_tabindex -->
 <section
   class="place-list page-on-ground"
+  tabindex="-1"
   aria-label={`${title}, beside your page`}
   style:left={`${left}px`}
   style:width={`${width}px`}
@@ -451,6 +452,7 @@
 
 <style>
   .place-list {
+    outline: none;
     position: fixed;
     top: var(--ground-top);
     bottom: 16px;
