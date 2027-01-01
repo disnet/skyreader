@@ -33,6 +33,7 @@ it('sends a page as the apps are tested to read it', async () => {
         contentType: 'pdf',
         archivedAt: 5000,
         tags: ['trees'],
+        deskPlace: 1.5,
         resurfaceAt: 6000,
         progress: { paragraphIndex: 4, totalParagraphs: 20, lastReadAt: 5000 },
         pdfPlace: { page: 3, at: 0.5, pages: 9, lastReadAt: 5000 },

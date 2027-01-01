@@ -35,6 +35,8 @@ public struct Save: Codable, Hashable, Identifiable, Sendable {
   public var archivedAt: Milliseconds?
   public var shelved: Bool
   public var tags: [String]
+  /// Where it stands on the Desk, if it's pinned there: the lower, the further left.
+  public var deskPlace: Double?
   public var resurfaceAt: Milliseconds?
   public var progress: Progress?
   public var pdfPlace: JSONValue?

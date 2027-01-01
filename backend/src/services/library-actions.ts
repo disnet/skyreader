@@ -8,7 +8,7 @@
  * Every action has an id, a UUID the app makes, and a time. The id is stored in the same
  * transaction as what the action did (or, where it goes through a route, right after it),
  * so sending it again is harmless. Between two devices the later time wins for the archive,
- * the Shelf, reminders, places and each field of a highlight; tags and readings add up.
+ * the Shelf, the Desk, reminders, places and each field of a highlight; tags and readings add up.
  * Nothing keeps when a detail, one tag or an order was last changed, or a save was taken out
  * of a collection, so there the last to arrive wins, as between two web tabs.
  *
@@ -259,18 +259,19 @@ const tagsOf = (row: Label): string[] =>
     ? row.props.tags.filter((t): t is string => typeof t === 'string')
     : [];
 
-/** On under the save's first name and wherever it's on already, or off (null), unless changed since. */
+/** On under `name` and wherever it's on already, or off (null), unless changed since. */
 function setState(
   labels: Labels,
   save: NamedSave,
-  label: 'kept' | 'resurface',
+  label: 'kept' | 'desk' | 'resurface',
   props: Props | null,
-  at: number
+  at: number,
+  name = save.pile[0]
 ): boolean {
   if (labels.setSince(save, label, at)) return false;
-  if (props === null) labels.clear(save, save.pile[0], label, at);
+  if (props === null) labels.clear(save, name, label, at);
   else {
-    for (const key of new Set([save.pile[0], ...labels.live(save, label).map((row) => row.key)])) {
+    for (const key of new Set([name, ...labels.live(save, label).map((row) => row.key)])) {
       labels.put(save, key, label, props, at);
     }
   }
@@ -289,12 +290,14 @@ const LABEL_ACTIONS: Record<
     byOurs: (time: number) => number
   ) => ActionResult
 > = {
-  // { archived }
+  // { archived }: takes it off the Desk too
   archive(labels, save, { archived }, at) {
     if (typeof archived !== 'boolean') return refuse('archived must be true or false');
     if (labels.setSince(save, 'archived', at)) return OK;
     if (archived) {
       for (const key of save.pile) labels.put(save, key, 'archived', { archivedAt: at }, at);
+      // Noted even if it wasn't on: an older pin, arriving late, mustn't put it there.
+      setState(labels, save, 'desk', null, at, save.canonical);
     } else {
       labels.clear(save, save.pile[0], 'archived', at);
     }
@@ -333,6 +336,18 @@ const LABEL_ACTIONS: Record<
       const tags = tagsOf(row).filter((t) => t !== tag);
       labels.put(save, row.key, 'tagged', { tags }, at, tags.length > 0);
     }
+    return OK;
+  },
+
+  // { place }: pinned to the Desk there, or off it (null). Any number: one between two others
+  // puts it between them, so moving a piece changes that one alone.
+  desk(labels, save, { place }, at) {
+    if (place !== null && !isNumber(place)) return refuse('place must be a number or null');
+    // Done since, which takes it off.
+    if (labels.live(save, 'archived').some((row) => row.at > at)) return OK;
+    // Never under its address, which can be another save's guid.
+    const props = place === null ? null : { place };
+    setState(labels, save, 'desk', props, at, save.canonical);
     return OK;
   },
 
@@ -659,6 +674,16 @@ export async function applyLibraryActions(
     }
 
     if (deleted.size > 0) {
+      // Saved again some day, under the same guid, it isn't back on the Desk.
+      const names = [...deleted.keys()].flatMap((rkey) => saves.get(rkey)?.names.for('desk') ?? []);
+      await env.DB.prepare(
+        `UPDATE item_labels_cache
+            SET deleted_at = ?1, updated_at = ?1, client_updated_at = MAX(COALESCE(client_updated_at, 0), ?2)
+          WHERE user_did = ?3 AND label = 'desk' AND deleted_at IS NULL
+            AND item_key IN (SELECT value FROM json_each(?4))`
+      )
+        .bind(Math.floor(nowMs / 1000), nowMs, did, JSON.stringify(names))
+        .run();
       const route = (r: Request) => handleDeleteSavedMany(r, env, ctx);
       const body = { rkeys: [...deleted.keys()] };
       const result = await through(route, 'POST', '/api/saved/delete', body);

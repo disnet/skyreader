@@ -18,11 +18,12 @@ import type { Env } from '../types';
 import type { SaveBacking } from '../routes/settings';
 import { rowToView, type JoinedRow, type SavedArticleView } from './backing/sync';
 
-/** The labels a save shows. Keep in step with the triggers in migration 0144. */
+/** The labels a save shows. Keep in step with the triggers in migration 0152. */
 export const SAVE_LABELS = [
   'archived',
   'kept',
   'tagged',
+  'desk',
   'resurface',
   'readings',
   'readProgress',
@@ -49,6 +50,8 @@ export interface LibrarySave extends Omit<SavedArticleView, 'content' | 'rkey'> 
   /** On the Shelf: put there, there by its kind, or in a collection. */
   shelved: boolean;
   tags: string[];
+  /** Where it stands on the Desk, if it's pinned there: the lower, the further left. */
+  deskPlace: number | null;
   /** When the reader asked for it to come back. */
   resurfaceAt: number | null;
   progress: { paragraphIndex: number; totalParagraphs: number; lastReadAt: number } | null;
@@ -371,6 +374,7 @@ async function loadSaves(
       archivedAt: state.archivedAt,
       shelved: inCollections.length > 0 || (state.kept ?? SHELVED_KINDS.has(details.contentType)),
       tags: state.tags,
+      deskPlace: state.deskPlace,
       resurfaceAt: state.resurfaceAt,
       progress: state.progress,
       pdfPlace: state.pdfPlace,
@@ -421,6 +425,10 @@ function readState(labels: Label[]) {
   const archived = all('archived').at(-1);
   const kept = all('kept').at(-1);
   const resurface = all('resurface').at(-1);
+  // Done since it was pinned, by an app that didn't take the label off: it's off all the same.
+  const desk = all('desk')
+    .filter((l) => isNumber(l.props.place) && !(archived && archived.at > l.at))
+    .at(-1);
   // Opened but not begun is kept as -1, which isn't a place.
   const progress = byLastRead('readProgress')
     .filter((l) => isNumber(l.props.paragraphIndex) && l.props.paragraphIndex >= 0)
@@ -452,6 +460,7 @@ function readState(labels: Label[]) {
       : null,
     kept: kept ? kept.props.kept !== false : null,
     tags: [...tags],
+    deskPlace: desk ? (desk.props.place as number) : null,
     resurfaceAt: isNumber(resurface?.props.at) ? resurface.props.at : null,
     progress: progress
       ? {

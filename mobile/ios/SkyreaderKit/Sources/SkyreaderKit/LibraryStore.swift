@@ -31,7 +31,7 @@ public final class LibraryStore: @unchecked Sendable {
   }
 
   /// Raised when a kept save no longer holds all it should: the library is then fetched anew.
-  private static let version = 2
+  private static let version = 3
 
   private var database: OpaquePointer?
   private let lock = NSLock()
