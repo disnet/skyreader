@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { placeBrackets } from './marginaliaLayout';
+import { placeBrackets, placePrompt } from './marginaliaLayout';
 
 const LINE = 26;
 
@@ -151,5 +151,24 @@ describe('placeBrackets', () => {
       2
     );
     expect(Math.max(...placed.map((p) => p.lane))).toBe(2);
+  });
+});
+
+describe('placePrompt', () => {
+  it('sits level with its bracket when nothing is in the way', () => {
+    expect(placePrompt(100, 24)).toBe(100);
+    expect(placePrompt(100, 24, 60, 200, 14)).toBe(100);
+  });
+
+  it('goes below a note above that runs long', () => {
+    expect(placePrompt(100, 24, 130, Infinity, 14)).toBe(144);
+  });
+
+  it('closes up to the note above when the next one is near', () => {
+    expect(placePrompt(100, 24, 130, 164, 14)).toBe(136);
+  });
+
+  it('gives way when the notes either side leave no room', () => {
+    expect(placePrompt(100, 24, 130, 144, 14)).toBeNull();
   });
 });

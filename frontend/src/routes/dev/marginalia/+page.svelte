@@ -75,6 +75,18 @@
       createdAt: Date.now() - 60_000_000,
       note: 'the margin is where the reader answers back',
     },
+    // A note that runs longer than its passage, then a bare highlight right
+    // after it: its "add a note" goes below the note, not under it.
+    {
+      id: 'seed-simon',
+      selector: {
+        type: 'TextQuoteSelector',
+        exact:
+          'Herbert Simon made the point in 1971, in a lecture about organizations rather than people.',
+      },
+      createdAt: Date.now() - 81_000_000,
+      note: 'is it still true of people, though, or only of the offices he had in mind? the lecture is short, read the whole thing again before quoting it anywhere',
+    },
     {
       id: 'seed-bare',
       selector: {

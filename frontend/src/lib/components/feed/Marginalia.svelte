@@ -12,7 +12,7 @@
   import { itemLabelsStore } from '$lib/stores/itemLabels.svelte';
   import { MARGINALIA_ATTR } from '$lib/utils/textSelector';
   import { bracketPath, leaderPath } from '$lib/utils/marginaliaInk';
-  import { placeBrackets } from '$lib/utils/marginaliaLayout';
+  import { placeBrackets, placePrompt } from '$lib/utils/marginaliaLayout';
   import type { Highlight } from '$lib/types';
   import type { CommunityHighlightGroup } from '$lib/stores/communityHighlights.svelte';
   import type { useHighlights } from '$lib/hooks/useHighlights.svelte';
@@ -115,6 +115,8 @@
   let rightSpace = $state(0);
   let leftSpace = $state(0);
   let heights = $state<Record<string, number>>({});
+  /** The bare bracket being pointed at, whose prompt the notes make room for. */
+  let roomFor = $state<string | null>(null);
 
   // ── Measurement ──────────────────────────────────────────────────
   /**
@@ -317,18 +319,23 @@
    * pencil leader ties it back to its bracket. A page has a foot, so paged
    * notes that would run off it are lifted back up (and drawn back the same way).
    */
-  function stack<T extends { id: string; ink: Span }>(items: T[]): Map<string, number> {
+  function stack<T extends { id: string; ink: Span; room?: number }>(
+    items: T[]
+  ): Map<string, number> {
     const placed = new Map<string, number>();
     let cursor = -Infinity;
     for (const item of items) {
       const y = Math.max(item.ink.top - 2, cursor + STACK_GAP);
       placed.set(item.id, y);
-      cursor = y + (heights[item.id] ?? 40);
+      cursor = y + (item.room ?? heights[item.id] ?? 40);
     }
     if (pager && rootHeight > 0) {
       let floor = rootHeight;
       for (const item of [...items].reverse()) {
-        const y = Math.max(0, Math.min(placed.get(item.id)!, floor - (heights[item.id] ?? 40)));
+        const y = Math.max(
+          0,
+          Math.min(placed.get(item.id)!, floor - (item.room ?? heights[item.id] ?? 40))
+        );
         placed.set(item.id, y);
         floor = y - STACK_GAP;
       }
@@ -343,13 +350,55 @@
     items: Inked<OwnItem>[];
     written: Inked<OwnItem>[];
     y: Map<string, number>;
+    /** Where each bare highlight's "add a note" shows, if there's room for it. */
+    prompts: Map<string, number>;
+  }
+
+  /**
+   * Places the notes of a rail, and the prompts of its bare highlights among
+   * them. A prompt with no room shows only when its bracket is pointed at, and
+   * then the notes move over for it, as they would for its editor.
+   */
+  function settle(
+    items: Inked<OwnItem>[],
+    notes: (Inked<Span & { id: string }> & { room?: number })[]
+  ): Pick<OwnRail, 'y' | 'prompts'> {
+    const y = stack(notes);
+    const prompts = new Map<string, number>();
+    const foot = pager && rootHeight > 0 ? rootHeight : Infinity;
+    for (const item of items) {
+      if (y.has(item.id)) continue;
+      let before = -Infinity;
+      let after = foot;
+      for (const note of notes) {
+        const top = y.get(note.id)!;
+        if (note.ink.top <= item.ink.top) before = top + (heights[note.id] ?? 40);
+        else {
+          after = top;
+          break;
+        }
+      }
+      // The passage's own line is a little taller than the prompt's.
+      const at = placePrompt(item.ink.top - 2, item.line ?? 24, before, after, STACK_GAP);
+      if (at != null) prompts.set(item.id, at);
+      else if (item.id === roomFor) {
+        const next = notes.findIndex((note) => note.ink.top > item.ink.top);
+        const moved = stack(
+          notes.toSpliced(next < 0 ? notes.length : next, 0, { ...item, room: item.line ?? 24 })
+        );
+        prompts.set(item.id, moved.get(item.id)!);
+        moved.delete(item.id);
+        return { y: moved, prompts };
+      }
+    }
+    return { y, prompts };
   }
 
   function ownRail(side: Side, items: Inked<OwnItem>[]): OwnRail {
     const written = items.filter(
       (item) => !!item.highlight.note?.trim() || highlights.editingId === item.id
     );
-    return { side, items, written, y: stack(written) };
+    return { side, items, written, ...settle(items, written) };
   }
 
   // Bracket geometry is derived apart from the notes' stacking, which also
@@ -380,20 +429,12 @@
     );
     if (!rightComm.length) return rail;
     const notes = [...rail.written, ...rightComm].sort((a, b) => a.ink.top - b.ink.top);
-    return { ...rail, y: stack(notes) };
+    return { ...rail, ...settle(rail.items, notes) };
   });
   const leftOwn = $derived(ownRail('left', leftBrackets));
   const leftComm = $derived(bracketed(crossed ? comm.filter((item) => !hasNote(item)) : comm));
   const writtenComm = $derived(leftWritable ? leftComm.filter(hasNote) : []);
   const commY = $derived(stack(writtenComm));
-
-  /** Someone's note stands where this highlight's "add a note" would show. */
-  function crowded(item: Inked<OwnItem>): boolean {
-    return rightComm.some((c) => {
-      const y = rightOwn.y.get(c.id) ?? c.top;
-      return y < item.ink.top + 32 && item.ink.top - 8 < y + (heights[c.id] ?? 40);
-    });
-  }
 
   function firstNote(group: CommunityHighlightGroup) {
     return group.people.find((p) => p.note) ?? group.people[0];
@@ -546,6 +587,7 @@
         {@const h = item.ink.bottom - item.ink.top + 4}
         {@const written = !!item.highlight.note?.trim()}
         {@const active = highlights.activeId === item.id || highlights.editingId === item.id}
+        {@const prompt = active ? r.prompts.get(item.id) : undefined}
         <!-- The left margin draws the same bracket, mirrored to face the text. -->
         <g
           class="bracket"
@@ -556,7 +598,7 @@
             : `translate(${x} ${item.ink.top - 2})`}
         >
           <path d={bracketPath(item.id, h)} />
-          {@render leader(item, r.y.get(item.id))}
+          {@render leader(item, r.y.get(item.id) ?? prompt)}
         </g>
       {/each}
     </svg>
@@ -565,7 +607,7 @@
       {@const written = !!item.highlight.note?.trim()}
       {@const editing = highlights.editingId === item.id}
       {@const inset = GUTTER + item.lane * LANE - 6}
-      {@const bare = !written && !editing && !crowded(item)}
+      {@const prompt = written || editing ? undefined : r.prompts.get(item.id)}
       <!-- Unwritten, the hit area reaches past the bracket over the ghost
            "add a note" so the invitation holds as the pointer drifts to it. -->
       <button
@@ -576,16 +618,27 @@
         style:height={`${item.ink.bottom - item.ink.top + (written ? 8 : 16)}px`}
         style:left={mirrored ? undefined : `${inset}px`}
         style:right={mirrored ? `${inset}px` : undefined}
-        style:width={bare ? `${NOTE_INSET - inset + GHOST_WIDTH}px` : undefined}
+        style:width={prompt !== undefined ? `${NOTE_INSET - inset + GHOST_WIDTH}px` : undefined}
         tabindex={written ? -1 : 0}
         aria-label={written ? 'Edit note' : 'Add a note'}
         onclick={() => highlights.openNote(item.id)}
-        onmouseenter={() => highlights.setActive(item.id)}
-        onmouseleave={() => highlights.setActive(null)}
+        onmouseenter={() => {
+          roomFor = item.id;
+          highlights.setActive(item.id);
+        }}
+        onmouseleave={() => {
+          roomFor = null;
+          highlights.setActive(null);
+        }}
+        onfocus={() => (roomFor = item.id)}
+        onblur={() => (roomFor = null)}
       >
-        {#if bare}
+        {#if prompt !== undefined}
+          {@const top = prompt - item.ink.top + 8}
           <span
             class="ghost"
+            style:top={`${top}px`}
+            style:--reach={`${Math.max(0, top - (item.ink.bottom - item.ink.top + 16))}px`}
             style:left={mirrored ? undefined : `${NOTE_INSET - inset}px`}
             style:right={mirrored ? `${NOTE_INSET - inset}px` : undefined}
             aria-hidden="true">add a note</span
@@ -811,7 +864,6 @@
 
   .ghost {
     position: absolute;
-    top: 6px;
     font-family: var(--font-hand);
     font-size: calc(var(--article-font-size, 1.125rem) * 0.86);
     line-height: 1.3;
@@ -828,8 +880,25 @@
   .bracket-hit:hover .ghost,
   .bracket-hit:focus-visible .ghost,
   .bracket-hit.lit .ghost {
+    z-index: 1;
     opacity: 1;
     transform: none;
+    pointer-events: auto;
+  }
+
+  /* One moved down past its bracket keeps hold of the pointer on the way to it. */
+  .ghost::before {
+    content: '';
+    position: absolute;
+    top: calc(-1 * var(--reach));
+    right: 100%;
+    bottom: 0;
+    width: 16px;
+  }
+
+  .rail-left .ghost::before {
+    right: auto;
+    left: 100%;
   }
 
   /* Placed by translateY, not top: notes re-settle whenever a neighbour grows
