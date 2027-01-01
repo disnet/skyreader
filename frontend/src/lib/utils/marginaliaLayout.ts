@@ -91,6 +91,29 @@ export function placeBrackets(spans: readonly BracketSpan[], maxLane = 1): Place
   return placed;
 }
 
+/** Least space between the "add a note" prompt and the notes either side of it. */
+const PROMPT_GAP = 4;
+
+/**
+ * Where a bare highlight's "add a note" goes among the notes already written:
+ * level with its bracket (`top`), or below the notes that come before it, where
+ * its note would go. Null if the next note leaves no room for it there. Nothing
+ * moves to make room, since the prompt only shows in passing.
+ *
+ * `before` is where the notes above it end, `after` where the next one starts.
+ */
+export function placePrompt(
+  top: number,
+  height: number,
+  before = -Infinity,
+  after = Infinity,
+  gap = PROMPT_GAP
+): number | null {
+  const lowest = after - PROMPT_GAP - height;
+  if (lowest < before + PROMPT_GAP) return null;
+  return Math.min(Math.max(top, before + gap), lowest);
+}
+
 /**
  * For two passages whose brackets overlap, `[upper, lower]` if they are
  * neighbours (one reads entirely before the other), or null if one sits

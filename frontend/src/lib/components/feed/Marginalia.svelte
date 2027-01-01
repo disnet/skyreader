@@ -12,7 +12,7 @@
   import { itemLabelsStore } from '$lib/stores/itemLabels.svelte';
   import { MARGINALIA_ATTR } from '$lib/utils/textSelector';
   import { bracketPath, leaderPath } from '$lib/utils/marginaliaInk';
-  import { placeBrackets } from '$lib/utils/marginaliaLayout';
+  import { placeBrackets, placePrompt } from '$lib/utils/marginaliaLayout';
   import type { Highlight } from '$lib/types';
   import type { CommunityHighlightGroup } from '$lib/stores/communityHighlights.svelte';
   import type { useHighlights } from '$lib/hooks/useHighlights.svelte';
@@ -115,6 +115,47 @@
   let rightSpace = $state(0);
   let leftSpace = $state(0);
   let heights = $state<Record<string, number>>({});
+  /** The bare bracket pointed at, and the one with keyboard focus. */
+  let pointed = $state<string | null>(null);
+  let focused = $state<string | null>(null);
+  /** The bracket whose prompt the notes make room for. */
+  const roomFor = $derived(pointed ?? focused);
+  /** The one highlight whose prompt shows. */
+  const prompted = $derived(pointed ?? highlights.activeId ?? focused);
+
+  // A prompt moved away from its bracket stays a moment after the pointer
+  // leaves, long enough to reach it, even across another bracket.
+  const REACH_MS = 400;
+  let leaving: ReturnType<typeof setTimeout> | undefined;
+  /** The bracket the pointer is on meanwhile. */
+  let crossing: string | null = null;
+  function stopWaiting() {
+    clearTimeout(leaving);
+    leaving = undefined;
+    crossing = null;
+  }
+  function point(id: string) {
+    if (leaving && id !== pointed) {
+      crossing = id;
+      return;
+    }
+    stopWaiting();
+    pointed = id;
+  }
+  function unpoint(id: string, moved: boolean) {
+    if (id !== pointed) {
+      crossing = null;
+      return;
+    }
+    stopWaiting();
+    if (!moved) pointed = null;
+    else
+      leaving = setTimeout(() => {
+        pointed = crossing;
+        stopWaiting();
+      }, REACH_MS);
+  }
+  $effect(() => stopWaiting);
 
   // ── Measurement ──────────────────────────────────────────────────
   /**
@@ -225,6 +266,9 @@
         return [{ id: highlight.id, highlight, top, bottom, line, first, last, side }];
       })
       .sort((a, b) => a.top - b.top);
+    // A bracket that went away under the pointer (a page turned) never says it left.
+    if (!own.some((item) => item.id === pointed)) pointed = null;
+    if (!own.some((item) => item.id === focused)) focused = null;
 
     // Paged, the left margin belongs to the spread's left column.
     if (!communityEnabled || paged) {
@@ -317,18 +361,23 @@
    * pencil leader ties it back to its bracket. A page has a foot, so paged
    * notes that would run off it are lifted back up (and drawn back the same way).
    */
-  function stack<T extends { id: string; ink: Span }>(items: T[]): Map<string, number> {
+  function stack<T extends { id: string; ink: Span; room?: number }>(
+    items: T[]
+  ): Map<string, number> {
     const placed = new Map<string, number>();
     let cursor = -Infinity;
     for (const item of items) {
       const y = Math.max(item.ink.top - 2, cursor + STACK_GAP);
       placed.set(item.id, y);
-      cursor = y + (heights[item.id] ?? 40);
+      cursor = y + (item.room ?? heights[item.id] ?? 40);
     }
     if (pager && rootHeight > 0) {
       let floor = rootHeight;
       for (const item of [...items].reverse()) {
-        const y = Math.max(0, Math.min(placed.get(item.id)!, floor - (heights[item.id] ?? 40)));
+        const y = Math.max(
+          0,
+          Math.min(placed.get(item.id)!, floor - (item.room ?? heights[item.id] ?? 40))
+        );
         placed.set(item.id, y);
         floor = y - STACK_GAP;
       }
@@ -343,13 +392,52 @@
     items: Inked<OwnItem>[];
     written: Inked<OwnItem>[];
     y: Map<string, number>;
+    /** Where each bare highlight's "add a note" shows, if there's room for it. */
+    prompts: Map<string, number>;
   }
 
-  function ownRail(side: Side, items: Inked<OwnItem>[]): OwnRail {
-    const written = items.filter(
-      (item) => !!item.highlight.note?.trim() || highlights.editingId === item.id
-    );
-    return { side, items, written, y: stack(written) };
+  /**
+   * Places the notes of a rail, and the prompts of its bare highlights among
+   * them. A prompt with no room shows only when its bracket is pointed at, and
+   * then the notes move over for it, as they would for its editor.
+   */
+  function settle(
+    items: Inked<OwnItem>[],
+    theirs: Inked<CommunityItem>[] = []
+  ): Pick<OwnRail, 'y' | 'prompts'> {
+    const order = [...items, ...theirs].sort((a, b) => a.ink.top - b.ink.top);
+    const isNote = (item: (typeof order)[number]) => 'group' in item || isWritten(item);
+    const y = stack(order.filter(isNote));
+    const prompts = new Map<string, number>();
+    const foot = pager && rootHeight > 0 ? rootHeight : Infinity;
+    let before = -Infinity;
+    for (const [i, item] of order.entries()) {
+      if (isNote(item)) {
+        before = y.get(item.id)! + (heights[item.id] ?? 40);
+        continue;
+      }
+      const next = order.slice(i + 1).find(isNote);
+      const after = next ? y.get(next.id)! : foot;
+      // The passage's own line is a little taller than the prompt's.
+      const room = item.line ?? 24;
+      const at = placePrompt(item.ink.top - 2, room, before, after, STACK_GAP);
+      if (at != null) prompts.set(item.id, at);
+      else if (item.id === roomFor) {
+        const moved = stack(
+          order.flatMap((o) => (o === item ? [{ ...o, room }] : isNote(o) ? [o] : []))
+        );
+        prompts.set(item.id, moved.get(item.id)!);
+        return { y: moved, prompts };
+      }
+    }
+    return { y, prompts };
+  }
+
+  const isWritten = (item: OwnItem) =>
+    !!item.highlight.note?.trim() || highlights.editingId === item.id;
+
+  function ownRail(side: Side, items: Inked<OwnItem>[], theirs?: Inked<CommunityItem>[]): OwnRail {
+    return { side, items, written: items.filter(isWritten), ...settle(items, theirs) };
   }
 
   // Bracket geometry is derived apart from the notes' stacking, which also
@@ -373,27 +461,17 @@
   const rightComm = $derived(
     rightBrackets.filter((item): item is Inked<CommunityItem> => isTheirs(item))
   );
-  const rightOwn = $derived.by(() => {
-    const rail = ownRail(
+  const rightOwn = $derived(
+    ownRail(
       'right',
-      rightBrackets.filter((item): item is Inked<OwnItem> => !isTheirs(item))
-    );
-    if (!rightComm.length) return rail;
-    const notes = [...rail.written, ...rightComm].sort((a, b) => a.ink.top - b.ink.top);
-    return { ...rail, y: stack(notes) };
-  });
+      rightBrackets.filter((item): item is Inked<OwnItem> => !isTheirs(item)),
+      rightComm
+    )
+  );
   const leftOwn = $derived(ownRail('left', leftBrackets));
   const leftComm = $derived(bracketed(crossed ? comm.filter((item) => !hasNote(item)) : comm));
   const writtenComm = $derived(leftWritable ? leftComm.filter(hasNote) : []);
   const commY = $derived(stack(writtenComm));
-
-  /** Someone's note stands where this highlight's "add a note" would show. */
-  function crowded(item: Inked<OwnItem>): boolean {
-    return rightComm.some((c) => {
-      const y = rightOwn.y.get(c.id) ?? c.top;
-      return y < item.ink.top + 32 && item.ink.top - 8 < y + (heights[c.id] ?? 40);
-    });
-  }
 
   function firstNote(group: CommunityHighlightGroup) {
     return group.people.find((p) => p.note) ?? group.people[0];
@@ -546,6 +624,7 @@
         {@const h = item.ink.bottom - item.ink.top + 4}
         {@const written = !!item.highlight.note?.trim()}
         {@const active = highlights.activeId === item.id || highlights.editingId === item.id}
+        {@const prompt = prompted === item.id ? r.prompts.get(item.id) : undefined}
         <!-- The left margin draws the same bracket, mirrored to face the text. -->
         <g
           class="bracket"
@@ -556,36 +635,46 @@
             : `translate(${x} ${item.ink.top - 2})`}
         >
           <path d={bracketPath(item.id, h)} />
-          {@render leader(item, r.y.get(item.id))}
+          {@render leader(item, r.y.get(item.id) ?? prompt)}
         </g>
       {/each}
     </svg>
 
     {#each r.items as item (item.id)}
       {@const written = !!item.highlight.note?.trim()}
-      {@const editing = highlights.editingId === item.id}
       {@const inset = GUTTER + item.lane * LANE - 6}
-      {@const bare = !written && !editing && !crowded(item)}
+      {@const prompt = r.prompts.get(item.id)}
+      {@const level = prompt === item.ink.top - 2}
       <!-- Unwritten, the hit area reaches past the bracket over the ghost
-           "add a note" so the invitation holds as the pointer drifts to it. -->
+           "add a note" beside it, so the invitation holds as the pointer drifts to
+           it. One that had to move waits for the pointer instead. -->
       <button
         class="bracket-hit"
         class:written
-        class:lit={!written && !editing && highlights.activeId === item.id}
+        class:lit={prompted === item.id}
         style:top={`${item.ink.top - (written ? 4 : 8)}px`}
         style:height={`${item.ink.bottom - item.ink.top + (written ? 8 : 16)}px`}
         style:left={mirrored ? undefined : `${inset}px`}
         style:right={mirrored ? `${inset}px` : undefined}
-        style:width={bare ? `${NOTE_INSET - inset + GHOST_WIDTH}px` : undefined}
+        style:width={level ? `${NOTE_INSET - inset + GHOST_WIDTH}px` : undefined}
         tabindex={written ? -1 : 0}
         aria-label={written ? 'Edit note' : 'Add a note'}
         onclick={() => highlights.openNote(item.id)}
-        onmouseenter={() => highlights.setActive(item.id)}
-        onmouseleave={() => highlights.setActive(null)}
+        onmouseenter={() => {
+          point(item.id);
+          highlights.setActive(item.id);
+        }}
+        onmouseleave={() => {
+          unpoint(item.id, prompt !== undefined && !level);
+          highlights.setActive(null);
+        }}
+        onfocus={() => (focused = item.id)}
+        onblur={() => (focused = null)}
       >
-        {#if bare}
+        {#if prompt !== undefined}
           <span
             class="ghost"
+            style:top={`${prompt - item.ink.top + 8}px`}
             style:left={mirrored ? undefined : `${NOTE_INSET - inset}px`}
             style:right={mirrored ? `${NOTE_INSET - inset}px` : undefined}
             aria-hidden="true">add a note</span
@@ -811,7 +900,6 @@
 
   .ghost {
     position: absolute;
-    top: 6px;
     font-family: var(--font-hand);
     font-size: calc(var(--article-font-size, 1.125rem) * 0.86);
     line-height: 1.3;
@@ -825,11 +913,11 @@
     white-space: nowrap;
   }
 
-  .bracket-hit:hover .ghost,
-  .bracket-hit:focus-visible .ghost,
   .bracket-hit.lit .ghost {
+    z-index: 1;
     opacity: 1;
     transform: none;
+    pointer-events: auto;
   }
 
   /* Placed by translateY, not top: notes re-settle whenever a neighbour grows
