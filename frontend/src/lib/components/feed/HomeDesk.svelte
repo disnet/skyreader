@@ -8,7 +8,7 @@
   import DeskTile from '$lib/components/feed/DeskTile.svelte';
   import { mobileStore } from '$lib/stores/mediaQuery.svelte';
   import { deskStore } from '$lib/stores/desk.svelte';
-  import type { SavedItem } from '$lib/types';
+  import type { Highlight, SavedItem } from '$lib/types';
   import type { FeedDisplayItem } from '$lib/stores/feedView.svelte';
   import { tick } from 'svelte';
   import type { DeskEntry } from '$lib/utils/desk';
@@ -21,6 +21,7 @@
     /** Null when it was left on a page of an original PDF, which isn't drawn. */
     place: number | null;
     progress: number | null;
+    highlights: Highlight[];
     item: FeedDisplayItem | null;
   }
 
@@ -91,6 +92,7 @@
           image={piece.image}
           place={piece.place}
           progress={piece.progress}
+          highlights={piece.highlights}
           item={piece.item}
           onOpen={() => onOpen(piece.key)}
         />

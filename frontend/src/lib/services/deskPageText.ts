@@ -8,9 +8,9 @@ import { itemLabelsStore } from '$lib/stores/itemLabels.svelte';
 import { linkPostContentStore } from '$lib/stores/linkPostContent.svelte';
 import { savesStore } from '$lib/stores/saves.svelte';
 import { socialStore } from '$lib/stores/social.svelte';
-import type { SavedItem } from '$lib/types';
+import type { Highlight, SavedItem } from '$lib/types';
 import type { DeskEntry } from '$lib/utils/desk';
-import { pageAround, pageFrom } from '$lib/utils/deskPage';
+import { drawHighlights, pageAround, pageFrom } from '$lib/utils/deskPage';
 import { getDisplayContent } from '$lib/utils/displayItem';
 import { markNoteMarkers } from '$lib/utils/footnoteNav';
 import { getDocumentEffectiveUrl, getExternalArticleLink } from '$lib/utils/linkPost';
@@ -23,10 +23,25 @@ import { markSavedLinks } from '$lib/utils/savedLinkMarks';
 /** Past this (a book, a long paper) cleaning it takes long enough to feel. */
 const TOO_LONG = 500_000;
 
+/** What a sheet on Home's Desk shows of its piece's page. */
+export interface SheetPage {
+  html: string;
+  /** Where the highlights are, from 0 to 1 down the whole text. */
+  marks: number[];
+}
+
 /** The piece's page from paragraph `place` on, or null when it can't be drawn. */
-export async function deskPageText(item: FeedDisplayItem, place: number): Promise<string | null> {
-  const body = await textOf(item);
-  return body && pageFrom(sanitizeHtml(body, urlOf(item)), place);
+export async function deskPageText(
+  item: FeedDisplayItem,
+  place: number,
+  highlights: readonly Highlight[]
+): Promise<SheetPage | null> {
+  const text = await textOf(item);
+  if (!text) return null;
+  const { body } = new DOMParser().parseFromString(sanitizeHtml(text, urlOf(item)), 'text/html');
+  const marks = drawHighlights(body, highlights);
+  const html = pageFrom(body, place);
+  return html === null ? null : { html, marks };
 }
 
 /** A piece on the Desk as the reader would open it, from what's loaded here. */

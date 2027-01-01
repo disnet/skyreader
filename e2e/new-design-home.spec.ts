@@ -126,6 +126,53 @@ test.describe('Home as the Desk', () => {
     await expect(emptyPlace(page)).toBeInViewport();
   });
 
+  test('a page has its highlights, and where the rest are down its edge', async ({
+    authedPage: page,
+    testUser,
+  }) => {
+    const title = 'Marked Up';
+    const key = await seedPiece(testUser, title, 20);
+    const quote = (n: number) => `Paragraph ${n} of “${title}”`;
+    await seedItemLabel(testUser, {
+      itemKey: key,
+      itemType: 'saved',
+      label: 'highlights',
+      props: JSON.stringify({
+        highlights: [2, 21, 38].map((n) => ({
+          id: `h${n}`,
+          selector: { type: 'TextQuoteSelector', exact: quote(n) },
+          createdAt: Date.now(),
+        })),
+      }),
+    });
+    await layDesk(page, testUser, [{ key, title }]);
+    await page.goto('/home');
+
+    const sheet = sheets(page).first();
+    const mark = sheet.locator('mark', { hasText: quote(21) });
+    await expect(mark).toBeVisible({ timeout: 15_000 });
+    const ticks = sheet.locator('.marks i');
+    await expect(ticks).toHaveCount(3);
+    const box = (await sheet.boundingBox())!;
+    const places = (await ticks.all()).map(
+      async (tick) => ((await tick.boundingBox())!.y - box.y) / box.height
+    );
+    const [near, middle, far] = await Promise.all(places);
+    expect(near).toBeLessThan(0.15);
+    expect(middle).toBeGreaterThan(0.4);
+    expect(middle).toBeLessThan(0.65);
+    expect(far).toBeGreaterThan(0.85);
+
+    // One taken off while reading is gone from the page too.
+    await sheet.click();
+    await reader(page).locator('mark.highlight', { hasText: quote(21) }).click();
+    await page.getByRole('button', { name: 'Remove highlight' }).click();
+    await page.goBack();
+    await expect(reader(page)).toHaveCount(0);
+    await expect(ticks).toHaveCount(2);
+    await expect(mark).toHaveCount(0);
+  });
+
   test('an archived piece no longer lies there', async ({ authedPage: page, testUser }) => {
     const title = 'Read To The End';
     const key = await seedPiece(testUser, title, 12);

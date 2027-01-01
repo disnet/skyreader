@@ -72,7 +72,7 @@ Settings, Manage Sources, Discover, Feedback and Supporter lie on the ground as 
 name stands over the column's edge. Where Settings' sections don't fit beside what's open, the way back takes the name's place.
 
 Home is under the Desk (`HomeDesk`: as many pieces as fit lie open and the rest are closed to spines, `utils/homeDesk.ts`, with the empty place last: `DeskFind`), whose pages `deskPageText` cuts from each piece's text at its
-saved place. That place is an index into `utils/readerParagraphs.ts`, so count with that. Sites and
+saved place, highlights and all (`drawHighlights`, which also places the ticks down the page's edge). That place is an index into `utils/readerParagraphs.ts`, so count with that. Sites and
 highlights pack into columns but stay in reading order in the DOM (`actions/pack-cards.ts`), which
 `j` / `k` follow. The Queue's cards are `SavedCard` with `tile` (on a phone, the iPhone app's
 card: the title over its source, the picture small on the right), and

@@ -1148,6 +1148,7 @@
         meta: vm?.metaLabel ?? (progress === null ? null : `${Math.round(progress * 100)}% read`),
         place: deskPlaceIn(entry.progressKeys),
         progress,
+        highlights: itemLabelsStore.getHighlights(entry.key),
         item: settled ? deskItem(entry.key) : null,
       };
     });
