@@ -557,7 +557,7 @@
 
   /* When a collapse re-anchors a card to the top (see handleExpand), leave a
      little air above it. The control bar no longer overlaps the list — it sits
-     on the shell's ground above the content card — so this is breathing room
+     on the shell's ground above the sheet — so this is breathing room
      now, not clearance. */
   .article-item-anchor {
     scroll-margin-top: 0.5rem;

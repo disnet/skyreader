@@ -17,7 +17,7 @@ interface ScrollMarkAsReadParams {
 /**
  * Hook for scroll-to-mark-as-read functionality.
  * Observes article elements and marks them as read when they scroll past the top
- * of the scroll viewport — the framed content card on desktop, the window on
+ * of the scroll viewport — the shell's pane on desktop, the window on
  * mobile (see utils/appScroll).
  */
 export function useScrollMarkAsRead(params: ScrollMarkAsReadParams) {
@@ -92,7 +92,7 @@ export function useScrollMarkAsRead(params: ScrollMarkAsReadParams) {
           // Article left the scroll viewport from the top and is no longer
           // intersecting. Both rects are in client coordinates, so comparing
           // against the root's own top (not 0) is what makes this correct when
-          // the scroller is the inset content card rather than the window.
+          // the scroller is the shell's pane rather than the window.
           const rootTop = entry.rootBounds?.top ?? 0;
           if (!entry.isIntersecting && entry.boundingClientRect.top < rootTop) {
             const key = (entry.target as HTMLElement).dataset.key;
@@ -103,7 +103,7 @@ export function useScrollMarkAsRead(params: ScrollMarkAsReadParams) {
         });
       },
       {
-        root, // the content card, or null for the window
+        root, // the shell's pane, or null for the window
         rootMargin: '0px',
         threshold: 0,
       }

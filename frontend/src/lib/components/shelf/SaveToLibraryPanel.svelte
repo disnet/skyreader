@@ -472,7 +472,7 @@
       <span class="watch-text">
         <span class="name" id="watch-name-{save.rkey}">Watch for updates</span>
         <span class="watch-hint" id="watch-hint-{save.rkey}"
-          >New mentions and citations, on your Home{''}</span
+          >New mentions and citations, on your Home</span
         >
       </span>
       {#if savedWatchesStore.limit > 0 && savedWatchesStore.limit <= 10}

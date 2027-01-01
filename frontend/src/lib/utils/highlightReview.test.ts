@@ -4,7 +4,6 @@ import type { MarginImportOutcome } from './marginHighlightImport';
 import {
   buildHighlightDeck,
   deckUntouched,
-  describeHighlightSources,
   highlightDeckStatus,
   isReviewable,
   reviewPriority,
@@ -289,19 +288,6 @@ describe('deckUntouched', () => {
     expect(deckUntouched({ index: 1, interacted: false })).toBe(false);
     // Opening the article or the note editor counts, even with no card advanced.
     expect(deckUntouched({ index: 0, interacted: true })).toBe(false);
-  });
-});
-
-describe('describeHighlightSources', () => {
-  it("names the articles, and only counts what it can't fit", () => {
-    expect(describeHighlightSources([])).toBe('');
-    expect(describeHighlightSources(['One Essay'])).toBe('One Essay');
-    expect(describeHighlightSources(['One Essay', 'Two Essay'])).toBe('One Essay and Two Essay');
-    // Exactly one over the cap is named rather than counted: "and 1 more" costs
-    // the same room as the title it hides.
-    expect(describeHighlightSources(['A', 'B', 'C'])).toBe('A, B and C');
-    expect(describeHighlightSources(['A', 'B', 'C', 'D'])).toBe('A, B and 2 more');
-    expect(describeHighlightSources(['A', 'B', 'C', 'D'], 3)).toBe('A, B, C and D');
   });
 });
 

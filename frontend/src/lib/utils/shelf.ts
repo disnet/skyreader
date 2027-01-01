@@ -151,16 +151,6 @@ export function sortShelf<T extends ShelfEntry>(entries: T[], sort: ShelfSort): 
   return indexed.sort((a, b) => compare(a, b) || a.index - b.index).map(({ entry }) => entry);
 }
 
-/**
- * "Continue reading": started, not finished, most recent first.
- */
-export function continueReading(entries: ShelfEntry[], limit = 6): ShelfEntry[] {
-  return entries
-    .filter((e) => isInProgress(e.progress))
-    .sort((a, b) => b.lastActivityAt - a.lastActivityAt)
-    .slice(0, limit);
-}
-
 /** How many collections the Shelf's one-line row shows, unless more are pinned. */
 export const COLLECTION_ROW_SIZE = 5;
 /** How many recently opened collections a device remembers. */

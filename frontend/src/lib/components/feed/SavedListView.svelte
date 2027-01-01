@@ -71,7 +71,7 @@
     if (!el) return;
 
     // A quarter of the way down the *scroll viewport*, which on desktop is the
-    // framed content card — inset from the window by the toolbar strip.
+    // pane under the places.
     const rect = el.getBoundingClientRect();
     const viewport = appViewportRect();
     const offset = rect.top - (viewport.top + viewport.height / 4);
@@ -339,6 +339,7 @@
   @media (--shell-mobile) {
     .age {
       position: static;
+      margin-top: 0.25rem;
     }
   }
 

@@ -22,7 +22,6 @@
 </script>
 
 <script lang="ts">
-  import { mobileStore } from '$lib/stores/mediaQuery.svelte';
   // Feeds by site: the page is made of the sites the reader follows, each with
   // its latest few posts and as much room as they give it, so one that posts
   // all day takes no more of it than one that posts once a month. An option
@@ -38,6 +37,7 @@
   import { useReaderStack } from '$lib/hooks/useReaderStack.svelte';
   import type { FeedDisplayItem } from '$lib/stores/feedView.svelte';
   import { feedsVisitStore } from '$lib/stores/feedsVisit.svelte';
+  import { mobileStore } from '$lib/stores/mediaQuery.svelte';
   import { packCards } from '$lib/actions/pack-cards';
   import { itemLabelsStore } from '$lib/stores/itemLabels.svelte';
   import { dialogsStore } from '$lib/stores/dialogs.svelte';
@@ -553,8 +553,6 @@
     background: var(--color-bg);
     box-shadow: var(--shadow-ground);
   }
-
-  /* On the ground, a sheet of its own. */
 
   .add {
     align-self: flex-start;

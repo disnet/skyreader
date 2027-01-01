@@ -383,8 +383,8 @@
     return () => document.documentElement.style.removeProperty('--places-end-width');
   });
 
-  // Own the @mention badge-polling lifecycle, tied to this shell's lifetime. Both
-  // the bar's bell (PlacesEnd) is a pure consumer; if it owned start/stop, crossing
+  // Own the @mention badge-polling lifecycle, tied to this shell's lifetime. The
+  // bar's bell (PlacesEnd) is a pure consumer; if it owned start/stop, crossing
   // the breakpoint would tear polling down. start() is idempotent;
   // stop() also clears per-account state, so it doubles as logout cleanup.
   $effect(() => {

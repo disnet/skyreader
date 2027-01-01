@@ -1154,11 +1154,6 @@
     margin-bottom: 0;
   }
 
-  /* Phones: the menu names just the view, since the sort word is what pushed it
-     off the edge. The sort is one tap away in it. 24rem of row is a 26rem
-     viewport less the row's padding, the same width LibraryIntro tightens its
-     tabs at, so the two change together. */
-
   /* Breathing room below the sticky divider so the first card — especially when
      highlighted — doesn't sit flush against the line. (Desktop only; the mobile
      layout has no header divider.) */

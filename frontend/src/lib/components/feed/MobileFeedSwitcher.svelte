@@ -776,11 +776,6 @@
   }
 
   .new-channel-btn,
-  .show-more-btn {
-    color: var(--color-text-secondary);
-    font-size: var(--text-sm);
-  }
-
   .channel-edit-btn {
     display: flex;
     align-items: center;
@@ -820,7 +815,6 @@
       background: rgba(255, 255, 255, 0.1);
     }
 
-    .section-add-btn:active,
     .channel-edit-btn:active {
       background: rgba(255, 255, 255, 0.1);
     }

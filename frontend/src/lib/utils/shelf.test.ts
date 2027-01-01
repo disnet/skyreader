@@ -4,7 +4,6 @@ import {
   shelfByline,
   shelfTitle,
   collectionRow,
-  continueReading,
   filterShelf,
   isInProgress,
   lastUsed,
@@ -160,18 +159,6 @@ describe('sortShelf', () => {
   it('keeps the given order for a collection', () => {
     const list = [entry({ title: 'b' }), entry({ title: 'a' })];
     expect(titles(sortShelf(list, 'collection'))).toEqual(['b', 'a']);
-  });
-});
-
-describe('continueReading', () => {
-  it('keeps started, unfinished items, most recent first', () => {
-    const result = continueReading([
-      entry({ title: 'unopened' }),
-      entry({ title: 'finished' }, { progress: 1, lastActivityAt: 9 }),
-      entry({ title: 'older' }, { progress: 0.3, lastActivityAt: 2 }),
-      entry({ title: 'newer' }, { progress: 0.5, lastActivityAt: 4 }),
-    ]);
-    expect(titles(result)).toEqual(['newer', 'older']);
   });
 });
 

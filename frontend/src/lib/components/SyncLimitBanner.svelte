@@ -10,7 +10,7 @@
 </script>
 
 {#if !syncNoticesStore.isEmpty}
-  <div class="sync-banner on-ground" role="status">
+  <div class="sync-banner" role="status">
     <div class="sync-banner-body">
       <!-- One notice however many limits: they have the same ways out. -->
       {#if notices.length > 0}

@@ -170,41 +170,46 @@ test('scrolling right after flipping back is kept for the next flip', async ({
   ).toBeInViewport();
 });
 
-test('` back to the piece underneath goes back to it, not over it', async ({
-  authedPage: page,
-  testUser,
-}) => {
-  const source = { url: 'https://essays.example/source', title: 'The Source Essay' };
-  await seedSavedArticle(testUser, {
-    ...source,
-    domain: 'essays.example',
-    contentType: 'article',
-    content:
-      '<p>It points to <a href="https://notes.example/linked">a linked note</a>.</p>' +
-      Array.from({ length: 6 }, (_, n) => `<p>Paragraph ${n} of the source.</p>`).join(''),
-    wordCount: 600,
-  });
-  await seedSavedArticle(testUser, {
-    url: 'https://notes.example/linked',
-    title: 'A Linked Note',
-    domain: 'notes.example',
-    savedFromUrl: source.url,
-    savedFromTitle: source.title,
-  });
-  await page.goto('/saved');
-  await openFromQueue(page, source.title);
-  const reader = page.locator('.reader-overlay');
-  await reader
-    .locator('.saved-from-here')
-    .getByRole('link', { name: /A Linked Note/ })
-    .click();
-  await expect(reader.locator('.reader-title')).toHaveText('A Linked Note');
+// Where two pages don't fit, a link's opens over the one it's in.
+test.describe('in a window too narrow for two pages', () => {
+  test.use({ viewport: { width: 1000, height: 800 } });
 
-  await page.keyboard.press('`');
-  await expect(reader.locator('.reader-title')).toHaveText(source.title);
-  // One level again: Back closes.
-  await page.goBack();
-  await expect(reader).toHaveCount(0);
+  test('` back to the piece underneath goes back to it, not over it', async ({
+    authedPage: page,
+    testUser,
+  }) => {
+    const source = { url: 'https://essays.example/source', title: 'The Source Essay' };
+    await seedSavedArticle(testUser, {
+      ...source,
+      domain: 'essays.example',
+      contentType: 'article',
+      content:
+        '<p>It points to <a href="https://notes.example/linked">a linked note</a>.</p>' +
+        Array.from({ length: 6 }, (_, n) => `<p>Paragraph ${n} of the source.</p>`).join(''),
+      wordCount: 600,
+    });
+    await seedSavedArticle(testUser, {
+      url: 'https://notes.example/linked',
+      title: 'A Linked Note',
+      domain: 'notes.example',
+      savedFromUrl: source.url,
+      savedFromTitle: source.title,
+    });
+    await page.goto('/saved');
+    await openFromQueue(page, source.title);
+    const reader = page.locator('.reader-overlay');
+    await reader
+      .locator('.saved-from-here')
+      .getByRole('link', { name: /A Linked Note/ })
+      .click();
+    await expect(reader.locator('.reader-title')).toHaveText('A Linked Note');
+
+    await page.keyboard.press('`');
+    await expect(reader.locator('.reader-title')).toHaveText(source.title);
+    // One level again: Back closes.
+    await page.goBack();
+    await expect(reader).toHaveCount(0);
+  });
 });
 
 test.describe('on a phone', () => {

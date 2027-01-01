@@ -49,6 +49,7 @@
   import { saveBackingStore } from '$lib/stores/saveBacking.svelte';
   import { savesStore } from '$lib/stores/saves.svelte';
   import { savedConnectionsStore } from '$lib/stores/savedConnections.svelte';
+  import { savedWatchesStore } from '$lib/stores/savedWatches.svelte';
   import { type FeedDisplayItem } from '$lib/stores/feedView.svelte';
   import { finishShared, setDone, toggleDone } from '$lib/services/finish';
   import { hideReading, leaveQuietly, showReading, takeOffShelf } from '$lib/services/readAlong';
@@ -780,6 +781,7 @@
     // Once: a load that fails would ask again as soon as it's over, for ever.
     if (auth.user) untrack(() => void roomsStore.load());
     void savedConnectionsStore.load();
+    void savedWatchesStore.load();
   });
 
   // --- Mobile chrome, matching the other top-level pages ---
@@ -1687,8 +1689,6 @@
     text-transform: uppercase;
     color: var(--color-text-secondary);
   }
-
-  /* --- Controls --- */
 
   /* Quiet text, matching the Queue's controls beside the same switch. */
   .select-btn {

@@ -36,7 +36,7 @@
           onLoadMore();
         }
       },
-      // Rooted on whatever is actually scrolling: the framed content card on
+      // Rooted on whatever is actually scrolling: the shell's pane on
       // desktop, the window on mobile (see utils/appScroll).
       { root: appScrollElement(), rootMargin: `0px 0px ${rootMargin} 0px` }
     );

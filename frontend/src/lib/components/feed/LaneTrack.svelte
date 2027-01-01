@@ -124,10 +124,9 @@
     padding: 0.5rem 0.75rem 1.75rem;
     /* Hide the scrollbar — the chevrons + fades carry the affordance. */
     scrollbar-width: none;
+    /* Room for the shadows of what lies on the ground. */
     margin: -0.25rem -0.5rem -1.25rem;
   }
-
-  /* Room for the shadows of what lies on the ground. */
 
   .lane-track::-webkit-scrollbar {
     display: none;

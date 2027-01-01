@@ -39,19 +39,20 @@
 {/if}
 
 <style>
-  /* As wide as the page under it, so the name is over its edge. */
+  /* As wide as the page under it, so the name is over its edge. `html.has-app-shell`
+     is there to outrank each page's own rule for its column. */
   .static-title,
-  :global(.static-page.lies-on-ground) {
+  :global(html.has-app-shell .static-page.lies-on-ground) {
     max-width: 720px;
     margin-inline: auto;
   }
 
   .static-title.wide,
-  :global(.static-page.lies-on-ground.wide) {
+  :global(html.has-app-shell .static-page.lies-on-ground.wide) {
     max-width: 880px;
   }
 
-  :global(.static-page.lies-on-ground) {
+  :global(html.has-app-shell .static-page.lies-on-ground) {
     padding-top: 0.25rem;
   }
 
@@ -64,7 +65,7 @@
   /* Settings' sections and what's in one are apart here, a column each. */
   @media (max-width: 1000px) {
     .static-title.wide,
-    :global(.static-page.lies-on-ground.wide) {
+    :global(html.has-app-shell .static-page.lies-on-ground.wide) {
       max-width: 720px;
     }
 

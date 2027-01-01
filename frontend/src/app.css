@@ -272,7 +272,7 @@ html {
 
 /* ── The framed shell is pinned ──────────────────────────────────
    Above the shell breakpoint the app is a fixed frame and all
-   scrolling happens inside the content card (#app-scroll, see
+   scrolling happens inside the shell's pane (#app-scroll, see
    appScroll.ts). The document itself must not scroll at all —
    otherwise iOS Safari drags the whole frame up with its address
    bar, and desktop rubber-bands it away from the viewport edge.

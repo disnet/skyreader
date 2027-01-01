@@ -28,7 +28,7 @@
   let indicatorOpacity = $derived(Math.min(pullDistance / THRESHOLD, 1));
   let indicatorRotation = $derived(pastThreshold ? 180 : (pullDistance / THRESHOLD) * 180);
 
-  // Above the shell breakpoint the framed content card scrolls and the window
+  // Above the shell breakpoint the shell's pane scrolls and the window
   // never does, so `window.scrollY` is a constant 0 there (see utils/appScroll).
   // Reading it directly would make the "page is at top" guard always pass on a
   // touch-capable desktop viewport (tablet in landscape, touchscreen laptop):
