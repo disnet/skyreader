@@ -28,7 +28,8 @@ async function seedPieces(user: TestUser) {
 
 const readerTitle = (page: Page) => page.locator('.reader-overlay:visible .reader-title');
 const focused = (page: Page) => page.locator('[data-step]:focus');
-const step = (page: Page, name: string) => page.locator('[data-step]', { hasText: name });
+// By address: a collection the Shelf suggests can have the word in its description.
+const essays = (page: Page) => page.locator('[data-step][href="/shelf?collection=c1"]');
 
 test('on the Shelf, j and k go along the piles, and through one that Enter opens', async ({
   authedPage: page,
@@ -41,7 +42,7 @@ test('on the Shelf, j and k go along the piles, and through one that Enter opens
   await expect(page.locator('.bookmark-card')).toHaveCount(3);
   await page.keyboard.press('g');
   await page.keyboard.press('s');
-  await expect(step(page, 'Essays')).toBeVisible();
+  await expect(essays(page)).toBeVisible();
   await page.keyboard.press('j');
   await expect(focused(page)).toContainText('Everything');
   await page.keyboard.press('j');
@@ -139,7 +140,7 @@ test('on the Shelf, j starts from what is on screen, and the keys leave an open 
   }
   await seedShelfCollection(testUser, { id: 'c1', name: 'Essays', position: 0, items: rkeys });
   await page.goto('/shelf');
-  await step(page, 'Essays').click();
+  await essays(page).click();
   await expect(page.locator('.shelf-card')).toHaveCount(30);
   await expect(page.getByRole('heading', { name: 'Essays', level: 1 })).toBeFocused();
   const scroller = page.locator('#app-scroll');
