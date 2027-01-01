@@ -84,6 +84,7 @@ extension Change {
     case .delete: .delete(save: save)
     case .shelve(_, let shelved): .shelve(save: save, shelved)
     case .tag(_, let tag, let on): .tag(save: save, tag, on: on)
+    case .desk(_, let place): .desk(save: save, place: place)
     case .resurface(_, let at): .resurface(save: save, at: at)
     case .collect(let collection, _, let on): .collect(collection: collection, save: save, on: on)
     default: self

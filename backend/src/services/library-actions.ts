@@ -616,6 +616,16 @@ export async function applyLibraryActions(
         return through((r) => handleUpdateSaved(r, env), 'PATCH', path, edit);
       }
       case 'delete':
+        // Saved again some day, under the same guid, it isn't back on the Desk.
+        await env.DB.prepare(
+          `UPDATE item_labels_cache
+              SET deleted_at = ?1, updated_at = ?1, client_updated_at = ?2
+            WHERE user_did = ?3 AND label = 'desk' AND deleted_at IS NULL
+              AND COALESCE(client_updated_at, 0) <= ?2
+              AND item_key IN (SELECT value FROM json_each(?4))`
+        )
+          .bind(Math.floor(nowMs / 1000), at, did, JSON.stringify(save.names.for('desk')))
+          .run();
         deleted.set(save.rkey, index);
         return undefined;
     }
@@ -674,16 +684,6 @@ export async function applyLibraryActions(
     }
 
     if (deleted.size > 0) {
-      // Saved again some day, under the same guid, it isn't back on the Desk.
-      const names = [...deleted.keys()].flatMap((rkey) => saves.get(rkey)?.names.for('desk') ?? []);
-      await env.DB.prepare(
-        `UPDATE item_labels_cache
-            SET deleted_at = ?1, updated_at = ?1, client_updated_at = MAX(COALESCE(client_updated_at, 0), ?2)
-          WHERE user_did = ?3 AND label = 'desk' AND deleted_at IS NULL
-            AND item_key IN (SELECT value FROM json_each(?4))`
-      )
-        .bind(Math.floor(nowMs / 1000), nowMs, did, JSON.stringify(names))
-        .run();
       const route = (r: Request) => handleDeleteSavedMany(r, env, ctx);
       const body = { rkeys: [...deleted.keys()] };
       const result = await through(route, 'POST', '/api/saved/delete', body);
