@@ -59,6 +59,22 @@ export function inkVariant(id: string): number {
   return hashString(id) % INK_VARIANTS;
 }
 
+/**
+ * Dress a highlight's marks for the hand-drawn ink (app.css `.marginalia-ink`):
+ * which stroke variant it wears, and which of its marks carry the passage's real
+ * ends. A passage crossing a link or an <em> is several marks, and only the outer
+ * ends get the ragged caps.
+ */
+export function dressMarks(marks: readonly HTMLElement[], id: string) {
+  const variant = String(inkVariant(id));
+  marks.forEach((mark, i) => {
+    mark.dataset.ink = variant;
+    const first = i === 0;
+    const last = i === marks.length - 1;
+    if (!(first && last)) mark.dataset.edge = first ? 'start' : last ? 'end' : 'mid';
+  });
+}
+
 const r1 = (n: number) => Math.round(n * 10) / 10;
 
 interface StrokeShape {

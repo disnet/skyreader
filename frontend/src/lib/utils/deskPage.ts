@@ -1,6 +1,8 @@
 // A piece's page as it lies on the Desk at the top of Home: the stretch of its
 // text from where it was left. Only that stretch, as six whole articles would
 // cost Home more than the rest of it together.
+import { markAll, type Drawable } from '$lib/utils/highlightMarks';
+import { dressMarks } from '$lib/utils/marginaliaInk';
 import { PARAGRAPH_MIN_TEXT, PARAGRAPH_SELECTOR } from '$lib/utils/readerParagraphs';
 
 /** More text than a page on the Desk shows. */
@@ -11,6 +13,9 @@ const SCREENFUL = 5000;
 
 /** What has no place on a picture of a page: it plays, loads or takes a click. */
 const LIVE = 'iframe, video, audio, object, embed, button, input, select, textarea, script, style';
+
+/** A highlight on a page on the Desk. One from an earlier reading is drawn fainter. */
+export type DeskHighlight = Drawable & { earlier?: boolean };
 
 /** On the paragraph a piece of a page is placed by (`Leaf`). */
 export const PLACE_ATTR = 'data-desk-place';
@@ -94,12 +99,41 @@ function countOn(page: Element, body: Element, start: Element) {
 }
 
 /**
- * `html` (already sanitized) from the reader's paragraph `at` on, or null when
+ * Draws the reader's highlights in `body`, and says where each starts: its share of
+ * the way through the text, from 0 to 1. One that isn't in the text has no place.
+ */
+export function drawHighlights(body: HTMLElement, highlights: readonly DeskHighlight[]): number[] {
+  if (highlights.length === 0) return [];
+  const starts: Node[] = [];
+  markAll(highlights, body, ({ id, earlier }, marks) => {
+    if (marks.length === 0) return;
+    dressMarks(marks, id);
+    for (const mark of marks) {
+      // The open reader finds its own marks by this.
+      delete mark.dataset.highlightId;
+      if (earlier) mark.dataset.reading = 'earlier';
+    }
+    starts.push(marks[0]);
+  });
+  const before = new Map<Node, number>();
+  let length = 0;
+  const walker = body.ownerDocument.createTreeWalker(
+    body,
+    NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT
+  );
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (node instanceof Text) length += node.length;
+    else before.set(node, length);
+  }
+  return starts.map((start) => before.get(start)! / length);
+}
+
+/**
+ * `body` (already sanitized) from the reader's paragraph `at` on, or null when
  * there's no such paragraph. Paragraphs are counted as the reader counts them, so
  * its saved place means the same one here.
  */
-export function pageFrom(html: string, at: number): string | null {
-  const { body } = new DOMParser().parseFromString(html, 'text/html');
+export function pageFrom(body: HTMLElement, at: number): string | null {
   const paragraphs = readerParagraphs(body);
   const first = Math.max(0, at);
   // The text isn't the one the place was counted in: better no page than a wrong one.

@@ -15,7 +15,7 @@
   }
 
   // Kept for the session, so coming back to Home finds the pages lying there.
-  const made = new Map<string, string>();
+  const made = new Map<string, SheetPage>();
   const MADE_LIMIT = 24;
 </script>
 
@@ -23,9 +23,12 @@
   // One piece lying open on the Desk at the top of Home: its page, at the place
   // it was left, drawn as the reader draws it and at half the size. Until its
   // text is there (or when it can't be had) the page is its title, over
-  // its picture if it has one.
+  // its picture if it has one. Down its edge are the highlights in the whole piece.
   import type { FeedDisplayItem } from '$lib/stores/feedView.svelte';
-  import { deskPageText } from '$lib/services/deskPageText';
+  import { onMount, untrack } from 'svelte';
+  import { deskPageText, type SheetPage } from '$lib/services/deskPageText';
+  import type { DeskHighlight } from '$lib/utils/deskPage';
+  import { installMarginaliaInk } from '$lib/utils/marginaliaInk';
 
   interface Props {
     pieceKey: string;
@@ -35,16 +38,20 @@
     /** Which paragraph it was left at; null draws its cover. */
     place: number | null;
     progress: number | null;
+    highlights: DeskHighlight[];
     /** The piece itself, once there's time to draw its page. */
     item: FeedDisplayItem | null;
     onOpen: () => void;
   }
 
-  let { pieceKey, title, source, image, place, progress, item, onOpen }: Props = $props();
+  let { pieceKey, title, source, image, place, progress, highlights, item, onOpen }: Props =
+    $props();
 
-  let madeKey = $derived(`${pieceKey}\n${place}`);
+  onMount(installMarginaliaInk);
+
+  let madeKey = $derived(JSON.stringify([pieceKey, place, highlights]));
   // svelte-ignore state_referenced_locally -- the first frame's; the effect keeps up
-  let page = $state<string | null>(made.get(`${pieceKey}\n${place}`) ?? null);
+  let page = $state.raw<SheetPage | null>(made.get(madeKey) ?? null);
   let missing = $state(false);
   let imageFailed = $state(false);
 
@@ -57,6 +64,7 @@
       return;
     }
     const at = place;
+    const marked = untrack(() => highlights);
     if (!itemKey) return;
     if (at === null) {
       page = null;
@@ -65,7 +73,7 @@
     }
     let gone = false;
     void inLine(async () => {
-      const text = gone || !item ? null : await deskPageText(item, at);
+      const text = gone || !item ? null : await deskPageText(item, at, marked);
       if (gone) return;
       page = text;
       missing = text === null;
@@ -95,9 +103,14 @@
     {/if}
     {#if page !== null}
       <!-- eslint-disable-next-line svelte/no-at-html-tags -- sanitized in deskPageText -->
-      <span class="text">{@html page}</span>
+      <span class="text marginalia-ink">{@html page.html}</span>
     {/if}
   </span>
+  {#if page?.marks.length}
+    <span class="marks" aria-hidden="true">
+      {#each page.marks as at, i (i)}<i style:top={`${at * 100}%`}></i>{/each}
+    </span>
+  {/if}
   {#if progress !== null}
     <span class="rail"><i style:transform={`scaleX(${progress})`}></i></span>
   {/if}
@@ -223,6 +236,23 @@
     border-radius: 6px;
     background: var(--color-bg-secondary);
     font-size: var(--text-md);
+  }
+
+  /* Clear of the corners, and of how far through it is. */
+  .marks {
+    position: absolute;
+    top: 10px;
+    right: 0;
+    bottom: 20px;
+  }
+
+  .marks i {
+    position: absolute;
+    right: 0;
+    width: 8px;
+    height: 5px;
+    border-radius: 3px 0 0 3px;
+    background: var(--ink-note);
   }
 
   .rail {

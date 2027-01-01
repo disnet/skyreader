@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { PLACE_ATTR, pageAround, pageCopy, pageFrom } from './deskPage';
+import { PLACE_ATTR, drawHighlights, pageAround, pageCopy, pageFrom as cut } from './deskPage';
 
 const para = (n: number) => `<p>Paragraph ${n}, long enough to be counted as one.</p>`;
 const many = (n: number) => Array.from({ length: n }, (_, i) => para(i)).join('');
+
+const bodyOf = (html: string) =>
+  new DOMParser().parseFromString(html, 'text/html').body as HTMLElement;
+const pageFrom = (html: string, at: number) => cut(bodyOf(html), at);
 
 describe('pageFrom', () => {
   it('starts at the saved place, counting as the reader does', () => {
@@ -69,8 +73,6 @@ describe('pageFrom', () => {
   });
 });
 
-const bodyOf = (html: string) =>
-  new DOMParser().parseFromString(html, 'text/html').body as HTMLElement;
 const marked = (html: string) => bodyOf(html).querySelector(`[${PLACE_ATTR}]`)?.textContent;
 
 describe('pageAround', () => {
@@ -120,5 +122,48 @@ describe('pageCopy', () => {
     const { html } = pageCopy(body, [...body.querySelectorAll('p')], 1, 1);
     expect(html).not.toContain('A note');
     expect(html).toContain('<hr>');
+  });
+});
+
+describe('drawHighlights', () => {
+  const quote = (id: string, exact: string) => ({
+    id,
+    selector: { type: 'TextQuoteSelector' as const, exact },
+  });
+
+  it('marks each in the text, and says how far down it starts', () => {
+    const body = bodyOf(`<p>${'a'.repeat(50)}</p><p>${'b'.repeat(25)}<em>here</em> on</p>`);
+    const length = body.textContent!.length;
+    const at = drawHighlights(body, [quote('1', 'here on'), quote('2', 'aaa')]);
+    expect(at).toEqual([75 / length, 0]);
+    const marks = [...body.querySelectorAll<HTMLElement>('mark.highlight')];
+    expect(marks.map((m) => [m.textContent, m.dataset.edge])).toEqual([
+      ['aaa', undefined],
+      ['here', 'start'],
+      [' on', 'end'],
+    ]);
+    // Or the open reader could take one for its own.
+    expect(body.querySelector('[data-highlight-id]')).toBeNull();
+  });
+
+  it('draws one from an earlier reading as the reader does', () => {
+    const body = bodyOf(para(0) + para(1));
+    drawHighlights(body, [{ ...quote('1', 'Paragraph 0'), earlier: true }, quote('2', 'graph 1')]);
+    const marks = [...body.querySelectorAll<HTMLElement>('mark.highlight')];
+    expect(marks.map((m) => m.dataset.reading)).toEqual(['earlier', undefined]);
+  });
+
+  it('leaves out one the text no longer has', () => {
+    const body = bodyOf(para(0));
+    expect(drawHighlights(body, [quote('1', 'gone from here')])).toEqual([]);
+  });
+
+  it('does not move the place the page is cut from', () => {
+    const body = bodyOf(many(9));
+    drawHighlights(body, [quote('1', 'Paragraph 4, long enough')]);
+    const page = cut(body, 4)!;
+    expect(bodyOf(page).querySelector('p')!.firstElementChild!.textContent).toBe(
+      'Paragraph 4, long enough'
+    );
   });
 });

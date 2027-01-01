@@ -37,7 +37,7 @@ import type { WorkspaceItem } from '$lib/workspace/protocol';
 import { visibleClientRect } from '$lib/utils/paginatedSelection';
 import { MARGINALIA_ATTR } from '$lib/utils/textSelector';
 import { marginPublishQueue } from '$lib/stores/marginPublishQueue.svelte';
-import { GLOSS_MARKER_SVG, inkVariant } from '$lib/utils/marginaliaInk';
+import { GLOSS_MARKER_SVG, dressMarks } from '$lib/utils/marginaliaInk';
 import {
   BLOCK_SELECTORS,
   SELECTION_UNITS,
@@ -314,26 +314,16 @@ export function useHighlights(params: HighlightParams) {
     marksVersion++;
   }
 
-  /**
-   * Dress a highlight's marks for the hand-drawn ink (app.css
-   * `.marginalia-ink`): which stroke variant it wears, and which of its marks
-   * carry the passage's real ends — a passage crossing a link or an <em> is
-   * several marks, and only the outer ends get the ragged caps.
-   */
+  /** Dress a highlight's marks, and draw a new one on. */
   function inkMarks(marks: HTMLElement[], highlightId: string) {
-    const variant = String(inkVariant(highlightId));
-    marks.forEach((mark, i) => {
-      mark.dataset.ink = variant;
-      const first = i === 0;
-      const last = i === marks.length - 1;
-      if (!(first && last)) mark.dataset.edge = first ? 'start' : last ? 'end' : 'mid';
-      if (highlightId === freshId) {
-        mark.classList.add('ink-drawing');
-        mark.addEventListener('animationend', () => mark.classList.remove('ink-drawing'), {
-          once: true,
-        });
-      }
-    });
+    dressMarks(marks, highlightId);
+    if (highlightId !== freshId) return;
+    for (const mark of marks) {
+      mark.classList.add('ink-drawing');
+      mark.addEventListener('animationend', () => mark.classList.remove('ink-drawing'), {
+        once: true,
+      });
+    }
   }
 
   /** Light up the active highlight's marks (and only those). */
