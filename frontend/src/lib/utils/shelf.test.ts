@@ -3,7 +3,6 @@ import type { SavedItem } from '$lib/types';
 import {
   shelfByline,
   shelfTitle,
-  collectionRow,
   filterShelf,
   isInProgress,
   lastUsed,
@@ -166,39 +165,6 @@ describe('pinnedFirst', () => {
   it('puts pinned collections first, keeping the order within each group', () => {
     const list = [{ id: 'a' }, { id: 'b', pinned: true }, { id: 'c' }, { id: 'd', pinned: true }];
     expect(pinnedFirst(list).map((c) => c.id)).toEqual(['b', 'd', 'a', 'c']);
-  });
-});
-
-describe('collectionRow', () => {
-  const c = (id: string, pinned = false) => ({ id, pinned });
-  const all = [c('a'), c('b'), c('c', true), c('d'), c('e'), c('f', true), c('g')];
-  const ids = (row: { id: string }[]) => row.map((x) => x.id);
-
-  it('leads with the pinned ones, then fills with the recent, shown in order', () => {
-    expect(ids(collectionRow(all, ['g', 'e']))).toEqual(['c', 'f', 'a', 'e', 'g']);
-  });
-
-  it('fills from the reader order with nothing recent', () => {
-    expect(ids(collectionRow(all, []))).toEqual(['c', 'f', 'a', 'b', 'd']);
-  });
-
-  it('skips recent ids that are gone or already pinned', () => {
-    expect(ids(collectionRow(all, ['zz', 'c', 'g'], null, 4))).toEqual(['c', 'f', 'a', 'g']);
-  });
-
-  it('never cuts a pin to fit, and always shows the open collection', () => {
-    const pins = [c('a', true), c('b', true), c('c', true), c('d')];
-    expect(ids(collectionRow(pins, [], null, 2))).toEqual(['a', 'b', 'c']);
-    expect(ids(collectionRow(pins, ['d'], 'd', 2))).toEqual(['a', 'b', 'c', 'd']);
-  });
-
-  it('keeps its order when a chip already on it is opened', () => {
-    const before = ids(collectionRow(all, ['e', 'a']));
-    expect(ids(collectionRow(all, ['a', 'e'], 'a'))).toEqual(before);
-  });
-
-  it('shows everything when there are fewer than the row holds', () => {
-    expect(ids(collectionRow([c('a'), c('b')], ['b']))).toEqual(['a', 'b']);
   });
 });
 

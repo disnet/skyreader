@@ -168,7 +168,7 @@
     void savedWatchesStore.setWatching([save.rkey], input.checked);
   }
   let memberOf = $derived(save ? shelfStore.collectionIdsFor(save) : picks.collections);
-  // Pinned first, as on the Shelf's row.
+  // Pinned first, as on the Shelf.
   let collections = $derived.by(() => {
     const q = filter.trim().toLowerCase();
     const matching = q
