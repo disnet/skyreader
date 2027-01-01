@@ -150,7 +150,14 @@
   import ThenAndNow from './ThenAndNow.svelte';
   import { isWelcomeKey, WELCOME_FEEDBACK_URL } from '$lib/content/welcome';
   import { haveReadIt } from '$lib/utils/sharedCollection';
-  import { formatReadingWhen, ordinal, readingLayers, readingTallies } from '$lib/utils/readings';
+  import {
+    EARLIER_MARKS_KEY,
+    hidesEarlierMarks,
+    formatReadingWhen,
+    ordinal,
+    readingLayers,
+    readingTallies,
+  } from '$lib/utils/readings';
 
   let {
     readerItem,
@@ -2407,17 +2414,7 @@
     return pct > 0 && pct < 100 ? `Back to where you were (${pct}%)` : 'Back to where you were';
   });
 
-  // Show or hide the earlier marks: per device, like the PDF view.
-  const EARLIER_MARKS_KEY = 'skyreader-earlier-marks';
-  let hideEarlier = $state(
-    (() => {
-      try {
-        return localStorage.getItem(EARLIER_MARKS_KEY) === 'hide';
-      } catch {
-        return false;
-      }
-    })()
-  );
+  let hideEarlier = $state(hidesEarlierMarks());
   function toggleEarlier() {
     hideEarlier = !hideEarlier;
     try {

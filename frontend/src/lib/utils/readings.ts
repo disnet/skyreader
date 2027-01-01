@@ -112,6 +112,17 @@ export function readingLayers(readings: Reading[], highlights: Highlight[]): Rea
   };
 }
 
+/** Show or hide the earlier marks: per device, like the PDF view. */
+export const EARLIER_MARKS_KEY = 'skyreader-earlier-marks';
+
+export function hidesEarlierMarks(): boolean {
+  try {
+    return localStorage.getItem(EARLIER_MARKS_KEY) === 'hide';
+  } catch {
+    return false;
+  }
+}
+
 const ORDINALS = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth'];
 
 /** "second", "third", … then "9th". */

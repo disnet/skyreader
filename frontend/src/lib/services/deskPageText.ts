@@ -10,11 +10,12 @@ import { savesStore } from '$lib/stores/saves.svelte';
 import { socialStore } from '$lib/stores/social.svelte';
 import type { SavedItem } from '$lib/types';
 import type { DeskEntry } from '$lib/utils/desk';
-import { pageAround, pageFrom } from '$lib/utils/deskPage';
+import { drawHighlights, pageAround, pageFrom, type DeskHighlight } from '$lib/utils/deskPage';
 import { getDisplayContent } from '$lib/utils/displayItem';
 import { markNoteMarkers } from '$lib/utils/footnoteNav';
 import { getDocumentEffectiveUrl, getExternalArticleLink } from '$lib/utils/linkPost';
 import { minutesToRead } from '$lib/utils/readTime';
+import { hidesEarlierMarks, readingLayers } from '$lib/utils/readings';
 import { resolveReaderItem } from '$lib/utils/readerLink';
 import { isFailedSaveBody } from '$lib/utils/saveAnywhere';
 import { sanitizeHtml } from '$lib/utils/sanitize';
@@ -23,10 +24,34 @@ import { markSavedLinks } from '$lib/utils/savedLinkMarks';
 /** Past this (a book, a long paper) cleaning it takes long enough to feel. */
 const TOO_LONG = 500_000;
 
+/** The piece's highlights as the reader shows them, without earlier marks it hides. */
+export function deskHighlights(key: string): DeskHighlight[] {
+  const highlights = itemLabelsStore.getHighlights(key);
+  if (highlights.length === 0) return [];
+  const { earlier } = readingLayers(itemLabelsStore.getReadings(key), highlights);
+  const shown = hidesEarlierMarks() ? highlights.filter((h) => !earlier.has(h.id)) : highlights;
+  return shown.map(({ id, selector }) => ({ id, selector, earlier: earlier.has(id) }));
+}
+
+/** What a sheet on Home's Desk shows of its piece's page. */
+export interface SheetPage {
+  html: string;
+  /** Where the highlights are, from 0 to 1 down the whole text. */
+  marks: number[];
+}
+
 /** The piece's page from paragraph `place` on, or null when it can't be drawn. */
-export async function deskPageText(item: FeedDisplayItem, place: number): Promise<string | null> {
-  const body = await textOf(item);
-  return body && pageFrom(sanitizeHtml(body, urlOf(item)), place);
+export async function deskPageText(
+  item: FeedDisplayItem,
+  place: number,
+  highlights: readonly DeskHighlight[]
+): Promise<SheetPage | null> {
+  const text = await textOf(item);
+  if (!text) return null;
+  const { body } = new DOMParser().parseFromString(sanitizeHtml(text, urlOf(item)), 'text/html');
+  const marks = drawHighlights(body, highlights);
+  const html = pageFrom(body, place);
+  return html === null ? null : { html, marks };
 }
 
 /** A piece on the Desk as the reader would open it, from what's loaded here. */
