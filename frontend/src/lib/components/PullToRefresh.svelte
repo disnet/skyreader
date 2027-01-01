@@ -28,7 +28,7 @@
   let indicatorOpacity = $derived(Math.min(pullDistance / THRESHOLD, 1));
   let indicatorRotation = $derived(pastThreshold ? 180 : (pullDistance / THRESHOLD) * 180);
 
-  // Above the shell breakpoint the framed content card scrolls and the window
+  // Above the shell breakpoint the shell's pane scrolls and the window
   // never does, so `window.scrollY` is a constant 0 there (see utils/appScroll).
   // Reading it directly would make the "page is at top" guard always pass on a
   // touch-capable desktop viewport (tablet in landscape, touchscreen laptop):
@@ -190,8 +190,8 @@
 
   /* The pull gesture is touch-only, so above the shell breakpoint this wrapper
      has no layering to do — and `z-index: 0` there is actively harmful: it makes
-     a stacking context that traps the fullscreen reader inside the content
-     card's order, leaving it painted under the navigation rail. `auto` keeps the
+     a stacking context that traps the fullscreen reader inside the
+     page's order, leaving it painted under the bar of places. `auto` keeps the
      containing block and drops the context. */
   @media (--shell-framed) {
     .pull-content {

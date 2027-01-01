@@ -161,7 +161,7 @@ function getItemDate(item: FeedDisplayItem): number {
 }
 
 /** The item's own link, for the url-keyed lookups a save can be found under. */
-function itemUrl(item: FeedDisplayItem): string | null {
+export function itemUrl(item: FeedDisplayItem): string | null {
   if (item.type === 'saved') return item.item.url || null;
   if (item.type === 'article') return item.item.url || null;
   return item.item.canonicalUrl || item.item.path || null;
@@ -751,7 +751,7 @@ function createFeedViewStore() {
     // If no articles are allowed by source filter, return empty
     if (!showArticles) return [];
 
-    // Subscribe directly to the live DB version. The sidebar counts already do
+    // Subscribe directly to the live DB version. The unread counts already do
     // this; the feed list needs the same dependency so background refreshes
     // repaint the active Everything view without a route/filter change.
     liveDb.articlesVersion;
@@ -1316,7 +1316,7 @@ function createFeedViewStore() {
     // Add bookmarks — exclude bookmarks already shown via articles/shares/documents.
     // Only dedup against articles that actually match the channel filters;
     // otherwise an article that's filtered out (e.g. by reading length) would
-    // silently kill its matching bookmark, and the sidebar count would not
+    // silently kill its matching bookmark, and the unread count would not
     // agree with the displayed list.
     // Gated on the source filter as well, because a channel showing only url
     // saves renders no article rows at all — deduping against rows that aren't
@@ -1441,7 +1441,7 @@ function createFeedViewStore() {
     }
 
     // Apply reading length filter. Items with unknown word count are
-    // excluded so the list matches the sidebar count and the suggestion
+    // excluded so the list matches the unread count and the suggestion
     // that promised "N long reads".
     if (toolbarReadingLength.length > 0) {
       items = items.filter((item) => {

@@ -1,5 +1,6 @@
 <script lang="ts" module>
   import { untrack } from 'svelte';
+  import { SvelteMap } from 'svelte/reactivity';
   import { savesStore } from '$lib/stores/saves.svelte';
   import { shelfStore as shelf } from '$lib/stores/shelf.svelte';
   import type { SavedItem as Save } from '$lib/types';
@@ -23,7 +24,12 @@
   // Picks handed over by a panel that closed before its save landed, by key:
   // a panel reopened on the same key takes them back (and shows them), so
   // nothing waits for a save out of sight.
-  const waiting = new Map<string, { picks: LandingPicks; stop: () => void }>();
+  const waiting = new SvelteMap<string, { picks: LandingPicks; stop: () => void }>();
+
+  /** The picks waiting on this key, if any: a save of it is on its way. */
+  export function waitingPicks(key: string): LandingPicks | undefined {
+    return waiting.get(key)?.picks;
+  }
 
   /** Take back the picks still waiting on this key, if any. */
   export function takeWaiting(key: string): LandingPicks | undefined {
@@ -34,7 +40,7 @@
 
   // The panel closed before the save landed: carry its picks over to the row
   // when it arrives, so a tick made while saving is never lost.
-  function fileWhenLanded(key: string, more: LandingPicks) {
+  export function fileWhenLanded(key: string, more: LandingPicks) {
     const prior = takeWaiting(key);
     const picks: LandingPicks = prior
       ? {
@@ -80,7 +86,6 @@
   import { outsideDismiss } from '$lib/utils/outsideDismiss';
   import Icon from '$lib/components/Icon.svelte';
   import { auth } from '$lib/stores/auth.svelte';
-  import { newDesign } from '$lib/stores/newDesign.svelte';
   import { shelfStore } from '$lib/stores/shelf.svelte';
   import { savedWatchesStore } from '$lib/stores/savedWatches.svelte';
   import { roomsStore, type JoinedRoom } from '$lib/stores/rooms.svelte';
@@ -163,7 +168,7 @@
     void savedWatchesStore.setWatching([save.rkey], input.checked);
   }
   let memberOf = $derived(save ? shelfStore.collectionIdsFor(save) : picks.collections);
-  // Pinned first, as on the Shelf's row.
+  // Pinned first, as on the Shelf.
   let collections = $derived.by(() => {
     const q = filter.trim().toLowerCase();
     const matching = q
@@ -467,7 +472,7 @@
       <span class="watch-text">
         <span class="name" id="watch-name-{save.rkey}">Watch for updates</span>
         <span class="watch-hint" id="watch-hint-{save.rkey}"
-          >New mentions and citations, on your Home{newDesign.on ? '' : ' and Shelf'}</span
+          >New mentions and citations, on your Home</span
         >
       </span>
       {#if savedWatchesStore.limit > 0 && savedWatchesStore.limit <= 10}

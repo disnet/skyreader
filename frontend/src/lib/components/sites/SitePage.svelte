@@ -155,13 +155,9 @@
 
 <style>
   .site-page {
-    padding: 0.5rem 1rem 1.5rem;
-  }
-
-  :global(html.new-design) .site-page {
+    padding: 1rem 1.25rem 1.5rem;
     max-width: 50rem;
     margin: 0.25rem auto 1.5rem;
-    padding: 1rem 1.25rem 1.5rem;
     border-radius: 14px;
     background: var(--color-bg);
     box-shadow: var(--shadow-ground);

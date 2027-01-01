@@ -3,10 +3,6 @@ title: Reading
 description: Home, feeds, channels, the reader, discussion, the daily magazine, and offline reading.
 ---
 
-:::note[This page shows the new design]
-Turn it on in **Settings → Reading → Use the new design**. Without it, some things are in another place: [where to find them](/getting-started/#try-the-new-design). Only the new design has the Desk on Home, full screen, and on a computer, other pieces standing beside the page you're reading.
-:::
-
 Skyreader gives you two ways into your reading. **Home** is a calm front page that picks up where you left off. **Feeds** is everything you follow, by site or in one stream, with channels to slice it.
 
 ## Home
@@ -17,7 +13,7 @@ More lanes wait under **Show more** at the bottom: your daily magazine, links fr
 
 **New from what you follow** brings the sites and blogs you follow to Home without turning them into an inbox. It shows one recent post from each, the newest you haven't read from the past week, up to six. A site that posts ten times a day gets one tile, like a site that posts once a month. Nothing piles up: a post drops out after a week whether you read it or not, and there's no count to clear. **Open Feeds** shows everything they've posted.
 
-**The Desk** is at the top, in the new design: the pieces you're reading, each at the place you left it. The last one you opened is at the left, lying at a slight angle, and the next thing you open takes its place. Press **Pin** under it if you want it to stay. Whatever leaves the Desk is still on your Shelf, and opens where you left off. On a phone, swipe sideways to see the others. See [Reading a few at once](#reading-a-few-at-once-the-desk).
+**The Desk** is at the top: the pieces you're reading, each at the place you left it. The last one you opened is at the left, lying at a slight angle, and the next thing you open takes its place. Press **Pin** under it if you want it to stay. Whatever leaves the Desk is still on your Shelf, and opens where you left off. On a phone, swipe sideways to see the others. See [Reading a few at once](#reading-a-few-at-once-the-desk).
 
 **From your highlights** shows a few passages you marked before, up to three on a wide window. Choose one to open the piece it's from, **Write a note** to add what you think of it now, or **Another** to put a different one in its place. Highlights you haven't seen in a while come first. **Look back** goes through more of them. When something you asked to [come back to](/guide/your-library/#coming-back-to-a-piece) is due, it's ahead of them, under **Back again**.
 
@@ -114,6 +110,7 @@ leaving content out. Members-only sections stay on their publication.
 ![The reader on a computer: an article as a page under the bar of places](../../../assets/screenshots/reader.png)
 
 - **The row at the top**: on a computer, a short row stands over the page: **←** to go back, **×** to close it, a list of what's in the article, full screen, and one thing to do with it: **Save**, or **Done** if you opened it from your Library. Everything else is in **⋯** at the end of the row. The row slips away as you read down, and comes back when you scroll up a little.
+- **Collections**: on a computer, the line under the title ends with **Add to a collection**, or with the names of the [collections](/guide/your-library/#collections) the article is in. Choose it, or press **l**, to change that. Once the title has scrolled away, it's in the row at the top. On a phone, they're [under the page](#on-a-phone).
 - **Font and size**: on a computer, they're at the top of the **⋯** menu, which stays open while you try them. On a phone, they're under [**Appearance**](#on-a-phone).
 - **Full screen**: on a computer, press **f**, or choose the arrows in the row, to have just the page and your notes. It fills the browser window, and your browser stays as it is. Press it again, or **Esc**, to come back. In page view, and in a book or a PDF's original pages, the article fills the window already.
 - **Paged mode**: choose **Read in pages** from the **⋯** menu to turn pages instead of scrolling, one page at a time, or two columns side by side on a wide screen. On a phone, it's **Pages** under [**Appearance**](#on-a-phone): swipe left for the next page and right to go back. If you'd rather swipe up and down, tap the up and down arrows there.
@@ -148,10 +145,10 @@ Sometimes one article sends you to another, or you're reading two pieces side by
 
 The next thing you open takes the place of the last one you were looking at. So you can look into one article after another without a pile building up. When one is worth staying with, **pin** it, and it's there until you take it off. On a computer you can tell them apart at a glance: one that isn't pinned lies at a slight angle, and the pinned ones are straight.
 
-- **Pin the one you're reading**: on a computer, press **Pin** in the page's top row, or under the piece where it lies open on Home. It then says **Pinned**, and pressing it again unpins it. On a phone, turn on **Pin to your Desk** [under **More**](#on-a-phone).
-- **Going on keeps it for you**: go straight from one article to another, by a link in it, the **+** or a piece beside it, and the one you came from is kept. So is one you minimize or move. Only going back to a list and opening something else replaces it.
-- **Find something else to read**: on a computer, press the dashed **+** at the right end of your Desk, beside your page or on Home, to see what you saved lately or search your Library. You can paste a link there too, and choose **Read now**. Choose something and it opens right there and is pinned, and so is the page you leave. In a window with little room to spare, the **+** is only on Home.
-- **Put a link on the Desk**: tap a link in an article and choose **Add to Desk** to line up the page it goes to, right after the article it's in. If you haven't saved it yet, it's saved to your Queue first.
+- **Pin the one you're reading**: on a computer, press **Pin** in the page's top row, or under the piece where it lies open on Home. It then says **Pinned**, and pressing it again unpins it. On a phone, tap the strip to make the page small, then **Pin** on its corner. It works the same way.
+- **Going on keeps it for you**: go straight from one article to another, by a link in it, the **+** or a piece beside it, and the one you came from is kept. So is one you minimize or move. One you've unpinned stays unpinned as you move along your Desk. Going back to a list and opening something else replaces the one that isn't pinned, and so does unpinning another: there's only ever one.
+- **Find something else to read**: on a computer, press the dashed **+** at the right end of your Desk, beside your page or on Home, to see what you saved lately or search your Library. You can paste a link there too, and choose **Read now**. Choose something and it opens right there and is pinned, and so is the page you leave, unless you'd unpinned it. In a window with little room to spare, the **+** is only on Home.
+- **Pin a link**: tap a link in an article and choose **Pin to your Desk** to line up the page it goes to, right after the article it's in. If you haven't saved it yet, it's saved to your Queue first.
 - **Switch**: the other pieces stand either side of your page. Choose one and it opens where it is, while the page you leave closes. They stay in the same order, so each is where you last saw it. A new article you open comes in at the left, and a link's goes next to the article it's in. Or choose **Desk** from the **⋯** menu and pick one there. On a phone, [swipe](#the-desk-on-a-phone).
 - **Put them in your own order**: on a computer, drag a piece standing beside your page to where you want it. You can drag the page you're reading too, by the title in its top row. From the keyboard, go to a piece with **Tab** and press **Shift ←** or **Shift →**. Home shows your Desk in the same order.
 - **Reach the ones that don't fit**: on Home, the first few pieces lie open. When the window is full, the rest close to spines beside them, like books on a shelf, each with its title. Click one to open it, or press its **×** to take it off. The more there are, the thinner they get. When there are too many even for that, they scroll sideways, and **Clear the closed ones** under them takes them all off. **Undo** brings them back. Beside a page you're reading, the last few may be behind a tile that says how many, such as **4 more**.
@@ -171,7 +168,7 @@ On a phone, the Desk sits to either side of the article you're reading. Tap the 
 - **Follow a link**: tap a link and choose **Open in Skyreader**, or **Save and open** if you haven't saved it. The linked article opens beside the one you're reading, which is kept. The linked one isn't pinned until you pin it or go on from it.
 - **Finish as you go**: when you choose **Done** for a piece that's on your Desk, the next one takes its place. **Undo** puts it back.
 
-If you'd rather not swipe, **Switch to another piece** under **More** lists everything on your Desk, and that's where you take pieces off.
+If you'd rather not swipe, **Switch to another piece** under **More** lists everything on your Desk, and you can take pieces off there too.
 
 ### On a computer
 

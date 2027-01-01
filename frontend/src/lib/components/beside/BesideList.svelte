@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A place beside the page being read (the new desktop design): Feeds, the
+  // A place beside the page being read, on desktop: Feeds, the
   // Queue or the Shelf (its collections or its highlights) as one narrow list. Choosing something opens
   // it in the page's place, and the page goes to the Desk.
   import { tick } from 'svelte';
@@ -385,9 +385,10 @@
   }
 </script>
 
-<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_no_noninteractive_tabindex -->
 <section
   class="place-list page-on-ground"
+  tabindex="-1"
   aria-label={`${title}, beside your page`}
   style:left={`${left}px`}
   style:width={`${width}px`}
@@ -451,6 +452,7 @@
 
 <style>
   .place-list {
+    outline: none;
     position: fixed;
     top: var(--ground-top);
     bottom: 16px;

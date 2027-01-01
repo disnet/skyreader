@@ -52,7 +52,6 @@ for (const width of [320, 390, 820]) {
       await expect(page).toHaveURL(new RegExp(`${path}$`));
       await expect(link).toHaveAttribute('aria-current', 'page');
       await expect(page.getByRole('button', { name: 'Account and more' })).toBeVisible();
-      await expect(page.locator('.sidebar')).toBeHidden();
       await noSidewaysScroll(page);
     }
   });
@@ -299,15 +298,6 @@ test('the menus at the top right stay on a small screen, and one held sideways',
   // Over the pill, where they meet.
   await menu.getByRole('link', { name: 'Feedback' }).click();
   await expect(page).toHaveURL(/\/feedback$/);
-});
-
-test('Settings goes back to the old design, on a phone too', async ({ authedPage: page }) => {
-  await page.goto('/settings/reading');
-  await expect(places(page)).toBeVisible();
-  await page.getByRole('checkbox', { name: 'Use the new design' }).click();
-  await expect(places(page)).toHaveCount(0);
-  await page.goto('/home');
-  await expect(page.getByRole('button', { name: 'Switch feed' })).toBeVisible();
 });
 
 test('a save swiped left is done, and right goes in a collection', async ({

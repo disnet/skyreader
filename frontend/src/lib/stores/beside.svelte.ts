@@ -1,4 +1,4 @@
-import type { Place } from '$lib/utils/newDesign';
+import type { Place } from '$lib/utils/places';
 
 export type BesidePlace = Exclude<Place, 'home'>;
 export type ShelfSide = 'collections' | 'highlights';
@@ -12,6 +12,7 @@ function createBesideStore() {
   let place = $state<BesidePlace | null>(null);
   let shelfSide = $state<ShelfSide>('collections');
   let offered = $state(false);
+  let leaveFull: (() => void) | null = null;
   let listUnder = $state(false);
 
   return {
@@ -21,8 +22,15 @@ function createBesideStore() {
     get offered() {
       return offered;
     },
-    offer(to: boolean) {
+    /** `whenFull` leaves full screen, where there's room but no bar to open one from. */
+    offer(to: boolean, whenFull: (() => void) | null = null) {
       offered = to;
+      leaveFull = whenFull;
+    },
+    /** For a key, which works in full screen too. Whether there's room for a place now. */
+    makeRoom() {
+      leaveFull?.();
+      return offered || leaveFull !== null;
     },
     /** The page is open over Feeds as a list. */
     get listUnder() {

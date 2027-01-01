@@ -69,6 +69,13 @@ struct ReaderStage<Page: View>: View {
             .allowsHitTesting(step.stop != .reading && !step.isLeaving)
           }
           card(backdrop, back: back, lift: lift, along: along)
+          if hasPin {
+            // Once the page has got there.
+            pin(backdrop).transition(
+              .asymmetric(
+                insertion: .opacity.animation(.easeOut(duration: 0.2).delay(0.3)),
+                removal: .opacity.animation(.easeOut(duration: 0.1))))
+          }
           if isLifted, let save {
             underIt(save)
               .buttonStyle(.plain)
@@ -258,6 +265,29 @@ struct ReaderStage<Page: View>: View {
       go(along > 0 ? 1 : -1)
     } else {
       step.slideBack()
+    }
+  }
+
+  private var hasPin: Bool {
+    step.stop == .back && !desk.isOfPosts && !step.isMovingAlong && !step.isComingIn
+      && !step.isPicking && !step.isLeaving
+  }
+
+  /// Over the foot of the small page, as on Home.
+  @ViewBuilder private func pin(_ backdrop: Backdrop) -> some View {
+    if let save = desk.opened {
+      let isPinned = desk.isOpenKept
+      PinButton(save: save, isPinned: isPinned) { desk.keep(!isPinned) }
+        .accessibilityAction(.escape) { goBack() }
+        .accessibilityIdentifier("desk-pin")
+        // A finger that starts on it moves the page, as anywhere else on it. It's only seen while
+        // the page is at rest, so it needn't move along.
+        .highPriorityGesture(flick(by: 0.6 * backdrop.size.width))
+        .opacity(isHeld || isPinched || touch.pull == true ? 0 : 1)
+        .padding(10)
+        .frame(
+          width: backdrop.scale(back: 1, corner: 0) * backdrop.size.width,
+          height: backdrop.cardBottom, alignment: .bottomTrailing)
     }
   }
 
@@ -641,6 +671,9 @@ struct Backdrop {
   private var backScale: Double {
     max(0.2, (groundTop(0) - 0.02 * size.height - cardTop) / size.height)
   }
+
+  /// The foot of the page once it's back, from the top of the screen.
+  var cardBottom: Double { cardTop + backScale * size.height }
 
   /// `corner` is from 0, stepped back, to 1.
   func groundTop(_ corner: Double) -> Double {

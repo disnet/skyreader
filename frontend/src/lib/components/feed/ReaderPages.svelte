@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The open page or, in the new desktop design, two side by side: a link's page
+  // The open page or, on desktop, two side by side: a link's page
   // beside the one it's in, and on a wide window the last two opened. Each is a
   // whole reader (`SavedReader`). What there's one of however many are open is
   // here: the ground they lie on, a place standing beside them as a list, the
@@ -14,7 +14,7 @@
   import { deskEntryFor, deskEntryForSave, deskStore } from '$lib/stores/desk.svelte';
   import type { FeedDisplayItem } from '$lib/stores/feedView.svelte';
   import { keyboardStore } from '$lib/stores/keyboard.svelte';
-  import { newDesign } from '$lib/stores/newDesign.svelte';
+  import { mobileStore } from '$lib/stores/mediaQuery.svelte';
   import { preferences } from '$lib/stores/preferences.svelte';
   import { savesStore } from '$lib/stores/saves.svelte';
   import type { SavedItem } from '$lib/types';
@@ -70,17 +70,17 @@
   // The one page open can be closed to its spine: the reader is up with only the Desk in it.
   let foldedAt = $state.raw<{ id: number; key: string } | null>(null);
   const isFolded = (l?: ReaderLevel) =>
-    !!l && newDesign.active && l.id === foldedAt?.id && l.item.key === foldedAt.key;
+    !!l && !mobileStore.isMobile && l.id === foldedAt?.id && l.item.key === foldedAt.key;
   // Without room for both, or with pages turned one by one, it's the one the
   // reader is in.
   let open = $derived.by((): ReaderLevel[] => {
     if (!top) return [];
     const closed = [older, top].find((l) => l?.id === reader.currentId && isFolded(l));
     if (closed) return [closed];
-    // One reader for every level, in the old design and on phones.
+    // One reader for every level on phones.
     if (!older || older.id === top.id) return [top];
     const both =
-      newDesign.active &&
+      !mobileStore.isMobile &&
       preferences.readerViewMode !== 'paged' &&
       older.item.key !== top.item.key &&
       (top.linked || keepsTwo(windowWidth)) &&
@@ -127,7 +127,7 @@
   // The Desk lies in the same order, so opening the reader again finds it as it was.
   $effect(() => {
     void row;
-    const forget = deskStore.setRow(newDesign.active ? kept : []);
+    const forget = deskStore.setRow(!mobileStore.isMobile ? kept : []);
     // Once the pages closing with the reader are on the Desk (`SavedReader`'s `putDown`).
     return () => void setTimeout(forget);
   });
@@ -220,14 +220,14 @@
 
   let besideFits = $derived(grounded && listFits(windowWidth));
   $effect(() => {
-    besideStore.offer(besideFits && !full);
+    besideStore.offer(besideFits && !full, besideFits && full ? () => (full = false) : null);
     return () => besideStore.offer(false);
   });
   onDestroy(() => besideStore.close());
 
-  // A phone's width, or the old design, has no such thing.
+  // A phone's width has no such thing.
   $effect(() => {
-    if (newDesign.active) return;
+    if (!mobileStore.isMobile) return;
     full = false;
     foldedAt = null;
   });
@@ -241,9 +241,6 @@
   let releaseListKeys: (() => void) | undefined;
   onMount(() => {
     document.body.style.overflow = 'hidden';
-    // The overlay covers the sidebar, so anything that normally centers on the
-    // content column (the share composer) has to center on the viewport while
-    // it's up. This class is that signal.
     document.body.classList.add('reader-open');
     releaseListKeys = keyboardStore.coverList();
   });
@@ -659,6 +656,11 @@
         const other = open.length === 2 ? open.find((l) => l.id !== id) : undefined;
         if (other) goTo(other);
         return !!other;
+      },
+      along(by) {
+        const entry = handles.get(id)?.entry;
+        const at = entry ? row.findIndex((e) => samePiece(e, entry)) : -1;
+        return at < 0 ? undefined : row[at + by]?.key;
       },
       get movable() {
         return pair || spines.length > 0;

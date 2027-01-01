@@ -210,7 +210,7 @@
       <div class="lane-track" bind:this={track} onscroll={updateAffordances}>
         {#each issues as mag (mag.rkey)}
           {@const pct = issueProgress(mag)}
-          <button class="issue-card" onclick={() => onOpen(mag.rkey)}>
+          <button class="issue-card" data-step="" onclick={() => onOpen(mag.rkey)}>
             <span class="thumb"><Icon name="newspaper" size={18} /></span>
             <span class="body">
               <span class="title">{formatMagazineDate(new Date(mag.createdAt * 1000))}</span>

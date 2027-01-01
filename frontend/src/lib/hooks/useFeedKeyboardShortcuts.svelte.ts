@@ -3,14 +3,9 @@ import { onDestroy } from 'svelte';
 import { tick } from 'svelte';
 import { keyboardStore } from '$lib/stores/keyboard.svelte';
 import { auth } from '$lib/stores/auth.svelte';
-import {
-  feedViewStore,
-  isSavedRowArchived,
-  setSavedRowArchived,
-  type RiverItem,
-} from '$lib/stores/feedView.svelte';
+import { feedViewStore, isSavedRowArchived, type RiverItem } from '$lib/stores/feedView.svelte';
 import { toggleSavedLink } from '$lib/utils/saveLink';
-import { markFollowLinkRead } from '$lib/utils/followLinks';
+import { toggleItemRead } from '$lib/services/toggleRead';
 import { subscriptionsStore } from '$lib/stores/subscriptions.svelte';
 import { itemLabelsStore } from '$lib/stores/itemLabels.svelte';
 import { linkblogStore } from '$lib/stores/linkblog.svelte';
@@ -164,48 +159,9 @@ export function useFeedKeyboardShortcuts(params: KeyboardShortcutsParams) {
     }
   }
 
-  // Toggle read/unread on selected item
   function toggleSelectedRead() {
     const item = getSelectedItem();
-    if (!item) return;
-
-    if (item.type === 'article') {
-      const article = item.item;
-      const sub = getSubscriptionForArticle(article);
-      if (!sub) return;
-
-      if (itemLabelsStore.isRead(article.guid)) {
-        itemLabelsStore.markAsUnread(article.guid);
-      } else {
-        itemLabelsStore.markAsRead(sub.rkey, article.guid, article.url, article.title);
-      }
-    } else if (item.type === 'document') {
-      const doc = item.item;
-      if (itemLabelsStore.isSocialRead(doc.recordUri)) {
-        itemLabelsStore.markSocialAsUnread(doc.recordUri);
-      } else {
-        feedViewStore.trackSeenThisSession(item);
-        itemLabelsStore.markSocialAsRead(
-          'document',
-          doc.recordUri,
-          doc.authorDid,
-          doc.canonicalUrl || '',
-          doc.title
-        );
-      }
-    } else if (item.type === 'link') {
-      if (itemLabelsStore.isRead(item.key)) {
-        itemLabelsStore.markAsUnread(item.key);
-      } else {
-        feedViewStore.trackSeenThisSession(item);
-        markFollowLinkRead(item.item);
-      }
-    } else if (item.type === 'saved') {
-      // A save in a channel reads as read once archived.
-      const archived = isSavedRowArchived(item);
-      if (!archived) feedViewStore.trackSeenThisSession(item);
-      void setSavedRowArchived(item, !archived);
-    }
+    if (item) toggleItemRead(item);
   }
 
   // Navigation actions
@@ -250,8 +206,14 @@ export function useFeedKeyboardShortcuts(params: KeyboardShortcutsParams) {
     return auth.isAuthenticated && feedViewStore.currentItems.length > 0;
   }
 
+  /** The reader's keys are for the piece being read, never the one
+   *  selected in the list behind it. */
+  function isBehindReader() {
+    return keyboardStore.isListCovered;
+  }
+
   function hasSelected() {
-    if (sites()) return false;
+    if (sites() || isBehindReader()) return false;
     return auth.isAuthenticated && feedViewStore.selectedKey !== null;
   }
 
@@ -334,7 +296,8 @@ export function useFeedKeyboardShortcuts(params: KeyboardShortcutsParams) {
       description: 'Mark read/unread',
       category: 'Article',
       action: toggleSelectedRead,
-      condition: hasSelected,
+      // It's for posts: a save is finished with `e`.
+      condition: () => hasSelected() && getSelectedItem()?.type !== 'saved',
     });
 
     keyboardStore.register({
@@ -382,9 +345,14 @@ export function useFeedKeyboardShortcuts(params: KeyboardShortcutsParams) {
       action: () => {
         const item = getSelectedItem();
         if (!item || item.type === 'link') return;
+        // It stays in a channel's unread posts until the reader moves on, like one marked read.
+        if (item.type === 'saved' && !feedViewStore.savedFilter && !isSavedRowArchived(item)) {
+          feedViewStore.trackSeenThisSession(item);
+        }
         toggleDone(item);
       },
-      condition: () => hasSelected() && !!feedViewStore.savedFilter,
+      condition: () =>
+        hasSelected() && (!!feedViewStore.savedFilter || getSelectedItem()?.type === 'saved'),
     });
 
     // Highlight current paragraph when expanded
@@ -415,6 +383,7 @@ export function useFeedKeyboardShortcuts(params: KeyboardShortcutsParams) {
       action: fetchSelectedOriginal,
       condition: () => {
         const item = getSelectedItem();
+        if (isBehindReader()) return false;
         return auth.isAuthenticated && item?.type === 'article' && !!item.item.url;
       },
     });

@@ -3,10 +3,6 @@ title: Your Library
 description: Where your saves live. The Shelf has everything you've saved, the Queue is what's still to read, and collections group it.
 ---
 
-:::note[This page shows the new design]
-Turn it on in **Settings → Reading → Use the new design**. Without it, some things are in another place: [where to find them](/getting-started/#try-the-new-design).
-:::
-
 Your **Library** is everything you've saved. There are two places to look for it:
 
 - The **Shelf** has all of it, read or not.
@@ -56,7 +52,7 @@ When you save links from inside an article, each save remembers that article and
 
 Collections group what's on your Shelf, like a course's readings or a project's sources.
 
-To make one, choose **New collection**, after the last pile on the Shelf. Then add items with **Add to collection**, from their **⋯** menu in the Queue or on the Shelf, or tick one in the [Save panel](/guide/saving-and-highlights/#filing-a-save) on an article's card or in the reader, where you can also start a new one. An item can be in more than one collection. A collection keeps its own order (**Move up** and **Move down** in the item menu) and can carry a short description.
+To make one, choose **New collection**, after the last pile on the Shelf. Then add items with **Add to collection**, from their **⋯** menu in the Queue or on the Shelf, or, while you're reading on a computer, with [**Add to a collection**](/guide/saving-and-highlights/#filing-a-save) under the article's title. You can make a new one there too. An item can be in more than one collection. A collection keeps its own order (**Move up** and **Move down** in the item menu) and can carry a short description.
 
 A collection you pin also has its own lane on [Home](/guide/reading/#home); **Arrange Home** there hides or moves it, or adds one you haven't pinned.
 
@@ -64,7 +60,7 @@ To change their order, choose **Move left** or **Move right** from a pile's **�
 
 A collection holds up to 2,000 items. Collections are private unless you share or link one, and need an account and a connection.
 
-Collections you [read along with](/guide/shared-collections/) are piles on your Shelf too, with the faces of the people reading. You can move and pin them like your own.
+[Other people's collections](/guide/shared-collections/) that you add are piles on your Shelf too, with the faces of anyone who shows they're reading. Adding one is private. You can move and pin them like your own.
 
 ### Working on many at once
 
@@ -84,11 +80,11 @@ If you've [made all your saves public](/guide/saving-and-highlights/#who-can-see
 
 Beside each collection's name is who can see it. Every collection starts as **Only you**. To change that, press it, or choose **Share**.
 
-**Anyone** makes the collection public. Anyone with its link can read it, and read along with you. [Shared collections](/guide/shared-collections/#sharing-a-collection-of-yours) has how to share one, what people see and what stays private.
+**Anyone** makes the collection public. Anyone with its link can read it, and add it to their own Shelf. [Shared collections](/guide/shared-collections/#sharing-a-collection-of-yours) has how to share one, what people see and what stays private.
 
 **Everything** has the same choice, for [all your saves at once](/guide/saving-and-highlights/#who-can-see-your-saves). While Everything is public, so is each article in your private collections, and those collections say **Articles public**. Which collection you put an article in stays private.
 
-To check one article, open its collections, from **Save** in the reader or **Add to collection** in its **⋯** menu. The line at the foot says where it's public, or **Private on your Shelf**. It doesn't know about links you've saved to Semble or Margin yourself, or copies left there.
+To check one article, open its collections, from the line under its title in the reader, or **Add to collection** in its **⋯** menu. The line at the foot says where it's public, or **Private on your Shelf**. It doesn't know about links you've saved to Semble or Margin yourself, or copies left there.
 
 <span id="linking-a-collection-to-the-atmosphere"></span><span id="linking-a-collection-to-semble-or-margin"></span><span id="linking-to-an-atmospheric-collection"></span>
 
@@ -122,7 +118,7 @@ Your tags are listed with your collections in both places above: **Bring one in 
 - An article you add here gets the tag. If you already have a bookmark for it, Skyreader adds the tag to that bookmark; if not, it makes a new bookmark with just that tag.
 - An article you take out here loses the tag. Its other tags stay, and so does the bookmark, unless Skyreader made the bookmark and it has no tags left.
 
-A collection kept this way is public, but people can't read along with it here. Making it private again leaves your bookmarks and their tags as they are, and public.
+A collection kept this way is public, but it has no link to share here. Making it private again leaves your bookmarks and their tags as they are, and public.
 
 ## New connections from Semble
 

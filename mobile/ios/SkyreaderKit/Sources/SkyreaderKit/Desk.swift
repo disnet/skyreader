@@ -8,6 +8,10 @@ public struct Desk: Codable, Equatable, Sendable {
   public private(set) var pieces: [String] = []
   /// The one that makes way for the next. The others stay until they're taken off.
   public private(set) var loose: String?
+  /// Loose because the reader unpinned it, so going on from it doesn't pin it again.
+  private var unpinned: String?
+  /// It was only looked into: opened, and neither kept nor unpinned.
+  public func isOnlyLookedInto(_ rkey: String) -> Bool { loose == rkey && unpinned != rkey }
   /// Those that were in the Archive already, so being there doesn't take them off.
   private var staying: Set<String> = []
   /// Links to go on it once their pages have been saved, as they're in the text.
@@ -28,16 +32,23 @@ public struct Desk: Codable, Equatable, Sendable {
     if let loose { take(loose) }
     pieces.insert(rkey, at: other.flatMap(pieces.firstIndex).map { $0 + 1 } ?? 0)
     loose = rkey
+    unpinned = nil
   }
 
   /// Has one stay where it is, or puts it first.
   public mutating func keep(_ rkey: String) { put(rkey, at: 0) }
 
-  /// Has the next one opened take this one's place.
+  /// The reader goes on from one to another, which keeps it, unless they had unpinned it.
+  public mutating func goOn(from rkey: String) {
+    if loose != rkey || isOnlyLookedInto(rkey) { keep(rkey) }
+  }
+
+  /// The reader unpins one: the next one opened takes its place.
   public mutating func loosen(_ rkey: String) {
     guard pieces.contains(rkey), loose != rkey else { return }
     if let loose { take(loose) }
     loose = rkey
+    unpinned = rkey
   }
 
   /// Puts one on it to stay, or moves it: next to `other`, or else at the end.

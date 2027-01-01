@@ -4,8 +4,8 @@
   import { onMount, tick } from 'svelte';
   import { goto } from '$app/navigation';
   import Icon from '$lib/components/Icon.svelte';
-  import ContextMenu from '$lib/components/sidebar/ContextMenu.svelte';
-  import FeedItem from '$lib/components/sidebar/FeedItem.svelte';
+  import ContextMenu from '$lib/components/sources/ContextMenu.svelte';
+  import FeedItem from '$lib/components/sources/FeedItem.svelte';
   import { fetchSingleFeed } from '$lib/services/feedFetcher';
   import { articlesStore } from '$lib/stores/articles.svelte';
   import { feedStatusStore } from '$lib/stores/feedStatus.svelte';
@@ -13,7 +13,7 @@
   import { itemLabelsStore } from '$lib/stores/itemLabels.svelte';
   import { keyboardStore } from '$lib/stores/keyboard.svelte';
   import { preferences } from '$lib/stores/preferences.svelte';
-  import { sidebarStore } from '$lib/stores/sidebar.svelte';
+  import { dialogsStore } from '$lib/stores/dialogs.svelte';
   import { sitesStore } from '$lib/stores/sites.svelte';
   import { socialStore } from '$lib/stores/social.svelte';
   import { subscriptionsStore } from '$lib/stores/subscriptions.svelte';
@@ -214,7 +214,7 @@
     <button
       onclick={() => {
         onclose();
-        sidebarStore.openAddFeedModal();
+        dialogsStore.openAddFeedModal();
       }}>Add a source</button
     >
     <a href="/sources">Manage sources</a>
@@ -341,7 +341,7 @@
     color: var(--color-primary);
   }
 
-  /* FeedItem is the sidebar's row: closer together here, and without the badge
+  /* FeedItem's row, closer together here, and without the badge
      saying what kind of source it is. */
   .sources :global(.feed-item) {
     gap: 0.625rem;

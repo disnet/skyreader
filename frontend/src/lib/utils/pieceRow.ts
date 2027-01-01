@@ -1,4 +1,4 @@
-// The row the reader's page stands in (the new desktop design): every piece on the
+// The row the reader's page stands in, on desktop: every piece on the
 // Desk keeps its place in it while the reader is up, open as a page or closed as a
 // spine, so going from one to another closes this one and opens that one where
 // they stand. Pure: `ReaderPages` keeps the row.

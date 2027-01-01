@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Finding a shared collection to read along with: from a link, among one's own on
-  // Semble and Margin, or where people they follow are (`?collection=read-along`).
+  // Finding a public collection: from a link, among one's own on Semble and
+  // Margin, or where people they follow are (`?collection=read-along`).
   import RoomOpenBox from '$lib/components/rooms/RoomOpenBox.svelte';
   import { docsUrl } from '$lib/constants/docs';
   import { roomsStore } from '$lib/stores/rooms.svelte';
@@ -22,10 +22,9 @@
 </script>
 
 <div class="read-along">
-  <h1 tabindex="-1">Read along</h1>
+  <h1 tabindex="-1">Public collections</h1>
   <p>
-    A collection someone shares is one you can read together. Open it from its link, or one of yours
-    on Semble or Margin. Nobody sees you until you choose Read along.
+    Open one from its link, or one of yours on Semble or Margin. Nobody sees that you did.
     <a href={docsUrl('sharedCollections')} target="_blank" rel="noopener noreferrer">Learn more</a>
   </p>
   <div class="open"><RoomOpenBox joinedSubjects={here} {onOpen} /></div>
@@ -49,10 +48,6 @@
     margin: 0.5rem 0 1rem;
     font-size: var(--text-md);
     line-height: var(--leading-normal);
-    color: var(--color-text-secondary);
-  }
-
-  :global(html.new-design) p {
     color: var(--ground-dim);
   }
 

@@ -4160,7 +4160,10 @@ export function createApp(db: Database, config: AppConfig) {
   // The real titles of pages an article links to, for the reader's link list
   // (see page-titles.ts). Each URL is read once and cached; a slow page is left
   // to finish in the background and the answer says `pending`.
-  const pageTitles = createPageTitles(db, { fetchPage: config.fetchArticlePage });
+  const pageTitles = createPageTitles(db, {
+    fetchPage: config.fetchArticlePage,
+    isBotCheck: (title) => isBotCheckPage({ title, wordCount: 0 }),
+  });
   app.post('/page-titles', async (c) => {
     if (proxySecret && c.req.header('X-Proxy-Secret') !== proxySecret) {
       return c.json({ error: 'Unauthorized' }, 401);

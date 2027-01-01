@@ -1515,13 +1515,15 @@ export interface ShelfCollectionItem {
   addedAt: number;
 }
 
-/** Where a collection someone reads along with lies on their Shelf (`shelfStore.shared`). */
+/** Someone else's collection, as it is on the reader's Shelf (`shelfStore.shared`). */
 export interface ShelfSharedPlace {
   /** the Semble/Margin collection's at-uri */
   uri: string;
   /** on the same scale as a collection's; null goes last */
   position: number | null;
   pinned: boolean;
+  /** put on the Shelf, which only they know; else they show themselves reading it */
+  added?: boolean;
 }
 
 export interface ShelfCollection {

@@ -13,7 +13,7 @@
 </script>
 
 <script lang="ts">
-  // Old things, near the top of Home in the new desktop design: passages the
+  // Old things, near the top of Home: passages the
   // reader highlighted, and beside them a save they asked to come back to, once
   // its day has come (stores/resurface). Cards of a width to read, as many as fit.
   import Icon from '$lib/components/Icon.svelte';
@@ -92,12 +92,14 @@
       <div class="passages">
         <!-- By place, not by passage, so Another keeps the focus it was pressed with. -->
         {#each showing as { quote, from, note, live }}
+          {@const opens = !live || !!live.source.displayItem || !!live.source.url}
           <div class="paper" role="group" aria-label={from}>
             <div class="words">
               <!-- One from a page that's gone from here, with no address, opens nothing. -->
               <svelte:element
-                this={live && !live.source.displayItem && !live.source.url ? 'div' : 'button'}
+                this={opens ? 'button' : 'div'}
                 class="passage"
+                data-step={opens ? '' : undefined}
                 role={null}
                 onclick={() => live && onOpenSource?.(live.source)}
               >
@@ -140,7 +142,12 @@
         onpointerenter={() => onHover?.(back)}
         onfocusin={() => onHover?.(back)}
       >
-        <button class="piece" data-lies={back.key} onclick={() => onOpen(back)}>
+        <button
+          class="piece"
+          data-lies={back.key}
+          data-step={back.key}
+          onclick={() => onOpen(back)}
+        >
           {#if picture}
             <span class="top">
               <img src={picture} alt="" loading="lazy" onerror={() => (brokenPicture = picture)} />

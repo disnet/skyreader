@@ -21,11 +21,8 @@ Done, right for a collection (`hooks/useSwipe.svelte.ts`, which posts in Feeds s
 The Queue has no view of what's done, only its search looks there too (`feedViewStore.savedView`, back to `inbox`
 when the search ends), and its foot links to `DONE_PATH`. A saved channel still has both views, **To read** and
 **Done**. `ShelfPage`'s `?show=queue|done` narrows Everything or a collection. The Queue's sort is in
-`library/QueueControls` (on a phone in the new design, behind the page's name). While it's in saved order
+`library/QueueControls` (on a phone, behind the page's name). While it's in saved order
 and not searched, it gets a heading where `utils/saveAge.ts` changes its answer (the iPhone app's `SaveAge` rule).
-
-`components/library/LibraryIntro.svelte` opens both with a Queue | Shelf switch (the new design's bar does that
-instead). Home's Continue reading shares the Shelf's `isInProgress` rule but leaves out what's done.
 
 **Who can see it** is asked in one place, `shelf/WhoCanSee`, of each collection of theirs and of Everything:
 **Only you** or **Anyone**. The button beside the name and **Share** (Anyone chosen) both open it, and nothing is

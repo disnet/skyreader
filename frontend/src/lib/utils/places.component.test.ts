@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { placeFor } from './newDesign';
+import { placeFor } from './places';
 
 const at = (path: string) => placeFor(new URL(path, 'https://skyreader.app'));
 

@@ -22,8 +22,8 @@ declare global {
       // swapped for another piece at the same depth. A counter, so each switch
       // reads as new to the stack that swaps its top level to match.
       readerSwap?: number;
-      // How the entry's piece stands with the one beneath it, for the two pages of
-      // the new desktop design: opened from a link in it, so beside it; or, on a
+      // How the entry's piece stands with the one beneath it, for two pages side by
+      // side on desktop: opened from a link in it, so beside it; or, on a
       // Desk switch, `keep` the one that was open and let the older one go.
       readerPair?: 'link' | 'keep';
     }

@@ -89,7 +89,7 @@ function createSearchChannelsStore() {
   let moreFailed = $state(false);
   let error = $state<SearchChannelError | null>(null);
 
-  // Unread per saved search, by uuid; the sidebar's badges.
+  // Unread per saved search, by uuid; the badges in Feeds.
   const counts = new SvelteMap<string, ChannelCount>();
 
   // Bumped whenever the open channel (or its query) changes, so a response for

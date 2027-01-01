@@ -94,43 +94,34 @@ test('pieces go on the Desk and switch in place; Back still closes the reader', 
   await expect(panel).toBeVisible();
 });
 
-test.describe('in the old design', () => {
-  test.use({ oldDesign: true });
+test('` flips between the last two pieces', async ({ authedPage: page, testUser }) => {
+  await seedPieces(testUser);
+  await page.goto('/saved');
+  const title = page.locator('.reader-overlay .reader-title');
 
-  test('` flips between the last two pieces', async ({ authedPage: page, testUser }) => {
-    await seedPieces(testUser);
-    await page.goto('/saved');
-    const title = page.locator('.reader-overlay .reader-title');
+  await openFromQueue(page, PIECES[0].title);
+  // Read partway in, so there's a place to come back to.
+  const para = (n: number) =>
+    page.locator('.reader-overlay .reader-body p', { hasText: `Paragraph ${n} of` }).first();
+  for (let i = 0; i < 20; i++) await page.keyboard.press('j');
+  await expect(para(20)).toBeInViewport();
+  await page.keyboard.press('Escape');
+  await openFromQueue(page, PIECES[1].title);
 
-    await openFromQueue(page, PIECES[0].title);
-    // Read partway in, so there's a place to come back to.
-    const para = (n: number) =>
-      page.locator('.reader-overlay .reader-body p', { hasText: `Paragraph ${n} of` }).first();
-    for (let i = 0; i < 20; i++) await page.keyboard.press('j');
-    await expect(para(20)).toBeInViewport();
-    await page.keyboard.press('Escape');
-    await openFromQueue(page, PIECES[1].title);
+  await page.keyboard.press('`');
+  await expect(title).toHaveText(PIECES[0].title);
+  // It opens where it was left.
+  await expect(para(20)).toBeInViewport();
+  await expect(para(0)).not.toBeInViewport();
+  await page.keyboard.press('`');
+  await expect(title).toHaveText(PIECES[1].title);
+  await expect(para(0)).toBeInViewport();
+  await page.keyboard.press('`');
+  await expect(title).toHaveText(PIECES[0].title);
 
-    // Nothing on the Desk, yet the panel offers the piece open before this one.
-    await page.locator('.reader-header').getByRole('button', { name: /^Desk/ }).click();
-    await expect(page.getByRole('dialog', { name: 'Desk' })).toContainText('Last open');
-    await page.keyboard.press('Escape');
-
-    await page.keyboard.press('`');
-    await expect(title).toHaveText(PIECES[0].title);
-    // It opens where it was left.
-    await expect(para(20)).toBeInViewport();
-    await expect(para(0)).not.toBeInViewport();
-    await page.keyboard.press('`');
-    await expect(title).toHaveText(PIECES[1].title);
-    await expect(para(0)).toBeInViewport();
-    await page.keyboard.press('`');
-    await expect(title).toHaveText(PIECES[0].title);
-
-    // Still one level deep.
-    await page.goBack();
-    await expect(page.locator('.reader-overlay')).toHaveCount(0);
-  });
+  // Still one level deep.
+  await page.goBack();
+  await expect(page.locator('.reader-overlay')).toHaveCount(0);
 });
 
 test('scrolling right after flipping back is kept for the next flip', async ({
@@ -179,8 +170,9 @@ test('scrolling right after flipping back is kept for the next flip', async ({
   ).toBeInViewport();
 });
 
-test.describe('in the old design', () => {
-  test.use({ oldDesign: true });
+// Where two pages don't fit, a link's opens over the one it's in.
+test.describe('in a window too narrow for two pages', () => {
+  test.use({ viewport: { width: 1000, height: 800 } });
 
   test('` back to the piece underneath goes back to it, not over it', async ({
     authedPage: page,

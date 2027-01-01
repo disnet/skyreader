@@ -418,6 +418,72 @@ test('one only looked into goes back to its list when archived', async ({
   await expect.poll(loose).toEqual([NAMES[2]]);
 });
 
+test('the small page has a pin, and an unpinned piece stays so along the Desk', async ({
+  authedPage: page,
+  testUser,
+}) => {
+  await seed(testUser);
+  const desk = () =>
+    page.evaluate(
+      (key) =>
+        JSON.parse(localStorage.getItem(key)!).entries.map(
+          (e: { title: string; loose?: boolean }) => `${e.loose ? '~' : ''}${e.title}`
+        ),
+      `skyreader-desk:${testUser.did}`
+    );
+  const pin = page.getByRole('button', { name: 'Pin', exact: true });
+  const unpin = page.getByRole('button', { name: 'Pinned', exact: true });
+  await open(page, NAMES[0]);
+  await choose(page, NAMES[1]);
+  await expect(pin.or(unpin)).toHaveCount(0);
+  await stepBack(page);
+  await expect(unpin).toBeVisible();
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/pinned.png` });
+  await unpin.tap();
+  await expect.poll(desk).toEqual([NAMES[0], `~${NAMES[1]}`]);
+  await expect(pin).toBeVisible();
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/unpinned.png` });
+
+  // A swipe that begins on it goes along the Desk, and doesn't pin.
+  const at = (await pin.boundingBox())!;
+  await drag(page, [at.x + 20, at.y + 20], [at.x + 200, at.y + 20]);
+  await expect(title(page)).toHaveText(NAMES[0]);
+  await settled(page);
+  expect(await desk()).toEqual([NAMES[0], `~${NAMES[1]}`]);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/beside.png` });
+
+  // There's one loose place: unpinning another takes it, and says so.
+  await unpin.tap();
+  await expect.poll(desk).toEqual([`~${NAMES[0]}`]);
+  await expect(page.getByText(`Took “${NAMES[1]}” off your Desk`)).toBeVisible();
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(desk).toEqual([`~${NAMES[0]}`, NAMES[1]]);
+  await pin.tap();
+  await expect.poll(desk).toEqual([NAMES[0], NAMES[1]]);
+
+  // The next one opened takes the place of the one unpinned.
+  await card(page, NAMES[1]).tap({ position: { x: 20, y: 200 } });
+  await expect(title(page)).toHaveText(NAMES[1]);
+  await settled(page);
+  await reading(page);
+  await stepBack(page);
+  await unpin.tap();
+  await page.goBack();
+  await page.locator('.bookmark-title', { hasText: NAMES[2] }).click();
+  await expect.poll(desk).toEqual([`~${NAMES[2]}`, NAMES[0]]);
+  await settled(page);
+  await stepBack(page);
+  await pin.tap();
+  await expect.poll(desk).toEqual([NAMES[2], NAMES[0]]);
+
+  // One unpinned was on the Desk: done with it, by a flick from its pin too, the next comes in.
+  await unpin.tap();
+  await expect(pin).toBeVisible();
+  const foot = (await pin.boundingBox())!;
+  await drag(page, [foot.x + 20, foot.y + 20], [foot.x + 20, foot.y - 180]);
+  await expect(title(page)).toHaveText(NAMES[0]);
+});
+
 test('leaving on the way to another piece closes the reader', async ({
   authedPage: page,
   testUser,
@@ -583,31 +649,35 @@ test('a card shows its page as it’s formatted, and nothing moves as the page t
   );
 
   // Where each block on the middle of the screen is, in the card or in the page.
-  const blocks = (root: string) =>
-    page.evaluate((root) => {
-      const found: Record<string, number[]> = {};
-      const where = [...document.querySelectorAll(root)].find(
-        (el) => Math.abs(el.getBoundingClientRect().left) < 30
-      );
-      for (const el of where?.querySelectorAll('.reader-title, h2, p, li, pre, strong') ?? []) {
-        const { top, bottom, left, width } = el.getBoundingClientRect();
-        if (bottom < 0 || top > innerHeight) continue;
-        found[`${el.tagName} ${el.textContent!.trim()}`] = [top, left, width];
-      }
-      return found;
-    }, root);
+  // `onceUnder`: in the frame the page of that name comes to its place under the card.
+  // The card fades from then, so asking after would be too late on a slow machine.
+  const blocks = async (root: string, onceUnder?: string) => {
+    const measured = await page.waitForFunction(
+      ({ root, onceUnder }) => {
+        const under = document.querySelector(
+          '.reader-overlay.covered:not(.arriving) .reader-title'
+        );
+        if (onceUnder && under?.textContent !== onceUnder) return null;
+        const found: Record<string, number[]> = {};
+        const where = [...document.querySelectorAll(root)].find(
+          (el) => Math.abs(el.getBoundingClientRect().left) < 30
+        );
+        for (const el of where?.querySelectorAll('.reader-title, h2, p, li, pre, strong') ?? []) {
+          const { top, bottom, left, width } = el.getBoundingClientRect();
+          if (bottom < 0 || top > innerHeight) continue;
+          found[`${el.tagName} ${el.textContent!.trim()}`] = [top, left, width];
+        }
+        return found;
+      },
+      { root, onceUnder },
+      { polling: 'raf' }
+    );
+    return (await measured.jsonValue())!;
+  };
   /** Along by the strip, comparing the card in the middle with the page under it. */
   const along = async (from: number, to: number, name: string) => {
     const swiped = drag(page, [from, 805], [to, 805]);
-    // The page is unseen until it's at its place; then the card fades off it.
-    await page.waitForFunction(
-      (name) =>
-        document.querySelector('.reader-overlay.covered:not(.arriving) .reader-title')
-          ?.textContent === name,
-      name,
-      { polling: 'raf' }
-    );
-    const card = await blocks('.desk-cards .card:not(.slot)');
+    const card = await blocks('.desk-cards .card:not(.slot)', name);
     await swiped;
     await settled(page);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/formatted-${name}.png` });

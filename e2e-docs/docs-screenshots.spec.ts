@@ -269,10 +269,7 @@ test.describe('Reading', () => {
       await prettifyAccount(authedPage);
       // By site (the fixture's reader uses the list).
       await authedPage.evaluate(() =>
-        localStorage.setItem(
-          'skyreader-preferences',
-          JSON.stringify({ feedsBySite: true, newDesign: true })
-        )
+        localStorage.setItem('skyreader-preferences', JSON.stringify({ feedsBySite: true }))
       );
       await authedPage.goto('/feeds');
       await expect(
@@ -624,7 +621,7 @@ const bookCover = (bg: string, fg: string, title: string) =>
   );
 
 test.describe('Shared collections', () => {
-  test('one to read along with, and where to find them', async ({ authedPage, testUser }) => {
+  test('someone else’s, and where to find them', async ({ authedPage, testUser }) => {
     await stubSharedWorld(authedPage, testUser.did);
     await prettifyAccount(authedPage);
     const ready = async () => {
@@ -633,7 +630,7 @@ test.describe('Shared collections', () => {
     };
 
     await authedPage.goto(`/shelf?shared=${encodeURIComponent(CLUB)}`);
-    await expect(authedPage.getByRole('button', { name: '4 reading along' })).toBeVisible({
+    await expect(authedPage.getByRole('button', { name: '4 reading' })).toBeVisible({
       timeout: 15_000,
     });
     await expect(authedPage.getByText(/3 read it/)).toBeVisible();
@@ -655,7 +652,7 @@ test.describe('Shared collections', () => {
     await ready();
     await shootRegion(
       authedPage,
-      authedPage.getByRole('heading', { name: 'Read along', exact: true }),
+      authedPage.getByRole('heading', { name: 'Public collections' }),
       authedPage.getByRole('list', { name: 'People you follow are reading' }),
       'read-along.png'
     );

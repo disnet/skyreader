@@ -7,7 +7,7 @@ const sharedPath = (uri: string) => `/shelf?shared=${encodeURIComponent(uri)}`;
 const menu = (page: Page, name: string) => page.getByRole('button', { name: `More for ${name}` });
 
 test.describe('Shared collections', () => {
-  test('one from a link: look first, read along, find it on the Shelf, stop', async ({
+  test('one from a link: on the Shelf privately, shown only when asked, and off again', async ({
     authedPage: page,
     testUser,
   }) => {
@@ -19,14 +19,36 @@ test.describe('Shared collections', () => {
       timeout: 15_000,
     });
     await expect(page).toHaveURL(new RegExp(`/shelf\\?shared=${encodeURIComponent(CLUB)}$`));
-    await expect(page.getByRole('button', { name: '4 reading along' })).toBeVisible();
-    await expect(page.getByText('anyone can see you’re on it')).toBeVisible();
-    // Only looking puts nobody on it.
+    await expect(page.getByText('By M. Page', { exact: true })).toBeVisible();
+    const faces = page.getByRole('button', { name: /^\d reading$/ });
+    await expect(faces).toHaveAccessibleName('4 reading');
+    await page.getByRole('button', { name: 'Add to my Shelf' }).click();
+    await expect(page.getByRole('button', { name: 'Add to my Shelf' })).toBeHidden();
+    // It's there for good, and nobody can see that.
+    await page.reload();
+    await expect(faces).toHaveAccessibleName('4 reading', { timeout: 15_000 });
+    await expect(page.getByRole('button', { name: 'Add to my Shelf' })).toBeHidden();
     expect(along[CLUB]).not.toContain(testUser.did);
 
-    await page.getByRole('button', { name: 'Read along', exact: true }).click();
-    await expect(page.getByRole('button', { name: '5 reading along' })).toBeVisible();
+    // Showing it is asked for in the menu, and there says who will see.
+    await menu(page, 'Slow Reading Club').click();
+    await page.getByRole('menuitem', { name: 'Show you’re reading' }).click();
+    const ask = page.getByRole('dialog', { name: 'Show you’re reading?' });
+    await expect(ask).toContainText('Anyone can see your name and picture on it.');
+    expect(along[CLUB]).not.toContain(testUser.did);
+    await ask.getByRole('button', { name: 'Show me' }).click();
+    await expect(faces).toHaveAccessibleName('5 reading');
     expect(along[CLUB]).toContain(testUser.did);
+
+    // Or behind the faces, where it stops as well. It stays on the Shelf.
+    await faces.click();
+    const people = page.getByRole('dialog', { name: 'Reading' });
+    await people.getByRole('button', { name: 'Stop showing me' }).click();
+    await expect(people.getByRole('button', { name: 'Show me too' })).toBeVisible();
+    expect(along[CLUB]).not.toContain(testUser.did);
+    await people.getByRole('button', { name: 'Show me too' }).click();
+    await expect(people.getByRole('button', { name: 'Stop showing me' })).toBeVisible();
+    await page.keyboard.press('Escape');
 
     await page.getByRole('link', { name: 'Shelf', exact: true }).last().click();
     const pile = page.getByRole('list', { name: 'Collections' }).getByRole('link', {
@@ -35,7 +57,7 @@ test.describe('Shared collections', () => {
     await expect(pile).toContainText('M. Page’s · 5 reading');
 
     await menu(page, 'Slow Reading Club').click();
-    await page.getByRole('menuitem', { name: 'Stop reading along' }).click();
+    await page.getByRole('menuitem', { name: 'Take off my Shelf' }).click();
     await expect(pile).toBeHidden();
     expect(along[CLUB]).not.toContain(testUser.did);
   });
@@ -127,7 +149,7 @@ test.describe('Shared collections', () => {
     );
   });
 
-  test('sharing one makes it public, puts its owner on it, and stopping undoes both', async ({
+  test('sharing one makes it public and shows nobody on it, until its owner asks', async ({
     authedPage: page,
     testUser,
   }) => {
@@ -143,20 +165,33 @@ test.describe('Shared collections', () => {
 
     await menu(page, 'Out walking').click();
     await page.getByRole('menuitem', { name: 'Share' }).click();
-    await expect(dialog).toContainText('People see that you’re reading along');
     await dialog.getByLabel('Let anyone add to it').check();
     const asked = page.waitForRequest('**/api/shelf/collections/*/link');
     await dialog.getByRole('button', { name: 'Make public' }).click();
     expect((await asked).postDataJSON()).toMatchObject({ provider: 'semble', access: 'open' });
 
-    await expect(page.getByText('Yours · Public on Semble · Anyone can add')).toBeVisible();
-    await expect(page.getByRole('button', { name: '1 reading along' })).toBeVisible();
-    expect(along[OWN(testUser)]).toEqual([testUser.did]);
+    const seen = page.getByRole('button', { name: 'Who can see it: Anyone' });
+    await expect(seen).toBeVisible();
     // What someone else added is there, theirs until it's saved.
     await expect(page.locator('.shelf-card')).toContainText(['Paths made by walking']);
+    expect(along[OWN(testUser)] ?? []).toEqual([]);
+    // That it's public is said once, and what goes with it is behind that.
+    await expect(page.locator('.shared-head, .collection-link')).toHaveCount(0);
+    await seen.click();
+    await expect(dialog).toContainText('Who adds');
+    await expect(dialog.getByRole('button', { name: 'Copy link' })).toBeVisible();
+    await dialog.getByRole('button', { name: 'Done' }).click();
+
+    await menu(page, 'Out walking').click();
+    await page.getByRole('menuitem', { name: 'Show you’re reading' }).click();
+    await page
+      .getByRole('dialog', { name: 'Show you’re reading?' })
+      .getByRole('button', { name: 'Show me' })
+      .click();
+    await expect.poll(() => along[OWN(testUser)]).toEqual([testUser.did]);
 
     await makePrivate(page);
-    await expect(page.getByText('Public on Semble')).toBeHidden();
+    await expect(seen).toBeHidden();
     await expect.poll(() => along[OWN(testUser)]).toEqual([]);
   });
 
@@ -184,9 +219,9 @@ test.describe('Shared collections', () => {
       return route.fulfill({ status: 500, json: {} });
     });
     await page.goto('/shelf?collection=3shareown0001');
-    await expect(page.getByRole('button', { name: 'Stop reading along' })).toBeVisible({
-      timeout: 15_000,
-    });
+    await menu(page, 'Out walking').click({ timeout: 15_000 });
+    await expect(page.getByRole('menuitem', { name: 'Stop showing you’re reading' })).toBeVisible();
+    await page.keyboard.press('Escape');
     // Long enough for a loop to show itself.
     await page.waitForTimeout(1000);
     expect(asked).toBeLessThan(10);
@@ -234,8 +269,8 @@ test.describe('Shared collections', () => {
     // Its link opens it on their own Shelf.
     await page.goto(sharedPath(OWN(testUser)));
     await expect(page).toHaveURL(/\/shelf\?collection=3shareown0001$/, { timeout: 15_000 });
-    await expect(page.getByText('Nobody is reading along yet')).toBeVisible();
-    await expect(page.getByText('you’re not shown on it')).toBeVisible();
+    await menu(page, 'Out walking').click();
+    await expect(page.getByRole('menuitem', { name: 'Show you’re reading' })).toBeVisible();
     expect(along[OWN(testUser)] ?? []).toEqual([]);
   });
 
@@ -248,7 +283,9 @@ test.describe('Shared collections', () => {
       domain: 'example.com',
     });
     await page.goto(sharedPath(CLUB));
-    await page.getByPlaceholder(/Add an article/).fill('for the club', { timeout: 15_000 });
+    await page.getByRole('button', { name: 'Add an article' }).click({ timeout: 15_000 });
+    await expect(page.getByPlaceholder(/Add an article/)).toBeFocused();
+    await page.getByPlaceholder(/Add an article/).fill('for the club');
     await page.getByRole('option', { name: /For the club/ }).click();
     await expect(page.getByText('Added. Anyone can see it')).toBeVisible();
     await expect(page.locator('.shelf-card').filter({ hasText: 'For the club' })).toContainText(
@@ -269,21 +306,6 @@ test.describe('Shared collections', () => {
         );
         expect(over).toBeLessThanOrEqual(0);
       }
-    });
-  });
-
-  test.describe('in the old design', () => {
-    test.use({ oldDesign: true });
-    test('is among the collections, and its page is the same', async ({
-      authedPage: page,
-      testUser,
-    }) => {
-      await stubSharedWorld(page, testUser.did);
-      await page.goto('/shelf');
-      const nav = page.getByRole('navigation', { name: 'Collections' });
-      await nav.getByRole('button', { name: /Tools for Thought/ }).click({ timeout: 15_000 });
-      await expect(page.getByRole('heading', { name: 'Tools for Thought' })).toBeVisible();
-      await expect(page.getByRole('button', { name: 'Stop reading along' })).toBeVisible();
     });
   });
 });

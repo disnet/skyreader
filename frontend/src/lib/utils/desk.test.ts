@@ -174,6 +174,10 @@ describe('the Desk', () => {
     expect(lie(addToDesk(desk, entry('a')))).toBe('ak');
     desk = loosenOnDesk(desk, entry('k'));
     expect(lie(desk)).toBe('~k');
+    // That the reader unpinned it is kept as it's read and stored, until it's pinned.
+    const unpinned = noteOpened(loosenOnDesk(desk, entry('k'), true), entry('k', 'Fresh'));
+    expect(parseDesk(JSON.parse(JSON.stringify(unpinned))).entries[0].unpinned).toBe(true);
+    expect(addToDesk(unpinned, entry('k')).entries[0].unpinned).toBeUndefined();
     // Put back after another was opened, it stays.
     const [gone] = desk.entries;
     const next = layOnDesk(removeFromDesk(desk, 'k'), entry('n'));

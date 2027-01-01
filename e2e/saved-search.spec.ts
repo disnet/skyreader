@@ -178,27 +178,6 @@ test.describe('Saved search', () => {
     await expect(authedPage.getByTestId('saved-search-input')).toHaveCount(0);
   });
 
-  test.describe('on a mobile viewport', () => {
-    // Below 1000px the desktop header is hidden and the bottom bar takes over,
-    // so in the old design the bar is the only way into search there. In the new
-    // one it opens the overlay (look-around.spec.ts).
-    test.use({ viewport: { width: 390, height: 844 }, oldDesign: true });
-
-    test('the bottom bar opens search', async ({ authedPage, testUser }) => {
-      await seedLibrary(testUser);
-      await authedPage.goto('/saved');
-      await expect(authedPage.getByText('Gardening Basics')).toBeVisible({ timeout: 15_000 });
-
-      await authedPage.getByRole('button', { name: 'Search saved items' }).click();
-      const input = authedPage.getByTestId('saved-search-input');
-      await expect(input).toBeVisible();
-
-      await input.fill('gardening');
-      await expect(authedPage.getByText('Gardening Basics')).toBeVisible();
-      await expect(authedPage.getByText('An Afternoon at the Café')).not.toBeVisible();
-    });
-  });
-
   test('"/" opens search and Escape clears it', async ({ authedPage, testUser }) => {
     await seedLibrary(testUser);
     await authedPage.goto('/saved');

@@ -1,8 +1,7 @@
 ---
 paths:
-  - 'src/lib/stores/newDesign.svelte.ts'
   - 'src/lib/stores/beside.svelte.ts'
-  - 'src/lib/components/{AppShell,PlacesBar,PlacesEnd,Sidebar,NavigationDropdown,Toast,SyncLimitBanner,LimitNotice}.svelte'
+  - 'src/lib/components/{AppShell,PlacesBar,PlacesEnd,Toast,SyncLimitBanner,LimitNotice}.svelte'
   - 'src/lib/stores/toast.svelte.ts'
   - 'src/lib/components/common/{PageTitle,ViewSwitch}.svelte'
   - 'src/lib/components/beside/**'
@@ -10,28 +9,26 @@ paths:
   - 'src/lib/components/feed/openPage.ts'
   - 'src/lib/components/shelf/{ShelfPage,ShelfPiles,ShelfSwitch}.svelte'
   - 'src/lib/components/shelf/pile.ts'
-  - 'src/lib/utils/{newDesign,readerPage,readerParagraphs,pieceRow,rowMotion,pageGrow,viewNav,deskPage}.ts'
+  - 'src/lib/utils/{places,readerPage,readerParagraphs,pieceRow,rowMotion,pageGrow,viewNav,deskPage}.ts'
   - 'src/lib/services/deskPageText.ts'
   - 'src/lib/actions/{pack-cards,shell-toolbar}.ts'
   - 'src/app.css'
 ---
 
-# The new desktop design
+# The app's design
 
-Off until a reader turns it on in Settings › Reading (`preferences.newDesign`, device-local). E2E tests
-get the new design all the same; one about the old design says `test.use({ oldDesign: true })`. In `stores/newDesign.svelte.ts`,
-`newDesign.on` is the look, on phones too (in CSS, `html.new-design`), and `newDesign.active` its wide
-layout: the bar across the top, spines, reading beside notes.
+It has two layouts. The wide one (`!mobileStore.isMobile`) has the bar across the top, spines and reading beside
+notes. `html.has-app-shell` is there while the app is, as against the front page and sign-in.
 
 In the phone layout the places are a pill at the foot with search beside it (`MobileBottomBar`, `search.md`) and the rest is `PlacesEnd`
 at the top right, which page names stop short of (`--places-end-width`). The window scrolls. Feeds'
-name opens its sources and channels (`MobileFeedSwitcher` with `onlyFeeds`), the Queue's is a menu
+name opens its sources and channels (`MobileFeedSwitcher`), the Queue's is a menu
 (`PageTitle`'s `choices`), and Home's Desk is swiped
 through (`HomeDesk`'s `swiped`). A sheet runs to the screen's edges, so what's on one keeps
 `--sheet-gutter` off them. What follows is the wide layout.
 
-`AppShell` draws `PlacesBar` across the top, and `Sidebar` lists nothing. It stays mounted, since it hosts the add, channel and
-edit dialogs. Feeds and its channels open with `FeedTabs` instead of a name: the sources
+`AppShell` draws `PlacesBar` across the top, and hosts the add and channel dialogs
+(`stores/dialogs.svelte.ts`). Feeds and its channels open with `FeedTabs` instead of a name: the sources
 (`SourcesPanel`) as the first tab, then a tab for each channel.
 `placeFor(url)` says which place a page belongs to.
 
@@ -43,19 +40,18 @@ Highlights are a side of the Shelf: `/shelf` and `/highlights` are both named Sh
 between them at the same spot on each, so keep their columns alike. The bar's Shelf
 always opens its collections.
 
-`/highlights` has no rail in the wide layout: search and sort are in the title row, and views and tags are
+On `/highlights` search and sort are in the title row, and views and tags are
 a row of chips. A passage is whole (`passage` in `HighlightsPage`; one over `LONG_PASSAGE` has Show more) and
 opens its piece at it (`ReaderPages`' `headedTo`), always in the reader: one that isn't on the device is
 fetched (`utils/highlightPiece.ts`). Nothing on it sticks. Its ⋯ always shows and has every
-action; the three buttons that come up on hover are only quicker. Phones keep the lines that open.
+action; the three buttons that come up on hover are only quicker.
 
 The bar floats: `#app-scroll` starts at the window's top edge, padded by `--places-bar-height`, and
 the page scrolls under it. Sticky parts stop below the bar by that padding, `scrollIntoView` by the
 matching `scroll-padding-top`, and `appViewportRect()` leaves the covered part out. A page opens
 with `PageTitle`: its name, and across from it what changes how it's shown
 (`ViewSwitch`). On the ground it stands in the page; above a sheet, `use:shellToolbar` puts it in the
-old toolbar's slot, which is moved to the top of the scroller and is empty otherwise. There's no
-switcher (`NavigationDropdown`, `g`): that's the old design's.
+strip at the top of the scroller, which is empty otherwise.
 
 A toast hangs from the bar (`Toast.svelte`), under the place it's about: `toastStore.add(message, place)`,
 or no place for one that's about none, such as a copied link. While reading it lies in the corner instead, off the
@@ -74,14 +70,14 @@ name stands over the column's edge. Where Settings' sections don't fit beside wh
 Home is under the Desk (`HomeDesk`: as many pieces as fit lie open and the rest are closed to spines, `utils/homeDesk.ts`, with the empty place last: `DeskFind`), whose pages `deskPageText` cuts from each piece's text at its
 saved place. That place is an index into `utils/readerParagraphs.ts`, so count with that. Sites and
 highlights pack into columns but stay in reading order in the DOM (`actions/pack-cards.ts`), which
-`j` / `k` follow. The Queue's cards are `SavedCard` with `tile` (on a phone, the iPhone app's
+`j` / `k` follow. The Queue's cards are `SavedCard` (on a phone, the iPhone app's
 card: the title over its source, the picture small on the right), and
 Home's lanes follow it in CSS (`HomeLaneCard`). `HomeLookBack` is a few highlights
 (`highlightReviewStore.passages`) and what's back again, which goes first. Only pinned collections
 have a lane, unless Home had been arranged before that was so (`HomeLayout.collections`). What's half read has no lane here: the Desk is
 only what was opened. The Shelf opens on its
 collections as piles (`ShelfPiles`: dragged, or moved from their menus), and one opens into its own
-page at `?collection=<id>`, or `everything` / `kept` (`shelf/pile.ts`; the old design has Kept too, as a chip).
+page at `?collection=<id>`, or `everything` / `kept` (`shelf/pile.ts`).
 With no collections and nothing in Kept it's just the saves. New connections, watched updates and what's half
 read are on Home only.
 
@@ -119,16 +115,26 @@ opened where `keepsTwo`. Every host wraps its `SavedReader` in `feed/ReaderPages
 the top level of `useReaderStack` or the top two, and holds what there's one of (the ground, the list,
 the spines, the body lock, the current page). A reader learns its place and whether the keys are its
 own through `useOpenPage()` (`feed/openPage.ts`); a new document-level key handler in it has to ask
-`at.takes(e)`. In the new design each level has a reader of its own (`ReaderLevel.id`), so host
+`at.takes(e)`. In the wide layout each level has a reader of its own (`ReaderLevel.id`), so host
 callbacks take the item and close with `reader.closeItem(item)`, never "the open one". Side by side,
 notes use the `gloss` layout.
 
-`SavedReader`'s bar is a short row in the new design (`short`, which is `newDesign.active`): back, close, the
+`SavedReader`'s bar is a short row in the wide layout (`short`): back, close, the
 list of contents and highlights, full screen, `mainAction`, and ⋯ (`menuItems`, drawn by `ShareMenu`
 with submenus). A new action goes in ⋯, or at the end of the piece (`ReaderEnd`), not in the row.
+Which collections the piece is in ends the line under its title (`collectButton`), and stands beside the title in the row
+once that has scrolled away. It opens `shelf/QuickCollect`, as `l` does. Looking saves nothing; the first tick
+saves the piece. Pinned collections come first, then "Used last", which is read from when each collection was last added to, so nothing keeps it.
 Full screen belongs to `ReaderPages` (`at.full`, `at.setFull`): `body.reader-full` hides the places
 bar, and the page stands alone in the middle (`fullLayout`). It's never the browser's own full screen, and
-what covers the window already (pages, a book) has none. The old design and phones keep theirs.
+what covers the window already (pages, a book) has none, and neither do phones.
 
-Every change has to work with the switch on and off until the old shell goes. See
-[the plan](../../../docs/plans/NEW_DESKTOP_DESIGN.md).
+Keys: `g` and a letter opens a place (`PLACES`' `key`, `keyboardStore.awaitPlace`, registered in `AppShell`),
+heard before the reader's own keys. `[` and `]` go sideways:
+the tabs of Feeds, or the row while reading (`at.along`). In the reader a key acts on the piece being read, never on
+the list behind it. Home, the Shelf and Highlights take `j` and `k` from `hooks/usePieceKeys.svelte.ts`, which
+goes by the page's `data-step`s: a new card there needs one on its main button, with its reader key for `e`, `p`
+and `o` (empty for what isn't a piece). `?` lists what works on this page first, from `utils/shortcutList.ts`: a new key goes there
+and on the help page (`guide/keyboard-shortcuts.md`).
+
+How it came to be is in [the plan](../../../docs/plans/NEW_DESKTOP_DESIGN.md).

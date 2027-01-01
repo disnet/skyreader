@@ -52,12 +52,15 @@ export function createPageTitles(
     queueMax?: number;
     budgetMs?: number;
     now?: () => number;
+    /** A title that isn't the page's: a bot filter's "Just a moment...". */
+    isBotCheck?: (title: string) => boolean;
   } = {}
 ) {
   const fetchPage = options.fetchPage ?? fetchArticlePage;
   const gate = new Semaphore(options.concurrency ?? 6, options.queueMax ?? 300);
   const budgetMs = options.budgetMs ?? PAGE_TITLES_BUDGET_MS;
   const now = options.now ?? Date.now;
+  const isBotCheck = options.isBotCheck ?? (() => false);
   const inFlight = new Map<string, Promise<void>>();
   // Pages a busy proxy didn't get to on their last ask: not settled, so pending.
   const shed = new Set<string>();
@@ -74,7 +77,7 @@ export function createPageTitles(
     if (mention?.page_meta) {
       try {
         const title = (JSON.parse(mention.page_meta) as ArticlePageMeta).title;
-        if (typeof title === 'string' && title) return { title };
+        if (typeof title === 'string' && title && !isBotCheck(title)) return { title };
       } catch {
         // A malformed row is a miss.
       }
@@ -86,7 +89,8 @@ export function createPageTitles(
       .get(hash);
     if (row) {
       const age = now() - row.fetched_at;
-      if (age < (row.title ? TITLE_FRESH_MS : NO_TITLE_FRESH_MS)) return { title: row.title };
+      const title = row.title && !isBotCheck(row.title) ? row.title : null;
+      if (age < (title ? TITLE_FRESH_MS : NO_TITLE_FRESH_MS)) return { title };
     }
     return undefined;
   }

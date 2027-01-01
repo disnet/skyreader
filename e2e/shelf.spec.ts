@@ -147,55 +147,6 @@ test.describe('Shelf', () => {
     await expect(item.getByText('✓ Done')).toBeVisible();
   });
 
-  test.describe('in the old design', () => {
-    test.use({ oldDesign: true });
-
-    test('the collection row holds a few; the rest are under All, where one is pinned', async ({
-      authedPage,
-      testUser,
-    }) => {
-      for (let n = 1; n <= 8; n++) {
-        await seedShelfCollection(testUser, {
-          id: `3shelfrow000${n}`,
-          name: `Topic ${n}`,
-          position: n,
-        });
-      }
-
-      await authedPage.goto('/shelf');
-      const nav = authedPage.getByRole('navigation', { name: 'Collections' });
-      await expect(nav.getByRole('button', { name: /^Topic 1/ })).toBeVisible({ timeout: 15_000 });
-      // Five on the row (none opened yet, so in order); the eighth isn't there.
-      await expect(nav.getByRole('button', { name: /^Topic 5/ })).toBeAttached();
-      await expect(nav.getByRole('button', { name: /^Topic 8/ })).toHaveCount(0);
-
-      await nav.getByRole('button', { name: 'All 8' }).click();
-      const list = authedPage.getByRole('dialog', { name: 'Collections' });
-      await list.getByRole('searchbox', { name: 'Find a collection' }).fill('8');
-      const pinned = authedPage.waitForResponse(
-        (r) => r.url().includes('/api/shelf/collections/') && r.request().method() === 'PATCH'
-      );
-      await list.getByRole('button', { name: 'Pin Topic 8' }).click();
-      expect((await pinned).status()).toBe(200);
-      await authedPage.keyboard.press('Escape');
-      await expect(list).toHaveCount(0);
-
-      // Pinned, it leads the row, and stays there after a reload.
-      await expect(nav.getByRole('button', { name: /^Topic 8/ })).toBeVisible();
-      await authedPage.reload();
-      await expect(nav.getByRole('button', { name: /^Topic 8/ })).toBeVisible({ timeout: 15_000 });
-      const chips = await nav.locator('.row .chip').allTextContents();
-      expect(chips[1]).toMatch(/^\s*Topic 8/);
-
-      // Opened cold by link on a narrow screen, the open collection's chip is
-      // scrolled into the row's view, though it sits past the edge.
-      await authedPage.setViewportSize({ width: 390, height: 844 });
-      await authedPage.goto('/shelf?collection=3shelfrow0007');
-      await expect(nav.locator('.chip.active')).toContainText('Topic 7', { timeout: 15_000 });
-      await expect(nav.locator('.chip.active')).toBeInViewport({ ratio: 0.9 });
-    });
-  });
-
   test("the reader's Save panel files a save into a collection, and takes it out of the Queue", async ({
     authedPage,
     testUser,
@@ -299,22 +250,6 @@ test.describe('Shelf', () => {
       .getByRole('button', { name: 'Structure and Interpretation', exact: true })
       .click();
     await expect(authedPage).toHaveURL(/[?&]read=/);
-  });
-
-  test.describe('in the old sidebar', () => {
-    test.use({ oldDesign: true });
-
-    test('a collection opens from anywhere', async ({ authedPage, testUser }) => {
-      await seedShelfCollection(testUser, {
-        id: '3shelfsidebar',
-        name: 'Course reading',
-        position: 0,
-      });
-      await authedPage.goto('/feeds');
-      await authedPage.locator('.collection-item', { hasText: 'Course reading' }).click();
-      await expect(authedPage).toHaveURL(/\/shelf\?collection=/);
-      await expect(authedPage.getByRole('heading', { name: 'Course reading' })).toBeVisible();
-    });
   });
 
   test('select all in the Queue files many saves at once; Remove takes some back out', async ({

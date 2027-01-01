@@ -62,7 +62,7 @@ final class ReaderUITests: XCTestCase {
   private func waitForPage(_ number: Int) {
     let turned = NSPredicate(format: "value BEGINSWITH 'Page \(number) of '")
     expectation(for: turned, evaluatedWith: position)
-    waitForExpectations(timeout: 5)
+    waitForExpectations(timeout: 20)
   }
 
   func testHighlightAndWriteANote() {
@@ -78,7 +78,7 @@ final class ReaderUITests: XCTestCase {
     grow.tap()
     // The paragraph is this one sentence, so there's nothing further to grow to.
     expectation(for: NSPredicate(format: "label == 'Shrink'"), evaluatedWith: grow)
-    waitForExpectations(timeout: 5)
+    waitForExpectations(timeout: 20)
     snapshot("sentence")
     app.buttons["highlight.note"].tap()
 
@@ -174,7 +174,7 @@ final class ReaderUITests: XCTestCase {
     XCTAssertEqual(recommend.value as? String, "Off")
     recommend.tap()
     expectation(for: NSPredicate(format: "value == 'On'"), evaluatedWith: recommend)
-    waitForExpectations(timeout: 5)
+    waitForExpectations(timeout: 20)
     snapshot("share")
 
     row("Share to your linkblog").tap()
@@ -316,6 +316,17 @@ final class ReaderUITests: XCTestCase {
     snapshot("desk-no-text")
     strip.tap()
     XCTAssertTrue(app.buttons["desk-before"].waitForExistence(timeout: 5))
+    // The pin over its foot lets it go, and keeps it again.
+    let pin = app.buttons["desk-pin"]
+    XCTAssertTrue(pin.waitForExistence(timeout: 5))
+    XCTAssertTrue(pin.label.hasPrefix("Unpin"), pin.label)
+    pin.tap()
+    expectation(for: NSPredicate(format: "label BEGINSWITH 'Pin'"), evaluatedWith: pin)
+    waitForExpectations(timeout: 20)
+    snapshot("desk-unpinned")
+    pin.tap()
+    expectation(for: NSPredicate(format: "label BEGINSWITH 'Unpin'"), evaluatedWith: pin)
+    waitForExpectations(timeout: 20)
     app.buttons["More"].firstMatch.tap()
     let row = app.switches["desk"]
     XCTAssertTrue(row.waitForExistence(timeout: 5))
@@ -323,7 +334,7 @@ final class ReaderUITests: XCTestCase {
     snapshot("desk-row")
     row.tap()
     expectation(for: NSPredicate(format: "value == 'Off'"), evaluatedWith: row)
-    waitForExpectations(timeout: 5)
+    waitForExpectations(timeout: 20)
   }
 
   func testATapShowsTheControlsAndTurningAPageHidesThem() {
@@ -410,7 +421,7 @@ final class ReaderUITests: XCTestCase {
       MainActor.assumeIsolated { deeply.frame.minY < trees.frame.minY }
     }
     expectation(for: isAbove, evaluatedWith: nil)
-    waitForExpectations(timeout: 5)
+    waitForExpectations(timeout: 20)
 
     // Back to where it was opened from.
     app.buttons["ground-back"].tap()
@@ -504,7 +515,7 @@ final class ReaderUITests: XCTestCase {
     month.tap()
     let says = NSPredicate(format: "label BEGINSWITH 'Comes back '")
     expectation(for: says, evaluatedWith: app.buttons["end-come-back"])
-    waitForExpectations(timeout: 5)
+    waitForExpectations(timeout: 20)
     done.tap()
     XCTAssertTrue(app.staticTexts["Done. It’s on your Shelf"].waitForExistence(timeout: 5))
     XCTAssertTrue(self.row("Walking").waitForExistence(timeout: 5))

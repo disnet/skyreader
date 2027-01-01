@@ -4,8 +4,8 @@ import { filteredViewsStore } from '$lib/stores/filteredViews.svelte';
 import { FOLLOWS_CHANNEL_NAME, FOLLOWS_SOURCE_KEY, isFollowsSource } from '$lib/utils/sourceKeys';
 import type { FilteredView } from '$lib/types';
 
-// The follows channel: the preset that gives "From your follows" its place in
-// the sidebar. It's an ordinary feed channel whose one source is
+// The follows channel: the preset that puts "From your follows" among
+// the channels. It's an ordinary feed channel whose one source is
 // FOLLOWS_SOURCE_KEY, so it gets the river's list, filters, read state and
 // reader for free, and can be renamed, edited or deleted like any other.
 // See docs/plans/FOLLOWS_LINKS_PLAN.md.
@@ -67,7 +67,7 @@ function clearGrantPending(): void {
 
 /**
  * Finish a grant, wherever it came back to: once the permission is in, make the
- * follows channel so it's in the sidebar from the first visit. Only after a
+ * follows channel so it's there from the first visit. Only after a
  * grant, so a reader who deletes the channel doesn't get it back. Call once the
  * channel sync is done (a channel made on another device arrives with it).
  */

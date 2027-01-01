@@ -265,17 +265,3 @@ test.describe('the short row over a page', () => {
     await expect(page.locator('body')).not.toHaveClass(/reader-full/);
   });
 });
-
-test.describe('in the old design', () => {
-  test.use({ viewport: { width: 1440, height: 900 }, oldDesign: true });
-
-  test('the bar is as it was', async ({ authedPage: page, testUser }) => {
-    await open(page, testUser);
-    await expect(row(page).getByTitle('Font and text size')).toBeVisible();
-    await expect(row(page).getByTitle('Switch to paged view')).toBeVisible();
-    await expect(row(page).getByRole('button', { name: 'Full screen' })).toHaveCount(0);
-    await expect(page.getByRole('group', { name: 'Done reading' })).toHaveCount(0);
-    await page.keyboard.press('f');
-    await expect(page.locator('body')).not.toHaveClass(/reader-full/);
-  });
-});

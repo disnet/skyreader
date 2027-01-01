@@ -417,41 +417,4 @@ test.describe('Home as the Desk', () => {
       await page.evaluate(() => !!document.elementFromPoint(300, 30)?.closest('.bookmark-card'))
     ).toBe(false);
   });
-
-  test('a first paint is only by the design that shows it', async ({
-    authedPage: page,
-    testUser,
-  }) => {
-    await seedPiece(testUser, 'Half Read One', 12);
-    await page.goto('/home');
-    const kept = () =>
-      page.evaluate(() =>
-        Object.entries(localStorage)
-          .find(([k]) => k.startsWith('skyreader-home-snapshot:'))
-          ?.at(1)
-      );
-    await expect.poll(kept).toContain('"newDesign":true');
-    await page.goto('/settings/reading');
-    await page.getByRole('checkbox', { name: 'Use the new design' }).click();
-    await page.goto('/home');
-    await expect.poll(kept).not.toContain('"newDesign":true');
-  });
-
-  test.describe('in the old design', () => {
-    test.use({ oldDesign: true });
-
-    test('its Continue reading lane stays', async ({ authedPage: page, testUser }) => {
-      await seedPiece(testUser, 'Half Read One', 12);
-      await page.goto('/home');
-      await expect(continueLane(page).getByText('Half Read One')).toBeVisible({ timeout: 15_000 });
-      await expect(sheets(page)).toHaveCount(0);
-    });
-
-    test('the switcher still opens from the keyboard', async ({ authedPage: page }) => {
-      await page.goto('/home');
-      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-      await page.keyboard.press('g');
-      await expect(page.getByPlaceholder('Quick switch...')).toBeFocused();
-    });
-  });
 });

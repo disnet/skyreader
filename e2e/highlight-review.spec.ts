@@ -311,72 +311,12 @@ test.describe('highlight review', () => {
     await expect(authedPage.getByText(/^Seeded highlight number [123]$/)).toBeVisible();
   });
 
-  test.describe('in the old design', () => {
-    test.use({ oldDesign: true });
-
-    test('the Home card names who the deck draws from', async ({ authedPage, testUser }) => {
-      await seedHighlights(testUser, 3);
-      await seedSavedArticle(testUser, {
-        url: 'https://elsewhere.test/review/other',
-        title: 'Another Article',
-        // No byline: this one falls back to where it came from rather than
-        // dropping out of the sentence.
-        itemGuid: 'review-other-guid',
-        source: 'feed',
-        domain: 'elsewhere.test',
-        contentType: 'article',
-      });
-      await seedItemLabel(testUser, {
-        itemKey: 'review-other-guid',
-        itemType: 'article',
-        label: 'highlights',
-        props: JSON.stringify({
-          highlights: [
-            {
-              id: 'hl-other',
-              selector: { type: 'TextQuoteSelector', exact: 'A passage from the other article' },
-              createdAt: OLD,
-            },
-          ],
-        }).replaceAll("'", "''"),
-      });
-
-      await authedPage.goto('/home');
-      // Both sources are named; which comes first is the deck's date-seeded order.
-      await expect(
-        authedPage.getByText(
-          /^Highlights from (Ada Lovelace and elsewhere\.test|elsewhere\.test and Ada Lovelace)\.$/
-        )
-      ).toBeVisible({ timeout: 15_000 });
-    });
-
-    test('the nav carries a quiet count that clears when the deck is done', async ({
-      authedPage,
-      testUser,
-    }) => {
-      await seedHighlights(testUser, DECK_SIZE + 2);
-
-      await authedPage.goto('/home');
-      // Label + count: today's deck, not the whole corpus (7 highlights seeded).
-      const nav = authedPage.getByRole('link', { name: `Look back ${DECK_SIZE}`, exact: true });
-      await expect(nav).toBeVisible({ timeout: 15_000 });
-      await nav.click();
-
-      for (let card = 1; card <= DECK_SIZE; card++) {
-        const written = authedPage.waitForResponse(
-          (res) => res.url().includes('/api/highlights') && res.request().method() === 'POST'
-        );
-        await authedPage
-          .getByRole('button', { name: card === DECK_SIZE ? 'Finish' : 'Next' })
-          .click();
-        await written;
-      }
-
-      // 2 highlights still unreviewed today, so the count shrinks rather than clearing.
-      await expect(
-        authedPage.getByRole('link', { name: 'Look back 2', exact: true })
-      ).toBeVisible();
-    });
+  test('n writes a note, as the line of keys says', async ({ authedPage, testUser }) => {
+    await seedHighlights(testUser, 3);
+    await authedPage.goto('/highlights/review');
+    await expect(authedPage.getByText('n note')).toBeVisible();
+    await authedPage.keyboard.press('n');
+    await expect(authedPage.locator('textarea')).toBeFocused();
   });
 
   test('the mobile bottom bar is the way off the deck', async ({ authedPage, testUser }) => {

@@ -1,7 +1,7 @@
 // The reader's arrangement of the Home view: which sections show and in what
 // order. Sections are addressed by stable ids — fixed ones for the built-in
 // lanes, `room:<at-uri>` / `collection:<id>` / `channel:<uuid>` for the
-// lanes of collections they read along with, their own, and channels — so a layout survives those
+// lanes of other people's collections, their own, and channels — so a layout survives those
 // coming and going. Pure, so the merge rule is testable without the page.
 
 import type { IconName } from '$lib/components/Icon.svelte';
@@ -52,7 +52,6 @@ export const HOME_SECTION = {
   highlights: 'highlights',
   magazine: 'magazine',
   backAgain: 'backAgain',
-  continue: 'continue',
   connections: 'connections',
   watching: 'watching',
   follows: 'follows',

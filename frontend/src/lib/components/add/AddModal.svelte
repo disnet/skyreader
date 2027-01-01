@@ -2,7 +2,7 @@
   import Modal from '$lib/components/common/Modal.svelte';
   import Icon from '$lib/components/Icon.svelte';
   import ImportOPMLModal from '$lib/components/ImportOPMLModal.svelte';
-  import { sidebarStore, type AddView } from '$lib/stores/sidebar.svelte';
+  import { dialogsStore, type AddView } from '$lib/stores/dialogs.svelte';
   import AddFeedPanel from './AddFeedPanel.svelte';
   import AddHandlePanel from './AddHandlePanel.svelte';
   import AddStart from './AddStart.svelte';
@@ -20,8 +20,8 @@
     file: 'Upload a file',
   };
 
-  let view = $derived(sidebarStore.addModalView);
-  let initialValue = $derived(sidebarStore.addSourceInitialValue);
+  let view = $derived(dialogsStore.addModalView);
+  let initialValue = $derived(dialogsStore.addSourceInitialValue);
 
   let showImport = $state(false);
 
@@ -38,7 +38,7 @@
     return () => cancelAnimationFrame(frame);
   });
 
-  const { openAddModal: show, closeAddModal: close } = sidebarStore;
+  const { openAddModal: show, closeAddModal: close } = dialogsStore;
 
   function openImport() {
     close();

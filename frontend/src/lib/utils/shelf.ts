@@ -151,51 +151,12 @@ export function sortShelf<T extends ShelfEntry>(entries: T[], sort: ShelfSort): 
   return indexed.sort((a, b) => compare(a, b) || a.index - b.index).map(({ entry }) => entry);
 }
 
-/**
- * "Continue reading": started, not finished, most recent first.
- */
-export function continueReading(entries: ShelfEntry[], limit = 6): ShelfEntry[] {
-  return entries
-    .filter((e) => isInProgress(e.progress))
-    .sort((a, b) => b.lastActivityAt - a.lastActivityAt)
-    .slice(0, limit);
-}
-
-/** How many collections the Shelf's one-line row shows, unless more are pinned. */
-export const COLLECTION_ROW_SIZE = 5;
 /** How many recently opened collections a device remembers. */
 export const RECENT_COLLECTIONS = 10;
 
 /**
- * The collections on the Shelf's one-line row, ahead of "All N": every pinned
- * one, then the most recently opened, then the rest, until there are `size`.
- * Recency only picks which collections fill the row; they show in the reader's
- * order, so opening a chip that's already there doesn't move the chips around.
- * Pins are never cut, so a reader who pins more than `size` gets a row that
- * scrolls, and the open collection (`selectedId`) is always on it. Recent ids
- * that no longer exist are skipped.
- */
-export function collectionRow<T extends { id: string; pinned?: boolean }>(
-  collections: T[],
-  recentIds: string[],
-  selectedId: string | null = null,
-  size = COLLECTION_ROW_SIZE
-): T[] {
-  const pinned = collections.filter((c) => c.pinned);
-  const picked = new Set<string>();
-  const known = new Set(collections.map((c) => c.id));
-  const unpinned = new Set(collections.filter((c) => !c.pinned).map((c) => c.id));
-  const want = [...(selectedId ? [selectedId] : []), ...recentIds, ...collections.map((c) => c.id)];
-  for (const id of want) {
-    if (pinned.length + picked.size >= size && id !== selectedId) break;
-    if (known.has(id) && unpinned.has(id)) picked.add(id);
-  }
-  return [...pinned, ...collections.filter((c) => picked.has(c.id))];
-}
-
-/**
  * Collections with the pinned ones first, each group in the order given: how
- * the places you file a save list them, so a pin on the Shelf's row is also
+ * the places you file a save list them, so a pin on the Shelf is also
  * where you look first when filing.
  */
 export function pinnedFirst<T extends { pinned?: boolean }>(collections: T[]): T[] {
@@ -203,6 +164,18 @@ export function pinnedFirst<T extends { pinned?: boolean }>(collections: T[]): T
   const rest: T[] = [];
   for (const c of collections) (c.pinned ? pinned : rest).push(c);
   return [...pinned, ...rest];
+}
+
+/** The collections something was last put in, newest first: the ones with nothing in
+ *  them go by when they were made. */
+export function lastUsed<T extends { id: string; createdAt: number; items: { addedAt: number }[] }>(
+  collections: T[],
+  max: number
+): T[] {
+  const at = new Map(
+    collections.map((c) => [c.id, c.items.reduce((t, i) => Math.max(t, i.addedAt), c.createdAt)])
+  );
+  return [...collections].sort((a, b) => at.get(b.id)! - at.get(a.id)!).slice(0, max);
 }
 
 /** `recentIds` with `id` moved to the front, kept to `max`. */

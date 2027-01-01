@@ -19,7 +19,6 @@
 
   interface Props {
     title: string;
-    icon: IconName;
     items: LaneCardVM[];
     action?: Action;
     /** The orders this lane can be put in, for one that can. */
@@ -37,7 +36,6 @@
 
   let {
     title,
-    icon,
     items,
     action,
     sort,
@@ -49,14 +47,13 @@
   }: Props = $props();
 
   // Skeletons mirror the current density so the loading footprint matches the real
-  // tiles (compact = text-only square; see HomeLaneCard).
+  // tiles (HomeLaneCard).
   let density = $derived(preferences.cardDensity);
 </script>
 
 <section class="lane" data-density={density} aria-label={title}>
   <div class="lane-header">
     <h2 class="lane-title">
-      <span class="lane-icon"><Icon name={icon} size={16} /></span>
       {title}
     </h2>
     {#if sort}<LaneSortMenu lane={title} {...sort} />{/if}
@@ -78,12 +75,9 @@
   <LaneTrack label={title} signature={items.map((vm) => vm.key).join('|')} {resetOnChange}>
     {#if loading}
       {#each Array(4) as _, i (i)}
-        <div class="skeleton-card" data-density={density} aria-hidden="true">
-          <div class="skeleton-thumb"></div>
-          <div class="skeleton-lines">
-            <div class="skeleton-line"></div>
-            <div class="skeleton-line short"></div>
-          </div>
+        <div class="skeleton-card" aria-hidden="true">
+          <div class="skeleton-line"></div>
+          <div class="skeleton-line short"></div>
         </div>
       {/each}
     {:else}
@@ -93,6 +87,7 @@
         {:else}
           <HomeLaneCard
             pieceKey={vm.displayItem?.key}
+            url={vm.url}
             title={vm.title}
             domain={vm.domain}
             image={vm.image}
@@ -113,84 +108,24 @@
 
 <style>
   .lane {
-    margin-bottom: 1.75rem;
-    /* Density tokens for the tiles (read by HomeLaneCard and the skeletons below).
-       Base = "cozy"; data-density overrides. They live on the lane, not the page,
-       so the lane sizes itself wherever it's used (Home, the Shelf). */
-    --lane-card-w: 16.5rem;
+    margin-bottom: 2.25rem;
+    /* The size of the tiles (HomeLaneCard, and the skeletons below), by density. They
+       live on the lane, so it sizes itself wherever it's used. */
+    --lane-card-w: 14rem;
+    --lane-card-h: 17rem;
     --lane-card-w-m: 9.75rem;
-    --lane-thumb: 3.25rem;
-    --lane-thumb-h: 5.5rem;
-    --lane-pad-x: 0.875rem;
-    --lane-pad-t: 0.75rem;
-    --lane-pad-b: 0.875rem;
-    --lane-gap: 0.75rem;
   }
 
-  /* Compact tiles are text-only squares (HomeLaneCard drops the thumbnail), so they
-     need a small square footprint — several across the lane. Thumb vars go unused. */
   .lane[data-density='compact'] {
-    --lane-card-w: 9rem;
+    --lane-card-w: 11rem;
+    --lane-card-h: 13rem;
     --lane-card-w-m: 7.25rem;
-    --lane-pad-x: 0.7rem;
-    --lane-pad-t: 0.6rem;
-    --lane-pad-b: 0.7rem;
-    --lane-gap: 0;
   }
 
   .lane[data-density='comfortable'] {
-    --lane-card-w: 19.5rem;
-    --lane-card-w-m: 11.5rem;
-    --lane-thumb: 4rem;
-    --lane-thumb-h: 6.5rem;
-    --lane-pad-x: 1.05rem;
-    --lane-pad-t: 1rem;
-    --lane-pad-b: 1.05rem;
-    --lane-gap: 0.95rem;
-  }
-
-  /* On the new design's ground: tiles like the Queue's, under a plain heading. */
-  :global(html.new-design .lies-on-ground) .lane {
-    margin-bottom: 2.25rem;
-    --lane-card-w: 14rem;
-    --lane-card-h: 17rem;
-  }
-
-  :global(html.new-design .lies-on-ground) .lane[data-density='compact'] {
-    --lane-card-w: 11rem;
-    --lane-card-h: 13rem;
-  }
-
-  :global(html.new-design .lies-on-ground) .lane[data-density='comfortable'] {
     --lane-card-w: 16rem;
     --lane-card-h: 20rem;
-  }
-
-  :global(html.new-design .lies-on-ground) .lane-title {
-    font-size: var(--text-xl);
-  }
-
-  :global(html.new-design .lies-on-ground) .lane-icon {
-    display: none;
-  }
-
-  :global(html.new-design .lies-on-ground) .skeleton-card {
-    flex-direction: column;
-    height: var(--lane-card-h);
-    aspect-ratio: auto;
-    box-sizing: border-box;
-    border: 0;
-    border-radius: 14px;
-    background: var(--color-bg);
-    box-shadow: var(--shadow-ground);
-  }
-
-  :global(html.new-design .lies-on-ground) .skeleton-thumb {
-    display: none;
-  }
-
-  :global(html.new-design .lies-on-ground) .skeleton-lines {
-    justify-content: flex-end;
+    --lane-card-w-m: 11.5rem;
   }
 
   .lane-header {
@@ -209,15 +144,10 @@
     min-width: 0;
     margin: 0;
     overflow-wrap: anywhere;
-    font-size: var(--text-lg);
+    font-size: var(--text-xl);
     font-weight: var(--weight-semibold);
     line-height: var(--leading-snug);
     color: var(--color-text);
-  }
-
-  .lane-icon {
-    display: inline-flex;
-    color: var(--color-text-secondary);
   }
 
   .lane-action {
@@ -249,44 +179,20 @@
     outline-offset: 2px;
   }
 
-  /* Skeletons mirror the tile footprint (including the current density) so first
-     paint doesn't reflow. Same density variables the real tile reads. */
+  /* Skeletons mirror the tile footprint so first paint doesn't reflow. */
   .skeleton-card {
     flex-shrink: 0;
     display: flex;
-    gap: var(--lane-gap, 0.75rem);
-    width: var(--lane-card-w, 16.5rem);
-    padding: var(--lane-pad-t, 0.75rem) var(--lane-pad-x, 0.875rem) var(--lane-pad-b, 0.875rem);
-    border: 1px solid var(--color-border);
-    border-radius: 12px;
-  }
-
-  .skeleton-thumb {
-    flex-shrink: 0;
-    width: var(--lane-thumb, 3.25rem);
-    height: var(--lane-thumb, 3.25rem);
-    border-radius: 8px;
-    background: var(--color-bg-secondary, #f0f0f0);
-  }
-
-  /* Compact skeleton mirrors the text-only square tile (no thumb). */
-  .skeleton-card[data-density='compact'] {
     flex-direction: column;
-    aspect-ratio: 1 / 1;
-    gap: 0.4rem;
-    padding: var(--lane-pad-t, 0.6rem) var(--lane-pad-x, 0.7rem) var(--lane-pad-b, 0.7rem);
-  }
-
-  .skeleton-card[data-density='compact'] .skeleton-thumb {
-    display: none;
-  }
-
-  .skeleton-lines {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
+    justify-content: flex-end;
     gap: 0.5rem;
-    padding-top: 0.25rem;
+    width: var(--lane-card-w);
+    height: var(--lane-card-h);
+    box-sizing: border-box;
+    padding: 0.875rem 1rem;
+    border-radius: 14px;
+    background: var(--color-bg);
+    box-shadow: var(--shadow-ground);
   }
 
   .skeleton-line {
@@ -299,29 +205,12 @@
     width: 55%;
   }
 
-  /* Match the compact, square mobile tile so loading doesn't reflow. */
   @media (max-width: 640px) {
     .skeleton-card {
-      flex-direction: column;
-      align-items: stretch;
-      width: var(--lane-card-w-m, 9.75rem);
-      padding: 0 0 0.7rem;
-      gap: 0;
-      overflow: hidden;
-    }
-
-    .skeleton-thumb {
-      width: 100%;
-      height: var(--lane-thumb-h, 5.5rem);
-      border-radius: 0;
-    }
-
-    .skeleton-lines {
-      padding: 0.5rem 0.625rem 0;
+      width: var(--lane-card-w-m);
     }
   }
 
-  .skeleton-thumb,
   .skeleton-line {
     animation: pulse 1.4s ease-in-out infinite;
   }
@@ -337,14 +226,12 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .skeleton-thumb,
     .skeleton-line {
       animation: none;
     }
   }
 
   @media (prefers-color-scheme: dark) {
-    .skeleton-thumb,
     .skeleton-line {
       background: rgba(255, 255, 255, 0.06);
     }

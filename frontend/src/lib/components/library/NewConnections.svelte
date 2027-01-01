@@ -10,10 +10,10 @@
   // end, not their own save's discussion. So each connection's far end is a link
   // that opens the reader's usual link menu (open, save, collect), and the save's
   // title goes back to reading it, at the reader's place.
+  import { savedItemDisplayKey } from '$lib/utils/dailyMagazine';
   import { tick, untrack } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';
   import Icon from '$lib/components/Icon.svelte';
-  import { newDesign } from '$lib/stores/newDesign.svelte';
   import HomeLane from '$lib/components/feed/HomeLane.svelte';
   import LinkContextMenu from '$lib/components/feed/LinkContextMenu.svelte';
   import type { LinkMenuState } from '$lib/hooks/useLinkInterception.svelte';
@@ -202,7 +202,12 @@
 </script>
 
 {#snippet title(vm: LaneCardVM, save: SavedItem)}
-  <button class="save" data-tile-title onclick={() => onOpen(save)}>
+  <button
+    class="save"
+    data-tile-title
+    data-step={savedItemDisplayKey(save)}
+    onclick={() => onOpen(save)}
+  >
     {#if save.url && isArticle(save)}
       <img class="favicon" src={getFaviconUrl(save.url)} alt="" loading="lazy" />
     {/if}
@@ -226,8 +231,6 @@
       onpointerenter={() => onHover?.(save)}
       onfocusin={() => onHover?.(save)}
     >
-      {#if !newDesign.on}{@render title(vm, save)}{/if}
-
       {#if connections.length > 0}
         <ul class="edges" id="edges-{save.rkey}">
           {#each connections as connection (connection.uri)}
@@ -285,7 +288,7 @@
       {/if}
 
       <!-- The news first, then whose it is, as a card on the ground reads. -->
-      {#if newDesign.on}{@render title(vm, save)}{/if}
+      {@render title(vm, save)}
       <span class="meta">
         <span class="meta-text">
           {#if shelfByline(save)}<span class="site">{shelfByline(save)}</span><span
@@ -317,7 +320,6 @@
 
 <HomeLane
   title="New connections"
-  icon="semble"
   {items}
   card={tile}
   resetOnChange={false}
@@ -350,15 +352,19 @@
   .tile {
     display: flex;
     flex-direction: column;
-    gap: 0.5rem;
+    gap: 0.25rem;
     /* Wider than Continue reading's tiles: these carry sentences and notes. */
     width: 19rem;
     flex-shrink: 0;
-    padding: 0.75rem 0.875rem 0.6rem;
-    border: 1px solid var(--color-border);
-    border-radius: 12px;
+    padding: 1rem;
+    border: 0;
     color: var(--color-text);
     scroll-snap-align: start;
+    min-height: 17rem;
+    box-sizing: border-box;
+    border-radius: 14px;
+    background: var(--color-bg);
+    box-shadow: var(--shadow-ground);
   }
 
   @media (max-width: 640px) {
@@ -389,6 +395,8 @@
     align-items: flex-start;
     gap: 0.4rem;
     min-width: 0;
+    margin-top: auto;
+    padding-top: 0.75rem;
   }
 
   .favicon {
@@ -397,6 +405,7 @@
     flex-shrink: 0;
     margin-top: 0.2rem;
     border-radius: 3px;
+    display: none;
   }
 
   .save-title {
@@ -422,7 +431,7 @@
   .edges {
     display: flex;
     flex-direction: column;
-    gap: 0.45rem;
+    gap: 0.875rem;
     margin: 0;
     padding: 0;
     list-style: none;
@@ -431,7 +440,7 @@
   .edge {
     display: flex;
     align-items: flex-start;
-    gap: 0.4rem;
+    gap: 0.625rem;
     min-width: 0;
   }
 
@@ -440,8 +449,8 @@
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
-    width: 18px;
-    height: 18px;
+    width: 1.75rem;
+    height: 1.75rem;
     border-radius: 50%;
     overflow: hidden;
     background: var(--color-bg-secondary);
@@ -528,6 +537,9 @@
     line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
+    font-family: var(--article-font);
+    font-size: var(--text-md);
+    line-height: var(--leading-normal);
   }
 
   /* What kind of connection: Semble's relation, as the discussion's
@@ -542,6 +554,7 @@
     line-height: 1.5;
     color: var(--color-text-secondary);
     vertical-align: 1px;
+    font-family: var(--font-sans-serif);
   }
 
   /* Several connections share the tile: a line of each note. */
@@ -578,8 +591,9 @@
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    margin-top: auto;
+    margin-top: 0;
     color: var(--color-text-secondary);
+    font-size: var(--text-sm);
   }
 
   .meta-text {
@@ -628,59 +642,8 @@
     }
   }
 
-  /* On the new design's ground: a card like the Queue's, the news where a
-     picture would be. No heavier than the rules above it. */
-  :global(html.new-design .lies-on-ground) .tile {
-    min-height: 17rem;
-    box-sizing: border-box;
-    gap: 0.25rem;
-    padding: 1rem;
-    border: 0;
-    border-radius: 14px;
-    background: var(--color-bg);
-    box-shadow: var(--shadow-ground);
-  }
-
-  :global(html.new-design .lies-on-ground) .save {
-    margin-top: auto;
-    padding-top: 0.75rem;
-  }
-
-  :global(html.new-design .lies-on-ground) .favicon {
-    display: none;
-  }
-
-  :global(html.new-design .lies-on-ground) .meta {
-    margin-top: 0;
-    font-size: var(--text-sm);
-  }
-
-  :global(html.new-design .lies-on-ground) .edges {
-    gap: 0.875rem;
-  }
-
-  :global(html.new-design .lies-on-ground) .avatar {
-    width: 1.75rem;
-    height: 1.75rem;
-  }
-
-  :global(html.new-design .lies-on-ground) .edge {
-    gap: 0.625rem;
-  }
-
-  /* Someone's own words. */
-  :global(html.new-design .lies-on-ground) .note {
-    font-family: var(--article-font);
-    font-size: var(--text-md);
-    line-height: var(--leading-normal);
-  }
-
-  :global(html.new-design .lies-on-ground) .note:not(.short, .open) {
+  .note:not(.short, .open) {
     -webkit-line-clamp: 4;
     line-clamp: 4;
-  }
-
-  :global(html.new-design .lies-on-ground) .type {
-    font-family: var(--font-sans-serif);
   }
 </style>

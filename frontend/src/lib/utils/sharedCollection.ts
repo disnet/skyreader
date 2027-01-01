@@ -4,8 +4,8 @@ import { sharedPath } from './viewNav';
 
 /** The words and shapes the shared-collection surfaces have in common. */
 
-export function readingAlongLabel(n: number): string {
-  return n === 1 ? '1 reading along' : `${n.toLocaleString()} reading along`;
+export function readingLabel(n: number): string {
+  return `${n.toLocaleString()} reading`;
 }
 
 export function nameOf(

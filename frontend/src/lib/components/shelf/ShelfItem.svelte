@@ -23,6 +23,7 @@
   import { isSavedItemArchived } from '$lib/utils/savedPile';
   import { decodeEntities } from '$lib/utils/entities';
   import { formatRelativeTime } from '$lib/utils/date';
+  import { savedItemDisplayKey } from '$lib/utils/dailyMagazine';
   import { SHELF_KIND_LABEL, shelfKind, type ShelfEntry } from '$lib/utils/shelf';
 
   interface Props {
@@ -82,6 +83,7 @@
   }
 
   let save = $derived(entry.save);
+  let key = $derived(savedItemDisplayKey(save));
   let title = $derived(decodeEntities(save.title || '') || save.domain || save.url || 'Untitled');
   let byline = $derived(save.author || save.domain || '');
   let kind = $derived(shelfKind(save));
@@ -92,8 +94,6 @@
     const norm = (t: string) => t.toLowerCase().replace(/\W+/g, '');
     return norm(text) === norm(title) ? '' : text;
   });
-  // The cover's foot: a PDF's or book's author, else the article's site.
-  let coverByline = $derived(kind === 'article' ? save.domain || save.author : save.author);
   let percent = $derived(entry.progress === null ? null : Math.round(entry.progress * 100));
   let image = $derived(savedCoverUrl(save));
   let imageFailed = $state(false);
@@ -226,7 +226,7 @@
   <article
     class="shelf-card"
     style:view-transition-name={transitionName}
-    data-lies={save.uri || save.itemGuid || save.rkey || save.url}
+    data-lies={key}
     class:menu-open={menuOpen}
     class:selected
   >
@@ -243,10 +243,9 @@
           onerror={() => (imageFailed = true)}
         />
       {:else}
-        <div class="cover-type" data-kind={kind} class:has-excerpt={!!excerpt}>
+        <div class="cover-type" class:has-excerpt={!!excerpt}>
           <span class="cover-title">{title}</span>
           {#if excerpt}<span class="cover-excerpt">{excerpt}</span>{/if}
-          {#if coverByline}<span class="cover-author">{coverByline}</span>{/if}
         </div>
       {/if}
       {#if percent !== null}
@@ -256,8 +255,11 @@
       {/if}
     </button>
     <div class="card-body">
-      <button class="card-title" onclick={activate} aria-pressed={selecting ? selected : undefined}
-        >{title}</button
+      <button
+        class="card-title"
+        data-step={key}
+        onclick={activate}
+        aria-pressed={selecting ? selected : undefined}>{title}</button
       >
       <div class="card-meta">
         <span class="kind">{SHELF_KIND_LABEL[kind]}</span>
@@ -280,13 +282,13 @@
     </div>
   </article>
 {:else}
-  <article
-    class="row"
-    data-lies={save.uri || save.itemGuid || save.rkey || save.url}
-    class:menu-open={menuOpen}
-    class:selected
-  >
-    <button class="row-main" onclick={activate} aria-pressed={selecting ? selected : undefined}>
+  <article class="row" data-lies={key} class:menu-open={menuOpen} class:selected>
+    <button
+      class="row-main"
+      data-step={key}
+      onclick={activate}
+      aria-pressed={selecting ? selected : undefined}
+    >
       <span class="row-icon" aria-hidden="true">
         {#if selecting}
           <SelectCheck checked={selected} />
@@ -328,28 +330,35 @@
 {/if}
 
 <style>
-  /* --- Grid --- */
+  /* --- Grid: the Queue's cards (feed/SavedCard's tile) --- */
   .shelf-card {
     display: flex;
     flex-direction: column;
     min-width: 0;
+    position: relative;
+    height: 17rem;
+    border-radius: 14px;
+    background: var(--color-bg);
+    box-shadow: var(--shadow-ground);
   }
 
   .cover-btn {
     position: relative;
     display: block;
     width: 100%;
-    aspect-ratio: 2 / 3;
+    aspect-ratio: auto;
     padding: 0;
-    border: 1px solid var(--color-border);
-    border-radius: 6px;
+    border: none;
     overflow: hidden;
-    background: var(--color-bg-secondary);
+    background: none;
     cursor: pointer;
+    flex: 1;
+    min-height: 0;
+    border-radius: 14px 14px 0 0;
+    box-shadow: none;
   }
 
   .cover-btn:focus-visible,
-  .card-title:focus-visible,
   .row-main:focus-visible {
     outline: 2px solid var(--color-primary);
     outline-offset: 2px;
@@ -367,19 +376,9 @@
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
-    padding: 0.875rem 0.75rem;
+    padding: 1rem 2.5rem 0 1rem;
     text-align: left;
     box-sizing: border-box;
-  }
-
-  /* A PDF is a printed page: white, like the page it opens to. */
-  .cover-type[data-kind='pdf'] {
-    background: var(--color-bg);
-  }
-
-  /* A book's spine edge: the one quiet cue that this is a book, not a page. */
-  .cover-type[data-kind='book'] {
-    border-left: 6px solid var(--color-border);
   }
 
   .cover-title {
@@ -396,11 +395,9 @@
     flex-shrink: 0;
   }
 
-  /* With text under it, the title steps down so the page has room to start. */
+  /* With text under it, which says what it is; the name is just below. */
   .has-excerpt .cover-title {
-    font-size: var(--text-md);
-    -webkit-line-clamp: 4;
-    line-clamp: 4;
+    display: none;
   }
 
   /* The opening of the save's own text, running off the bottom of the page. */
@@ -409,23 +406,11 @@
     min-height: 0;
     overflow: hidden;
     font-family: var(--font-serif);
-    font-size: var(--text-xs);
+    font-size: var(--text-md);
     line-height: var(--leading-normal);
-    color: var(--color-text-secondary);
+    color: var(--color-text);
     overflow-wrap: anywhere;
     hyphens: auto;
-    -webkit-mask-image: linear-gradient(to bottom, #000 55%, transparent);
-    mask-image: linear-gradient(to bottom, #000 55%, transparent);
-  }
-
-  .cover-author {
-    margin-top: auto;
-    flex-shrink: 0;
-    font-size: var(--text-xs);
-    color: var(--color-text-secondary);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   /* Top right, with the typographic cover's title stepping aside for it. */
@@ -441,11 +426,6 @@
     padding-right: 2rem;
   }
 
-  .shelf-card.selected .cover-btn {
-    outline: 2px solid var(--color-primary);
-    outline-offset: -1px;
-  }
-
   .row.selected {
     background: var(--color-sidebar-active);
   }
@@ -455,7 +435,7 @@
     left: 0;
     right: 0;
     bottom: 0;
-    height: 3px;
+    height: 2px;
     background: rgba(0, 0, 0, 0.08);
   }
 
@@ -466,14 +446,14 @@
   }
 
   .card-body {
-    position: relative;
-    padding: 0.5rem 1.75rem 0 0;
+    position: static;
+    padding: 0.5rem 1rem 0.875rem;
   }
 
   .card-title {
     display: -webkit-box;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
     -webkit-box-orient: vertical;
     overflow: hidden;
     padding: 0;
@@ -482,7 +462,7 @@
     text-align: left;
     font: inherit;
     font-size: var(--text-md);
-    font-weight: var(--weight-medium);
+    font-weight: var(--weight-semibold);
     line-height: var(--leading-snug);
     color: var(--color-text);
     cursor: pointer;
@@ -560,89 +540,36 @@
 
   .card-menu {
     position: absolute;
-    top: 0.25rem;
-    right: -0.25rem;
+    top: 0.375rem;
+    right: 0.375rem;
+    border-radius: 8px;
+    background: var(--color-bg);
   }
 
-  /* --- Grid, on the ground: the Queue's cards (feed/SavedCard's tile) --- */
-  :global(html.new-design) {
-    .shelf-card {
-      position: relative;
-      height: 17rem;
-      border-radius: 14px;
-      background: var(--color-bg);
-      box-shadow: var(--shadow-ground);
-    }
+  .shelf-card:has(.card-title:focus-visible) {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
 
-    .shelf-card.menu-open {
-      z-index: 2;
-    }
+  .card-title:focus-visible {
+    outline: none;
+  }
 
-    .shelf-card.selected {
-      outline: 2px solid var(--color-primary);
-    }
+  .shelf-card.menu-open {
+    z-index: 2;
+  }
 
-    .cover-btn {
-      flex: 1;
-      min-height: 0;
-      aspect-ratio: auto;
-      border: none;
-      border-radius: 14px 14px 0 0;
-      background: none;
-      box-shadow: none;
-    }
+  .shelf-card.selected {
+    outline: 2px solid var(--color-primary);
+  }
 
-    .shelf-card.selected .cover-btn {
-      outline: none;
-    }
-
-    .cover-img,
-    .cover-type {
-      mask-image: linear-gradient(#000 60%, transparent);
-    }
-
-    .cover-type {
-      padding: 1rem 2.5rem 0 1rem;
-      border: none;
-    }
-
-    /* The card says both just below. */
-    .has-excerpt .cover-title,
-    .cover-author {
-      display: none;
-    }
-
-    .cover-excerpt {
-      font-size: var(--text-md);
-      color: var(--color-text);
-      mask-image: none;
-    }
-
-    .progress {
-      height: 2px;
-    }
-
-    .card-body {
-      position: static;
-      padding: 0.5rem 1rem 0.875rem;
-    }
-
-    .card-title {
-      -webkit-line-clamp: 3;
-      line-clamp: 3;
-      font-weight: var(--weight-semibold);
-    }
-
-    .card-menu {
-      top: 0.375rem;
-      right: 0.375rem;
-      border-radius: 8px;
-      background: var(--color-bg);
-    }
+  .cover-img,
+  .cover-type {
+    mask-image: linear-gradient(#000 60%, transparent);
   }
 
   @media (hover: hover) {
-    :global(html.new-design) .shelf-card:not(:hover, :focus-within, .menu-open) .card-menu {
+    .shelf-card:not(:hover, :focus-within, .menu-open) .card-menu {
       opacity: 0;
     }
   }

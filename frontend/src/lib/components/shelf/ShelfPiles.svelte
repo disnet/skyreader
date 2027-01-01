@@ -1,8 +1,8 @@
 <script lang="ts">
-  // The Shelf in the new desktop design: each collection a pile of its covers, in
+  // The Shelf: each collection a pile of its covers, in
   // the reader's own order, the pinned ones first. Everything leads, and what
   // was kept by hand and never filed comes last, while there is any. One is dragged to move it, or moved
-  // from its menu. The ones they read along with lie among them, with the faces
+  // from its menu. Other people's lie among them, with the faces
   // of who else does.
   import { tick } from 'svelte';
   import Icon from '$lib/components/Icon.svelte';
@@ -14,7 +14,7 @@
   import { savesStore } from '$lib/stores/saves.svelte';
   import { shelfStore } from '$lib/stores/shelf.svelte';
   import { shelfLinkLabel, type BlueskyProfile, type ShelfCollection } from '$lib/types';
-  import { ownerLabel, readingAlongLabel } from '$lib/utils/sharedCollection';
+  import { ownerLabel, readingLabel } from '$lib/utils/sharedCollection';
   import { collectionPath, sharedPath } from '$lib/utils/viewNav';
   import Faces from './Faces.svelte';
   import NearbyPiles from './NearbyPiles.svelte';
@@ -29,7 +29,7 @@
   interface Props {
     /** What a collection's menu offers, but for its place among the others. */
     menu: (collection: ShelfCollection) => Menu;
-    /** And one of someone else's that they read along with. */
+    /** And one of someone else's. */
     sharedMenu: (room: JoinedRoom) => Menu;
     /** The pile opening or closing, whose covers move to and from their places. */
     moving: string | null;
@@ -77,13 +77,13 @@
       c.link.provider === 'bookmarks' ? 0 : (readingAlongStore.of(c.link.uri)?.total ?? 0);
     if (shelfStore.isSyncing(c.id)) return `${count} · Syncing…`;
     const pending = shelfStore.pendingIn(c.id);
-    if (pending === 0) return along > 0 ? `${count} · ${readingAlongLabel(along)}` : count;
+    if (pending === 0) return along > 0 ? `${count} · ${readingLabel(along)}` : count;
     return `${count} · ${pending} ${c.link.provider === 'bookmarks' ? 'not bookmarked' : `not on ${shelfLinkLabel(c.link)}`} yet`;
   }
 
   function sharedLine(room: JoinedRoom): string {
-    const total = Math.max(1, readingAlongStore.of(room.subject)?.total ?? 1);
-    return [ownerLabel(room.info, owners, auth.user?.did), `${total.toLocaleString()} reading`]
+    const total = Math.max(room.shown ? 1 : 0, readingAlongStore.of(room.subject)?.total ?? 0);
+    return [ownerLabel(room.info, owners, auth.user?.did), total > 0 && readingLabel(total)]
       .filter(Boolean)
       .join(' · ');
   }

@@ -55,12 +55,8 @@
   .site {
     padding: 0.5rem 0.875rem;
     border: 1px solid var(--color-border);
-    border-radius: 10px;
-  }
-
-  :global(html.new-design) .site {
-    border-color: transparent;
     border-radius: 14px;
+    border-color: transparent;
     background: var(--color-bg);
     box-shadow: var(--shadow-ground);
   }

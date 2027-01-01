@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The Desk at the top of Home (the new desktop design): the pieces the reader
+  // The Desk at the top of Home: the pieces the reader
   // has open, lying there as pages at the place each was left.
   import Icon from '$lib/components/Icon.svelte';
   import DeskSheet from '$lib/components/feed/DeskSheet.svelte';

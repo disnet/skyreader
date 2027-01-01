@@ -45,36 +45,19 @@ A new account starts nearly empty. Start with what you already do on the web, sa
 
 ## Finding your way around
 
-On a computer, everything is listed down the left side. On a phone, tap the name of the page you're on, at the left of the bar along the bottom, to open the same list. **+**, to save a link or follow something new, is at the top of the list on a computer and in the bar on a phone.
+Your places are in a bar, across the top on a computer and along the bottom on a phone: **Home**, **Feeds**, **Queue** and **Shelf**. [**Search**](/guide/search/) is at the end of the bar, and on a phone it's the magnifying glass beside it. Before you type, it also lists what isn't in the bar, like **Look back** and **Discover**. At the top right is **+**, to save a link or follow something new. Choose your picture for the rest, like your **Linkblog** and **Settings**. On a phone, the bar steps out of the way as you scroll down; scroll up a little and it's back.
 
-- **Home** is the front page: your reading, resumable where you left off. On a new account, it starts with a box to paste a link to save, then the links people you follow are sharing. After that, the box stays at the top of Home.
-- **Feeds** is everything you follow, in one list, or [by site](/guide/reading/#feeds-by-site) if you choose **Sites**. Your channels and sources are listed with it.
-- **Library** holds everything you've saved, from your feeds or from anywhere on the web. It's all on your **Shelf**, and the **Queue** is the part you still have to read; switch between them at the top of the page. See [Your Library](/guide/your-library/). You can also [share a collection](/guide/shared-collections/) from your Shelf, or read along with someone else's.
+- **Home** is the front page: your reading, resumable where you left off. On a new account, it starts with a box to paste a link to save, then the links people you follow are sharing. After that, **Find something to read**, on your Desk at the top of Home, takes a link too.
+- **Feeds** is everything you follow, in one list, or [by site](/guide/reading/#feeds-by-site) if you choose **Sites**. Your channels are tabs across the top on a computer; on a phone, tap the name **Feeds** to see them, with your sources.
+- **Library** holds everything you've saved, from your feeds or from anywhere on the web. It's all on your **Shelf**, and the **Queue** is the part you still have to read. See [Your Library](/guide/your-library/). You can also [share a collection](/guide/shared-collections/) from your Shelf, or keep someone else's on it.
 - **Daily** is your magazine, built from your saves. See [The daily magazine](/guide/reading/#the-daily-magazine).
-- **Highlights** collects every passage you've highlighted, and **Look back** brings you a few old ones at a time. See [Saving and highlights](/guide/saving-and-highlights/#your-highlights).
+- **Highlights**, on your Shelf, collects every passage you've highlighted, and **Look back** brings you a few old ones at a time. See [Saving and highlights](/guide/saving-and-highlights/#your-highlights).
 - **Linkblog** is where your shared links live. See [Sharing](/guide/sharing-and-your-linkblog/).
 - **The bell** gathers what's new for you: @mentions in shared articles, news about feedback you've filed, and new posts on the [Skyreader Dev Log](https://skyreader-dev.leaflet.pub). Once you've seen something, it stays seen on all your devices.
 
-### Try the new design
-
-Skyreader has a new design, and you can turn it on whenever you like: **Settings → Reading → Use the new design**. It changes that device only, and turning the switch off brings everything back as it was. Your feeds, saves and highlights are the same in both.
-
-In the new design, **Home**, **Feeds**, **Queue**, **Shelf** and [**Search**](/guide/search/) are in a bar, across the top on a computer and along the bottom on a phone. Your picture, at the top right, opens the rest, like your **Linkblog** and **Settings**. What you're reading lies open at the top of Home, on [your Desk](/guide/reading/#reading-a-few-at-once-the-desk).
-
-Some pages of this guide describe the new design, and say so at the top. Without it, what they describe works the same, but some of it is in another place:
-
-| To find                                   | On a computer                                                                                  | On a phone                                                                                          |
-| ----------------------------------------- | ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| your places, channels and sources         | the list down the left side                                                                    | the name at the left of the bottom bar                                                              |
-| what a list in Feeds shows, and its order | **Filter**, at the top right                                                                   | **View options**, in the bottom bar                                                                 |
-| **Sites**, **List** and **Expand**        | at the top right of Feeds                                                                      | under **View options**                                                                              |
-| your collections                          | under **Library** in the list, and in a row at the top of the Shelf                            | the same                                                                                            |
-| Highlights and Look back                  | the list down the left side                                                                    | the name at the left of the bottom bar                                                              |
-| Search                                    | **Search** in the list, with the Supporter plan; otherwise **Search** at the top of your Queue | the magnifying glass in the bottom bar: everywhere with the Supporter plan, otherwise on your Queue |
-| the controls for an article               | across the top of it: **Contents**, **Highlights**, **Desk**, **Style**, **Pages** and more    | [under the page](/guide/reading/#on-a-phone), in both designs                                       |
-| a place to paste a link on Home           | the box at the top                                                                             | the same                                                                                            |
-| **Arrange Home**                          | at the top right of Home                                                                       | at the top of Home                                                                                  |
-| pieces you've started                     | **Continue reading**, on Home                                                                  | the same                                                                                            |
+:::note[If you remember a list down the left side]
+Skyreader used to keep all of this in one list: down the left on a computer, and behind the name in the bottom bar on a phone. Nothing in it is gone. Your channels and sources are in **Feeds**: on a computer, press the arrow on the first tab to see every source. Your collections and **Highlights** are on your **Shelf**. **Look back** is under **Search**, and the rest is behind your picture at the top right.
+:::
 
 ## Installing the app
 

@@ -9,7 +9,7 @@
   let { errorDetails }: Props = $props();
 </script>
 
-<!-- Inline version of the sidebar/sources error popover, shown at the top of a
+<!-- Inline version of the sources' error popover, shown at the top of a
      single-feed view so a broken feed says so where the reader is looking —
      e.g. right after adding one the site turns out to block. -->
 <div class="feed-error-notice" class:permanent={errorDetails.isPermanent} role="status">

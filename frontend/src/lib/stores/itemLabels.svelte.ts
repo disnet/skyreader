@@ -1055,33 +1055,6 @@ function createItemLabelsStore() {
     return map;
   });
 
-  // Saved count: purely from saves
-  let savedCount = $derived(savesStore.articles.length);
-
-  // Inbox count: saved but not archived
-  // Use itemGuid first for archive key, matching feedView.svelte.ts which stores
-  // archive labels against the article guid, not the AT Protocol URI
-  let inboxCount = $derived.by(() => {
-    let count = 0;
-    for (const bm of savesStore.articles) {
-      const key = bm.itemGuid || bm.uri || '';
-      if (key && !hasLabel(key, 'archived')) count++;
-    }
-    return count;
-  });
-
-  // Archived count (saved + archived)
-  let archivedCount = $derived.by(() => {
-    let count = 0;
-    labelSignals.track('archived');
-    for (const [itemKey, labels] of labelsByItem) {
-      if (labels.has('archived')) {
-        if (savesStore.isSaved(itemKey)) count++;
-      }
-    }
-    return count;
-  });
-
   // --- Article read/unread mutations ---
 
   function markAsRead(
@@ -2757,15 +2730,6 @@ function createItemLabelsStore() {
     },
     get isLoading() {
       return isLoading;
-    },
-    get savedCount() {
-      return inboxCount;
-    },
-    get archivedCount() {
-      return archivedCount;
-    },
-    get inboxCount() {
-      return inboxCount;
     },
     // Tags
     get allTags() {

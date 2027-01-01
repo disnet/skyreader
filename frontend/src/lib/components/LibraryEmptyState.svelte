@@ -8,7 +8,7 @@
   import SourcesDiscovery from '$lib/components/sources/SourcesDiscovery.svelte';
   import ImportOPMLModal from '$lib/components/ImportOPMLModal.svelte';
   import Icon from '$lib/components/Icon.svelte';
-  import { sidebarStore } from '$lib/stores/sidebar.svelte';
+  import { dialogsStore } from '$lib/stores/dialogs.svelte';
 
   interface Props {
     onAddFeed: () => void;
@@ -88,7 +88,7 @@
     like, then choose Follow at the top of it.
   </p>
   <div class="add-actions">
-    <button type="button" class="add-action primary" onclick={() => sidebarStore.openAddModal()}>
+    <button type="button" class="add-action primary" onclick={() => dialogsStore.openAddModal()}>
       <Icon name="inbox-down" size={18} />
       <span class="label">Save something to read</span>
       <Icon name="chevron-right" size={18} />

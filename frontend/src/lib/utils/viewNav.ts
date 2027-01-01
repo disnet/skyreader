@@ -30,7 +30,7 @@ export function sharedPath(uri: string): string {
   return `${SHELF_PATH}?shared=${encodeURIComponent(uri)}`;
 }
 
-/** Where to find collections to read along with. */
+/** Where to find public collections. */
 export const READ_ALONG_PATH = `${SHELF_PATH}?collection=read-along`;
 
 /** A single subscription's feed view. */

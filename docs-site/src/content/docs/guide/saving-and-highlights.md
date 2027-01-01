@@ -3,10 +3,6 @@ title: Saving and highlights
 description: Save articles from anywhere, highlight passages, write notes in the margin, and look back at and export what you keep.
 ---
 
-:::note[This page shows the new design]
-Turn it on in **Settings → Reading → Use the new design**. Without it, some things are in another place: [where to find them](/getting-started/#try-the-new-design).
-:::
-
 Saving keeps an article, with its full text, in your [Library](/guide/your-library/) to read later. Highlighting marks the passages that matter, and a note in the margin says why. Both are private to you unless you choose to publish something.
 
 ## Saving
@@ -32,9 +28,13 @@ Saves are **private** by default. Where your Atmosphere account supports it, Sky
 
 ### Filing a save
 
-On an article's card or in the reader, **Save** puts the article in your Library, and that's all it does. To file it as well, press the small arrow beside **Save** on a card, or choose **Save to a collection** from the reader's **⋯** menu: it saves the article if it isn't saved yet and opens a panel. Tick one of your [collections](/guide/your-library/#collections), or start a new one there. If you've read the article already, untick **In your Queue**. It's on your Shelf either way. You don't have to wait for the save to finish: anything you tick while it's saving is filed as soon as it lands. When you're done, click anywhere else, scroll, or press Escape. In the reader on a phone, collections are [under the page](/guide/reading/#on-a-phone) instead: tap or pull up the strip along the bottom.
+On an article's card or in the reader, **Save** puts the article in your Library, and that's all it does.
 
-Once an article is saved, the button reads **Saved**, and pressing it again unsaves it, which also takes it off your Shelf and out of any collections. **Remove** in the panel does the same, and so does the **s** key on an article from one of your sources. In the reader, once an article you opened from your Library is saved, **Done** takes Save's place. The panel is under **Queue and collections** in the **⋯** menu, and to delete the save, choose **More**, then **Delete** there. Deleted one by mistake? [You can get it back](/guide/your-library/#getting-back-something-you-deleted) for 30 days.
+To put the article you're reading in a [collection](/guide/your-library/#collections) on a computer, choose **Add to a collection** under its title, or press **l**. Tick one, or type a name to find it or make a new one. The ones you've [pinned](/guide/your-library/#collections) come first, then, if you have many, the ones you used last. Pressing **Enter** puts the article in the marked one and closes the list. To take it out of one, choose that one again. If the article isn't saved yet, putting it in a collection saves it too. From then on, the line under the title says which collections it's in.
+
+For the rest of a save's choices, press the small arrow beside **Save** on a card, or choose **Queue and collections** from the reader's **⋯** menu (**Save to a collection** if it isn't saved yet, which saves it). In the panel that opens, you can tick collections too. If you've read the article already, untick **In your Queue**. It's on your Shelf either way. You don't have to wait for the save to finish: anything you tick while it's saving is filed as soon as it lands. When you're done, click anywhere else, scroll, or press Escape. In the reader on a phone, collections are [under the page](/guide/reading/#on-a-phone) instead: tap or pull up the strip along the bottom.
+
+Once an article is saved, the button reads **Saved**, and pressing it again unsaves it, which also takes it off your Shelf and out of any collections. **Remove** in the panel does the same, and so does the **s** key on an article from one of your sources. In the reader, once an article you opened from your Library is saved, **Done** takes Save's place. To delete the save, choose **More**, then **Delete**, in the **⋯** menu. Deleted one by mistake? [You can get it back](/guide/your-library/#getting-back-something-you-deleted) for 30 days.
 
 ### When a site won't let Skyreader read it
 
@@ -70,13 +70,13 @@ You can also save PDFs and EPUBs (with the [Supporter plan](/supporter/)) and Yo
 
 ### Saving a link from inside an article
 
-Tap a link in an article to see where it goes before you leave. From there you can open it, copy it, save it, or put it on your Desk without losing your place.
+Tap a link in an article to see the page's title and which site it's on before you leave. If Skyreader can't tell the title, you see the link's own words. In an email newsletter you see those too, unless you've saved the page: Skyreader doesn't look at a newsletter's links for you, since some unsubscribe you just by being opened. From there you can open it, copy it, save it, or put it on your Desk without losing your place.
 
 In the reader, a link to something you've already saved has a small tray before it, so you can tell before you tap. That covers anything you've saved, wherever you saved it from.
 
 **Save to Skyreader** saves the linked article to your Queue. The menu closes so you can keep reading, and a short note at the bottom of the screen tells you when the save is done. If you've saved the link before, the top of the menu says where it is (your Queue, your Shelf once you're done with it, or how many collections). **Open in Skyreader** opens your saved copy in the reader. On a phone, a link you haven't saved offers **Save and open**, which does both; the menu waits while the page is saved, and if you close it, the article is still saved. **Edit save…** opens the same panel the Save button does, to file it in a collection, take it out of your Queue, or remove it.
 
-**Add to Desk** lines the linked page up on your [Desk](/guide/reading/#reading-a-few-at-once-the-desk), the pieces you're reading right now, so you can finish this article and then flip to the linked one from the reader, where it opens where you left off. A link goes on the Desk as a save, so one you haven't saved yet is saved to your Queue first. When the link is already pinned to your Desk, the menu says **On your Desk**; choose it to take it off.
+**Pin to your Desk** lines the linked page up on your [Desk](/guide/reading/#reading-a-few-at-once-the-desk), the pieces you're reading right now, so you can finish this article and then flip to the linked one from the reader, where it opens where you left off. A link goes there as a save, so one you haven't saved yet is saved to your Queue first. When it's already there, the menu says **Pinned to your Desk**; choose it to take it off.
 
 You can also add the link to a [Semble](https://semble.so) or [Margin](https://margin.at) collection. These are other Atmospheric apps for collecting links, and their collections are public. They sit side by side at the bottom of the menu, under **Save to**. When the link is already in one, its button has a check mark; choosing it lets you change which of your collections it's in.
 
@@ -229,7 +229,7 @@ That **⋯** menu is on every passage on a computer, and on an open one on a pho
 
 ## Look back
 
-**Look back**, with your highlights on the Shelf and on Home, shows you a small handful of old highlights, one at a time, so they come back to you instead of piling up. Under each one you can write a note, pin it, share it or remove it. **See again…** says when it should come back: **soon**, **later**, **someday**, or **never** (kept, but it won't come up here). A highlight from a piece you've read more than once says which reading it came from. A few keys do it all: arrow keys to move, `e` to edit the note, `o` to open the article.
+**Look back**, with your highlights on the Shelf and on Home, shows you a small handful of old highlights, one at a time, so they come back to you instead of piling up. Under each one you can write a note, pin it, share it or remove it. **See again…** says when it should come back: **soon**, **later**, **someday**, or **never** (kept, but it won't come up here). A highlight from a piece you've read more than once says which reading it came from. A few keys do it all: arrow keys to move, `n` to write a note, `o` to open the article.
 
 ![Look back: one highlight at a time, with buttons to write a note, pin it, see it again and share it, and single-key shortcuts listed below](../../../assets/screenshots/review-deck.png)
 

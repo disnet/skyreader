@@ -125,7 +125,7 @@ export function computeSyncOperations(
 }
 
 /**
- * Channels in their sidebar order: by position, then by when they were made,
+ * Channels in the reader's order: by position, then by when they were made,
  * so two channels that landed on one position (made on two devices before
  * either synced) still list the same way everywhere.
  */
@@ -158,14 +158,4 @@ export function planReorder(
     if (view && view.position !== position) changes.push({ uuid, position });
   });
   return changes;
-}
-
-/** `order` with `uuid` moved one step up (-1) or down (1); unchanged at an end. */
-export function moveChannel(order: string[], uuid: string, delta: -1 | 1): string[] {
-  const i = order.indexOf(uuid);
-  const j = i + delta;
-  if (i === -1 || j < 0 || j >= order.length) return order;
-  const next = [...order];
-  [next[i], next[j]] = [next[j], next[i]];
-  return next;
 }

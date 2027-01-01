@@ -93,7 +93,8 @@
   import { deskEntryFor, deskStore, isArchived as isArchivedPiece } from '$lib/stores/desk.svelte';
   import { deskPlace, setDone, type DeskPlace } from '$lib/services/finish';
   import ReaderDesk from '$lib/components/feed/ReaderDesk.svelte';
-  import { newDesign } from '$lib/stores/newDesign.svelte';
+  import { toggleItemRead } from '$lib/services/toggleRead';
+  import { safeHref } from '$lib/utils/sanitize';
   import { samePiece } from '$lib/utils/desk';
   import { copyPage, growPage, shrinkPage } from '$lib/utils/pageGrow';
   import { useOpenPage } from './openPage';
@@ -117,7 +118,7 @@
   import { toastStore } from '$lib/stores/toast.svelte';
   import { shareTargetForDisplayItem } from '$lib/utils/shareTarget';
   import { askAgentMenuItems } from '$lib/utils/askAgentMenu';
-  import { isSavedItemSaved } from '$lib/utils/readerSave';
+  import { isSavedItemSaved, toggleItemSave } from '$lib/utils/readerSave';
   import { readProgressKeys } from '$lib/utils/readProgressKeys';
   import {
     PARAGRAPH_MIN_TEXT,
@@ -134,7 +135,10 @@
   import Marginalia, { MIN_MARGIN_ROOM } from '$lib/components/feed/Marginalia.svelte';
   import { installMarginaliaInk } from '$lib/utils/marginaliaInk';
   import CollectionMagazine from '$lib/components/feed/CollectionMagazine.svelte';
-  import SaveToLibraryPanel from '$lib/components/shelf/SaveToLibraryPanel.svelte';
+  import QuickCollect from '$lib/components/shelf/QuickCollect.svelte';
+  import SaveToLibraryPanel, {
+    waitingPicks,
+  } from '$lib/components/shelf/SaveToLibraryPanel.svelte';
   import PagedView, { type PagedController } from '$lib/components/feed/PagedView.svelte';
   import { debouncedWrite, lastIndexOnOrBefore, paragraphCache } from '$lib/utils/pagedProgress';
   import { magazineThemeVars } from '$lib/utils/magazineTheme';
@@ -186,8 +190,26 @@
   // would act on a save that doesn't exist, or make one, so it gets none.
   let isWelcome = $derived(isWelcomeKey(readerItem.key));
   let onArchive = $derived(isWelcome ? undefined : onArchiveProp);
-  let onRemove = $derived(isWelcome ? undefined : onRemoveProp);
-  let onToggleSave = $derived(isWelcome ? undefined : onToggleSaveProp);
+  // The Desk carries unsaved pieces to pages that expect only saves (Home, the Queue),
+  // which give no way to make one, so the reader has its own. It's kept once used: those
+  // pages' Remove knows only the save they opened, not one made here.
+  let savedHere = $state<string | null>(null);
+  let unsaved = $derived.by(() => {
+    if (isSaved || comeBackSave) return false;
+    // An upload has nothing to save it again from.
+    return readerItem.type !== 'saved' || Boolean(readerItem.item.itemGuid || readerItem.item.url);
+  });
+  let savesItself = $derived.by(
+    () => !isWelcome && !onToggleSaveProp && (unsaved || savedHere === itemKey)
+  );
+  function saveItself() {
+    savedHere = itemKey;
+    void toggleItemSave(readerItem);
+  }
+  let onToggleSave = $derived(
+    isWelcome ? undefined : (onToggleSaveProp ?? (savesItself ? saveItself : undefined))
+  );
+  let onRemove = $derived(isWelcome || savesItself ? undefined : onRemoveProp);
 
   // Saving out to Semble / Margin. The picker is global (mounted in AppShell),
   // so the reader offers these wherever it is hosted rather than only on the
@@ -813,8 +835,6 @@
   });
 
   // A piece opened lies on the Desk, loose, in place of the loose one before it.
-  // Not in the old design on a computer: there the Desk is what the reader put there.
-  let laysDown = $derived(canDesk && (newDesign.active || mobileStore.isMobile));
   // An upload has neither guid nor address: only its rkey finds it.
   const isKept = (item: FeedDisplayItem) =>
     item.type === 'saved' &&
@@ -832,7 +852,7 @@
   let followed: DeskEntry | null = null;
   $effect(() => {
     void page.state.searchOpen;
-    if (!laysDown || !at.current) return;
+    if (!canDesk || !at.current) return;
     const entry = deskCurrent;
     const lies = canLie && !itemLabelsStore.isLoading;
     untrack(() => {
@@ -849,7 +869,7 @@
   // Archived while it was open, here or anywhere else, it goes once it's left.
   let leaving: { entry: DeskEntry; fromArchive: boolean } | null = null;
   $effect(() => {
-    if (!laysDown) return;
+    if (!canDesk) return;
     const entry = deskCurrent;
     const archived = isArchivedPiece(entry);
     const labelsIn = !itemLabelsStore.isLoading;
@@ -864,7 +884,7 @@
     if (left && isArchivedPiece(left.entry) && !left.fromArchive) takeOffDesk(left.entry);
   }
   function toggleKept() {
-    if (onDesk && !loose) deskStore.loosen(deskCurrent);
+    if (onDesk && !loose) deskStore.loosen(deskCurrent, true);
     else deskStore.keep(deskCurrent);
   }
   /** It may be there as its save, under another key. */
@@ -1061,12 +1081,50 @@
     focusControl: () => (saveAnchorEl ?? saveBtnEl)?.focus(),
   });
 
+  // What a save made from here is found by. A save's own `at://` key isn't one
+  // (see `shelfSave`): saved again, it has another.
+  let landingKey = $derived(
+    readerItem.type === 'saved'
+      ? readerItem.item.itemGuid || readerItem.item.url || itemKey
+      : itemKey || itemUrl
+  );
+
+  // Which of the reader's collections it's in, or could be: said under the title and,
+  // once that has scrolled away, in the short row. Not for an edition, which has a look
+  // of its own. On a phone the strip says it.
+  let canCollect = $derived(
+    Boolean(auth.user) &&
+      !mobileStore.isMobile &&
+      !collection &&
+      Boolean(comeBackSave || onToggleSave)
+  );
+  let collectedIn = $derived.by(() => {
+    const ids = comeBackSave
+      ? shelfStore.collectionIdsFor(comeBackSave)
+      : (waitingPicks(landingKey)?.collections ?? []);
+    return shelfStore.collections
+      .filter((c) => ids.includes(c.id))
+      .map((c) => c.name)
+      .join(', ');
+  });
+  let collectBtnEl = $state<HTMLButtonElement | undefined>(undefined);
+  let collectBarBtnEl = $state<HTMLButtonElement | undefined>(undefined);
+  let collectAnchorEl = $state<HTMLElement | undefined>(undefined);
+  function toggleCollect(from: HTMLElement | undefined) {
+    savePanel.close();
+    controlsVisible = true;
+    collectAnchorEl = collectAnchorEl ? undefined : from;
+  }
+
   // A new article (the reader stack moves in place), or the bar switching
   // between desktop and phone: the panel belonged to the old one.
   $effect(() => {
     void itemKey;
     void mobileStore.isMobile;
-    untrack(() => savePanel.reset());
+    untrack(() => {
+      savePanel.reset();
+      collectAnchorEl = undefined;
+    });
   });
 
   // ── Share from the reader chrome ────────────────────────────────────────────
@@ -1674,8 +1732,9 @@
 
   let readTimeMinutes = $derived(minutesToRead(displayContent));
 
-  // The new desktop design's bar: four things, whatever the page.
-  let short = $derived(newDesign.active);
+  // The desktop bar: four things, whatever the page.
+  let short = $derived(!mobileStore.isMobile);
+  let saysCollections = $derived(short && canCollect && shelfStore.ready);
   let hasInside = $derived(hasToc || articleHighlights.length > 0);
   let insideLabel = $derived(
     !hasToc ? 'Highlights' : articleHighlights.length > 0 ? 'Contents and highlights' : 'Contents'
@@ -2014,7 +2073,10 @@
     // Closed to its spine, it has only the way out. What its other keys do would
     // happen in the list behind it.
     if (at.folded) {
-      if (e.key !== 'Escape' && !(/^[sth]$/.test(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey)) {
+      if (
+        e.key !== 'Escape' &&
+        !(/^[osth]$/.test(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey)
+      ) {
         return;
       }
       e.preventDefault();
@@ -2038,6 +2100,16 @@
     if (target?.closest('.style-options') && !(stage.level > 0 && e.key === 'Escape')) return;
     // Escape puts the Save panel away (it listens for it), not the reader.
     if (savePanel.open && e.key === 'Escape') return;
+    // The collection picker's field has the keys. If the focus has got out of it, they
+    // still aren't the page's.
+    if (collectAnchorEl) {
+      e.stopPropagation();
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      collectAnchorEl.focus({ preventScroll: true });
+      collectAnchorEl = undefined;
+      return;
+    }
     // And a highlight's menu, a selection's or a selected highlight, the same way.
     if (
       e.key === 'Escape' &&
@@ -2060,6 +2132,8 @@
       return;
     }
     const noMod = !e.metaKey && !e.ctrlKey && !e.altKey;
+    // Nor with a dialog over it.
+    const alone = noMod && !document.querySelector('.modal-backdrop');
     if (e.key === 'Escape' && deskPanelOpen) {
       e.preventDefault();
       e.stopPropagation();
@@ -2104,6 +2178,25 @@
       e.preventDefault();
       e.stopPropagation();
       switchToPrevious();
+    } else if ((e.key === '[' || e.key === ']') && alone && !mobileStore.isMobile && canDesk) {
+      // The piece to the left or right on the Desk.
+      e.preventDefault();
+      e.stopPropagation();
+      const next = at.along(e.key === ']' ? 1 : -1);
+      if (next && !e.repeat) switchDesk(next);
+    } else if (e.key === 'p' && alone && canDesk && canLie) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.repeat) toggleKept();
+    } else if (e.key === 'o' && alone) {
+      // This piece's, not the one selected in the list behind.
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.repeat) handleOpenUrl();
+    } else if (e.key === 'm' && alone) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.repeat && readerItem.type !== 'saved') toggleItemRead(readerItem);
     } else if (e.key === '-' && noMod && folds) {
       e.preventDefault();
       e.stopPropagation();
@@ -2124,7 +2217,12 @@
     } else if (e.key === 's' && noMod && onToggleSave) {
       e.preventDefault();
       e.stopPropagation();
-      savePanel.toggle();
+      if (!e.repeat) savePanel.toggle();
+    } else if (e.key === 'l' && noMod && canCollect) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.repeat)
+        toggleCollect(collectBarBtnEl ?? collectBtnEl ?? saveBtnEl ?? overflowRef ?? undefined);
     } else if (e.key === 'c' && noMod && hasToc) {
       e.preventDefault();
       e.stopPropagation();
@@ -2381,8 +2479,8 @@
 
   /** It scrolls as one page of text, so it folds. */
   let canFold = $derived(!paged && !showOriginalPdf && !collection);
-  /** The new desktop design: it lies on the ground. */
-  let grounded = $derived(newDesign.active && canDesk && canFold && !epubSave);
+  /** On desktop it lies on the ground. */
+  let grounded = $derived(!mobileStore.isMobile && canDesk && canFold && !epubSave);
   // In pages, or a book, it has the window already.
   let full = $derived(grounded && at.full);
 
@@ -2857,7 +2955,7 @@
     if (fold.view && empty) untrack(() => fold.unfold());
   });
 
-  // --- The new desktop design: the page lies on the ground, with the places bar
+  // --- On desktop the page lies on the ground, with the places bar
   // over it, its notes and the rest of the Desk beside it. Pages turned one by
   // one, an original PDF, a book and an edition have the window to themselves.
   onDestroy(
@@ -3091,10 +3189,8 @@
         detail: publishedAt ? formatRelativeDate(publishedAt).replace(/^just | ago$/, '') : '',
       };
     }
-    const ids = shelfStore.collectionIdsFor(save);
-    const names = shelfStore.collections.filter((c) => ids.includes(c.id)).map((c) => c.name);
     return {
-      label: names.join(', ') || 'Add to a collection',
+      label: collectedIn || 'Add to a collection',
       icon: 'folder',
       detail: minutesLeft,
     };
@@ -3108,7 +3204,7 @@
   /** From the stepped back page, the next piece on the Desk takes its place. A loose
    *  one was only looked into, from the list it goes back to. */
   async function archiveFromStage() {
-    const next = loose ? undefined : desk.next;
+    const next = loose && !deskStore.isUnpinned(deskCurrent) ? undefined : desk.next;
     if (next && (await desk.step(next))) return;
     // Null once it's done: they left for another piece, or closed the reader, on the way.
     if (!next || archiving) archiveHere();
@@ -3203,13 +3299,15 @@
       });
     }
     if (canDesk) {
-      rows.push({
-        label: 'Pin to your Desk',
-        hint: 'Or the next thing you open takes its place',
-        icon: 'pin',
-        on: onDesk && !loose,
-        onclick: toggleKept,
-      });
+      if (canLie) {
+        rows.push({
+          label: 'Pin to your Desk',
+          hint: 'Or the next thing you open takes its place',
+          icon: 'pin',
+          on: onDesk && !loose,
+          onclick: toggleKept,
+        });
+      }
       if (deskHasOthers) {
         const others = deskStore.entries.filter((e) => e.key !== itemKey).length;
         rows.push({
@@ -3370,7 +3468,8 @@
   }
 
   function handleOpenUrl() {
-    if (itemUrl) window.open(itemUrl, '_blank', 'noopener');
+    const url = safeHref(itemUrl);
+    if (url) window.open(url, '_blank', 'noopener');
   }
 
   // Copies the article's own URL. An item with no web copy (an emailed newsletter,
@@ -3419,12 +3518,38 @@
   />
 {/snippet}
 
+<!-- Where it's filed, and the way to file it. -->
+{#snippet collectButton(inBar: boolean)}
+  <button
+    type="button"
+    class="collect"
+    class:in-bar={inBar}
+    class:filed={collectedIn}
+    aria-haspopup="dialog"
+    aria-expanded={Boolean(collectAnchorEl)}
+    aria-label={collectedIn ? `In ${collectedIn}` : undefined}
+    title={collectedIn ? `In ${collectedIn} (l)` : 'Add to a collection (l)'}
+    onclick={(e) => toggleCollect(e.currentTarget)}
+    {@attach (el) => {
+      if (inBar) collectBarBtnEl = el as HTMLButtonElement;
+      else collectBtnEl = el as HTMLButtonElement;
+      return () => {
+        if (inBar) collectBarBtnEl = undefined;
+        else collectBtnEl = undefined;
+      };
+    }}
+  >
+    <Icon name={collectedIn ? 'folder' : 'folder-plus'} size={14} />
+    <span>{collectedIn || 'Add to a collection'}</span>
+  </button>
+{/snippet}
+
 {#snippet barTitle()}
   <!-- Takes over from the article's H1 once that scrolls away. Decorative:
            the heading itself is the accessible name for the article. -->
   <div class="reader-bar-title" class:visible={titleVisible} aria-hidden="true">
     <span class="reader-bar-title-text">{title}</span>
-    {#if sourceLabel}
+    {#if sourceLabel && !saysCollections}
       <span class="reader-bar-title-source">{sourceLabel}</span>
     {/if}
   </div>
@@ -3540,7 +3665,7 @@
     bind:offsetHeight={headerHeight}
   >
     {#if short}
-      <!-- The new desktop design: leaving, finding your way in it, and the one
+      <!-- On desktop: leaving, finding your way in it, and the one
            thing to do with it. The rest is in ⋯, and at the end of the piece. -->
       <div class="reader-header-bar">
         <div class="reader-actions-left">
@@ -3574,9 +3699,10 @@
         {:else}
           {@render barTitle()}
         {/if}
+        {#if saysCollections && titleVisible}{@render collectButton(true)}{/if}
 
         <div class="reader-actions-right">
-          {#if laysDown && canLie}
+          {#if canDesk && canLie}
             {@const kept = onDesk && !loose}
             <button
               class="action-btn main-action desk-pin"
@@ -3584,8 +3710,8 @@
               aria-pressed={kept}
               onclick={toggleKept}
               title={kept
-                ? 'On your Desk until you take it off. Press to let it go.'
-                : 'Pin it to your Desk, or the next piece you open takes its place'}
+                ? 'On your Desk until you take it off. Press to let it go. (p)'
+                : 'Pin it to your Desk, or the next piece you open takes its place (p)'}
             >
               <Icon name="pin" size={16} />
               <span>{kept ? 'Pinned' : 'Pin'}</span>
@@ -3933,10 +4059,20 @@
     />
   {/if}
 
+  {#if collectAnchorEl && canCollect}
+    <QuickCollect
+      save={comeBackSave}
+      onSave={!isSaved ? onToggleSave : undefined}
+      {landingKey}
+      anchorEl={collectAnchorEl}
+      onClose={() => (collectAnchorEl = undefined)}
+    />
+  {/if}
+
   {#if savePanel.open && !mobileStore.isMobile}
     <SaveToLibraryPanel
       save={shelfSave}
-      landingKey={itemKey || itemUrl}
+      {landingKey}
       anchorEl={saveAnchorEl ?? saveBtnEl}
       onUnsave={onToggleSave ? savePanel.unsave : undefined}
       onClose={savePanel.close}
@@ -4012,6 +4148,7 @@
           publishedAt,
           minutes: isFailedSaveBody(displayContent) ? null : readTimeMinutes,
           followable: followableSave,
+          collects: saysCollections,
         })}
         {#if rereading}
           <p class="reader-reading">
@@ -4203,6 +4340,9 @@
           {#if readerItem.type === 'saved'}
             <OtherVersions save={readerItem.item} place="header" />
           {/if}
+          {#if saysCollections}
+            <div class="reader-meta">{@render collectButton(false)}</div>
+          {/if}
           {@render pdfViewToggle()}
         </div>
         {#key originalPdfSrc}
@@ -4260,6 +4400,7 @@
   followable: SavedItem | null;
   /** On a card. */
   still?: boolean;
+  collects?: boolean;
 })}
   {@const feed = of.sub?.customTitle || of.sub?.title}
   <div class="reader-meta">
@@ -4287,6 +4428,7 @@
         authorName={of.followable.author ?? ''}
       />
     {/if}
+    {#if of.collects}{@render collectButton(false)}{/if}
   </div>
 {/snippet}
 
@@ -4385,7 +4527,15 @@
     {here}
     {desk}
   />
-  <DeskCards {stage} {desk} {lifted} paged={articlesPaged} page={leafPage} />
+  <DeskCards
+    {stage}
+    {desk}
+    {lifted}
+    paged={articlesPaged}
+    page={leafPage}
+    pinned={onDesk && !loose}
+    onpin={canLie ? toggleKept : undefined}
+  />
   <div
     class="screen-edge"
     class:ground={lifted || stage.posed}
@@ -4467,7 +4617,7 @@
     overscroll-behavior: contain;
   }
 
-  /* On the ground (the new desktop design). The scroller is as wide as the
+  /* On the ground (desktop). The scroller is as wide as the
      window, so it scrolls from anywhere on the ground and the notes beside the
      page go with it; the page itself is a sheet that stays put behind the text.
      Two pages have a side of the window each. See ReaderPages. */
@@ -4713,12 +4863,6 @@
       transition: none;
     }
   }
-
-  /* The overlay is an opaque full-screen layer that covers the sidebar, so the
-     reading column centers in the whole viewport — its inner bands all use
-     `max-width: 800px; margin: 0 auto`. (Don't pad past the sidebar width here:
-     the sidebar isn't visible in reading mode, so that just shifts the column
-     off-center to the right.) */
 
   /* Same 800px band and 1rem inset as the feed body (.feed-page-body + the
      card's `padding: 0 1rem`). */
@@ -5156,6 +5300,54 @@
     color: var(--color-text-secondary);
   }
 
+  .collect {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    min-width: 0;
+    max-width: 100%;
+    /* No taller than the line it ends. */
+    margin: -0.25rem 0;
+    padding: 0.25rem 0.4rem;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--color-text-secondary);
+    font: inherit;
+    font-size: var(--text-sm);
+    cursor: pointer;
+  }
+
+  .collect :global(svg) {
+    flex-shrink: 0;
+  }
+
+  .collect span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .collect.in-bar {
+    flex: 0 1 auto;
+    max-width: 40%;
+    margin: 0;
+  }
+
+  .collect:hover,
+  .collect[aria-expanded='true'] {
+    background: color-mix(in srgb, currentColor 8%, transparent);
+    color: var(--color-text);
+  }
+
+  .collect.filed {
+    color: var(--color-primary);
+  }
+
+  .collect:focus-visible {
+    outline: 2px solid var(--color-primary);
+  }
+
   .reader-favicon {
     width: 16px;
     height: 16px;
@@ -5349,17 +5541,22 @@
        word; it's drawn in the padding. The alt text tells a screen reader. */
     content: '\2060';
     content: '\2060' / 'saved';
-    padding-right: 1.1em;
+    padding-right: 1.03em;
+    /* Trimmed to the capitals, the box the mark is centered in is the same in
+       every font, so it sits on the baseline like a letter. Untrimmed, it's
+       centered between the font's ascent and descent, too high in Literata. */
+    text-box: trim-both cap alphabetic;
+    padding-block: 0.1em;
     /* The color is painted only in the mark's own tile, the same one the mask
        sits in, never the whole box: iOS Safari can leave a mask's area outside
        its tile unmasked, which drew a solid square around the mark. The SVG
        keeps a margin inside its viewBox so the tile edge never trims a stroke. */
-    background: linear-gradient(currentColor, currentColor) left center / 0.92em 0.76em no-repeat;
+    background: linear-gradient(currentColor, currentColor) left center / 0.85em 0.7em no-repeat;
     opacity: 0.8;
     -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0.5 2.5 23 19' fill='none' stroke='black' stroke-width='2.25' stroke-linejoin='round'%3E%3Cpath d='M22 12h-6l-2 3h-4l-2-3H2M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z'/%3E%3C/svg%3E")
-      left center / 0.92em 0.76em no-repeat;
+      left center / 0.85em 0.7em no-repeat;
     mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0.5 2.5 23 19' fill='none' stroke='black' stroke-width='2.25' stroke-linejoin='round'%3E%3Cpath d='M22 12h-6l-2 3h-4l-2-3H2M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z'/%3E%3C/svg%3E")
-      left center / 0.92em 0.76em no-repeat;
+      left center / 0.85em 0.7em no-repeat;
   }
 
   @media (forced-colors: active) {

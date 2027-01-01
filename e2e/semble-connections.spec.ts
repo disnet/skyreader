@@ -2,8 +2,7 @@ import { test, expect } from './fixtures';
 import { cleanupSembleConnection, seedSavedArticle, seedSembleConnection } from './seed';
 
 // Semble connections other people drew off a save: a quiet "new" badge on the
-// card in the Queue and on the Shelf, a New connections lane on Home (and at the
-// top of the Shelf in the old design and on phones) whose tiles say who connected
+// card in the Queue and on the Shelf, a New connections lane on Home whose tiles say who connected
 // what, and both stay until the reader marks them seen, in the save's discussion
 // or on the tile.
 test.describe('Semble connections on saves', () => {
@@ -176,27 +175,6 @@ test.describe('Semble connections on saves', () => {
     } finally {
       await cleanupSembleConnection(uri);
     }
-  });
-
-  test.describe('in the old design', () => {
-    test.use({ oldDesign: true });
-
-    test('the lane is on the Shelf too', async ({ authedPage, testUser }) => {
-      const savedUrl = 'https://example.com/shelved-essay';
-      await seedSavedArticle(testUser, { url: savedUrl, title: 'A Shelved Essay' });
-      const uri = await seedSembleConnection(testUser, {
-        savedUrl,
-        otherUrl: 'https://elsewhere.example/a-reply',
-      });
-      try {
-        await authedPage.goto('/shelf');
-        await expect(authedPage.getByRole('group', { name: /A Shelved Essay/ })).toBeVisible({
-          timeout: 15_000,
-        });
-      } finally {
-        await cleanupSembleConnection(uri);
-      }
-    });
   });
 
   test('a note that fits has nothing to open', async ({ authedPage, testUser }) => {

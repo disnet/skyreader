@@ -1,24 +1,17 @@
 <script lang="ts">
   import { marginPublishQueue } from '$lib/stores/marginPublishQueue.svelte';
   import { packCards } from '$lib/actions/pack-cards';
-  import { newDesign } from '$lib/stores/newDesign.svelte';
   import PageTitle from '$lib/components/common/PageTitle.svelte';
   import ShelfSwitch from '$lib/components/shelf/ShelfSwitch.svelte';
-  import { shellToolbar } from '$lib/actions/shell-toolbar';
   import { appScrollTo } from '$lib/utils/appScroll';
-  import NavigationDropdown from '$lib/components/NavigationDropdown.svelte';
   import InfiniteScrollSentinel from '$lib/components/common/InfiniteScrollSentinel.svelte';
   import EmptyState from '$lib/components/EmptyState.svelte';
   import Icon, { type IconName } from '$lib/components/Icon.svelte';
   import ReaderPages from '$lib/components/feed/ReaderPages.svelte';
   import SavedReader from '$lib/components/feed/SavedReader.svelte';
   import MobileBottomBar from '$lib/components/feed/MobileBottomBar.svelte';
-  import MobileFeedSwitcher from '$lib/components/feed/MobileFeedSwitcher.svelte';
-  import { perfBegin, PERF_SHEET_OPEN } from '$lib/utils/perfMarks';
   import HighlightPopover from '$lib/components/feed/HighlightPopover.svelte';
   import RemoveHighlightModal from '$lib/components/feed/RemoveHighlightModal.svelte';
-  import BottomSheet from '$lib/components/common/BottomSheet.svelte';
-  import NotificationList from '$lib/components/NotificationList.svelte';
   import { itemLabelsStore } from '$lib/stores/itemLabels.svelte';
   import { blueskyComposerStore } from '$lib/stores/blueskyComposer.svelte';
   import { saveHighlightImage } from '$lib/utils/highlightImage';
@@ -27,11 +20,10 @@
   import { socialStore } from '$lib/stores/social.svelte';
   import { savesStore } from '$lib/stores/saves.svelte';
   import { viewTitleStore } from '$lib/stores/viewTitle.svelte';
-  import { sidebarStore } from '$lib/stores/sidebar.svelte';
-  import { notificationsStore } from '$lib/stores/notifications.svelte';
   import { mobileStore } from '$lib/stores/mediaQuery.svelte';
   import { useScrollDirection } from '$lib/hooks/useScrollDirection.svelte';
   import { useHighlightPiece } from '$lib/hooks/useHighlightPiece.svelte';
+  import { usePieceKeys } from '$lib/hooks/usePieceKeys.svelte';
   import { useReaderStack } from '$lib/hooks/useReaderStack.svelte';
   import {
     saveHighlightToMargin,
@@ -53,7 +45,6 @@
   import PopoverMenu from '$lib/components/PopoverMenu.svelte';
   import HighlightTagPicker from '$lib/components/feed/HighlightTagPicker.svelte';
   import {
-    EMPTY_FILTER,
     countSources,
     filterHighlights,
     groupBySource,
@@ -65,6 +56,7 @@
     type HighlightSort,
     type HighlightSourceInfo,
     type HighlightView,
+    EMPTY_FILTER,
   } from '$lib/utils/highlightLibrary';
   import type { ReviewIntent } from '$lib/types';
   import { readingIndexAt, readingName, type Reading } from '$lib/utils/readings';
@@ -190,18 +182,17 @@
     { id: 'title', label: 'By title' },
   ];
 
-  // A view with nothing in it is noise in the rail — except All, and whichever
+  // A view with nothing in it is noise among the chips — except All, and whichever
   // one is selected, so the reader never loses the control they're standing on.
   let visibleViews = $derived(
     VIEWS.filter((v) => v.id === 'all' || v.id === filter.view || facets.views[v.id] > 0)
   );
 
-  const SOURCES_COLLAPSED = 8;
   // Tags are a row of chips on the ground, so a long list waits behind the last one.
   const TAGS_COLLAPSED = 8;
   let showAllTags = $state(false);
   let chipTags = $derived.by((): { tag: string }[] => {
-    if (!newDesign.active) return facets.tags;
+    if (mobileStore.isMobile) return facets.tags;
     const shown = showAllTags
       ? facets.tags
       : facets.tags.filter(({ tag }, i) => i < TAGS_COLLAPSED || isTagFilter(tag));
@@ -210,11 +201,6 @@
       return [...shown, { tag: filter.tag }];
     return shown;
   });
-
-  let showAllSources = $state(false);
-  let railSources = $derived(
-    showAllSources ? facets.sources : facets.sources.slice(0, SOURCES_COLLAPSED)
-  );
 
   let activeSource = $derived(
     filter.sourceKey
@@ -239,10 +225,6 @@
 
   function toggleTagFilter(tag: string) {
     filter.tag = isTagFilter(tag) ? null : tag;
-  }
-
-  function toggleSourceFilter(key: string) {
-    filter.sourceKey = filter.sourceKey === key ? null : key;
   }
 
   function clearFilters() {
@@ -287,7 +269,7 @@
     loadedCount = PAGE_SIZE;
   });
 
-  // Each highlight is one line until it's opened (in the new design, its passage and note). `allOpen` is where they all
+  // Each highlight is its passage and note until it's opened. `allOpen` is where they all
   // stand and `flipped` the ones the reader has since opened or closed by hand,
   // so rows that scroll in later follow the last Expand all too.
   let allOpen = $state(false);
@@ -305,7 +287,7 @@
     flipped.clear();
   });
 
-  // In the wide new design a passage is whole, but for one long enough to crowd out
+  // In a wide window a passage is whole, but for one long enough to crowd out
   // the rest of its column.
   const LONG_PASSAGE = 600;
 
@@ -338,6 +320,7 @@
   // Reader overlay — the same stack every other surface uses, so /highlights gets
   // Back-to-close, scroll restore and a `?read=` URL for free.
   const reader = useReaderStack();
+  usePieceKeys();
   let readerItem = $derived(reader.readerItem);
   const piece = useHighlightPiece(reader, () => Boolean(noteEditor || tagEditor || removePrompt));
 
@@ -455,7 +438,6 @@
         },
       });
     }
-    // The rail's source list isn't on narrow screens, so the menu offers it too.
     if (filter.sourceKey !== row.source.itemKey) {
       items.push({
         label: 'Only this source',
@@ -561,23 +543,9 @@
 
   // --- Mobile chrome (floating bottom bar + sheets), matching the feed page ---
   const scrollDirection = useScrollDirection();
-  let feedSwitcherOpen = $state(false);
-  let notifSheetOpen = $state(false);
 
   function scrollToTop() {
     appScrollTo({ top: 0, behavior: 'smooth' });
-  }
-
-  // Channel create/edit from the mobile switcher routes through the always-mounted
-  // sidebar modal, then navigates to the new/edited channel on the feed page.
-  function handleCreateChannel(type: 'feed' | 'saved' = 'feed') {
-    feedSwitcherOpen = false;
-    sidebarStore.openChannelModal(null, type);
-  }
-
-  function handleEditChannel(id: number) {
-    feedSwitcherOpen = false;
-    sidebarStore.openChannelModal(id);
   }
 </script>
 
@@ -669,12 +637,13 @@
   <span class="quote" class:cut={isCut(row)}><mark>{row.text}</mark></span>
 {/snippet}
 
-<!-- A passage in the wide new design: there to read, and it opens its piece at it. -->
+<!-- A passage in a wide window: there to read, and it opens its piece at it. -->
 {#snippet passage(row: HighlightLibraryRow)}
   <li class="highlight-row passage" data-passage={row.id}>
     {#if row.source.displayItem || row.source.url}
       <button
         class="passage-quote"
+        data-step=""
         title="Open the article here"
         onclick={() => openSource(row.source, row.id)}
       >
@@ -750,47 +719,38 @@
   <div class="sides"><ShelfSwitch side="highlights" /></div>
 {/snippet}
 
-<div class="highlights-page" class:lies-on-ground={newDesign.on}>
-  {#if newDesign.on}
-    <div class="title-row">
-      <!-- The Shelf's other side. On a phone Look back is with the chips. -->
-      {#if mobileStore.isMobile}
-        <PageTitle title="Shelf">{@render sides()}</PageTitle>
-      {:else}
-        <PageTitle title="Shelf" menu={sides}>
-          {#if rows.length > 0}
-            <label class="find">
-              <Icon name="search" size={15} />
-              <input
-                bind:value={filter.query}
-                onkeydown={onSearchKeydown}
-                type="search"
-                placeholder="Highlights and notes"
-                aria-label="Search highlights"
-              />
-            </label>
-            <PopoverMenu items={sortItems} label="Sort: {sortLabel}">
-              {#snippet trigger()}
-                <span class="sort-trigger">{sortLabel}<Icon name="chevron-down" size={14} /></span>
-              {/snippet}
-            </PopoverMenu>
-          {/if}
-          {@render review()}
-        </PageTitle>
-      {/if}
-    </div>
-  {:else}
-    <header class="highlights-header" use:shellToolbar>
-      <div class="header-inner">
-        <NavigationDropdown currentTitle="Highlights" />
+<div class="highlights-page lies-on-ground">
+  <div class="title-row">
+    <!-- The Shelf's other side. On a phone Look back is with the chips. -->
+    {#if mobileStore.isMobile}
+      <PageTitle title="Shelf">{@render sides()}</PageTitle>
+    {:else}
+      <PageTitle title="Shelf" menu={sides}>
+        {#if rows.length > 0}
+          <label class="find">
+            <Icon name="search" size={15} />
+            <input
+              bind:value={filter.query}
+              onkeydown={onSearchKeydown}
+              type="search"
+              placeholder="Highlights and notes"
+              aria-label="Search highlights"
+            />
+          </label>
+          <PopoverMenu items={sortItems} label="Sort: {sortLabel}">
+            {#snippet trigger()}
+              <span class="sort-trigger">{sortLabel}<Icon name="chevron-down" size={14} /></span>
+            {/snippet}
+          </PopoverMenu>
+        {/if}
         {@render review()}
-      </div>
-    </header>
-  {/if}
+      </PageTitle>
+    {/if}
+  </div>
 
-  <!-- Sync with Margin, and what it's doing, where its highlights are. In the wide new
-       design it's at the end of the filters. -->
-  {#if !newDesign.active}
+  <!-- Sync with Margin, and what it's doing, where its highlights are. In a wide window
+       it's at the end of the filters. -->
+  {#if mobileStore.isMobile}
     <MarginSyncControl variant="bar" returnUrl="/highlights" />
   {/if}
 
@@ -803,84 +763,12 @@
       />
     </div>
   {:else}
-    <div class="library" class:wide={newDesign.active}>
-      {#if !newDesign.active}
-        <!-- The rail: search, then the questions you ask of your highlights. -->
-        <aside class="rail" aria-label="Filter highlights">
-          <label class="search-field">
-            <Icon name="search" size={15} />
-            <input
-              bind:value={filter.query}
-              onkeydown={onSearchKeydown}
-              type="search"
-              placeholder="Search highlights"
-              aria-label="Search highlights"
-            />
-          </label>
-
-          <nav class="rail-section" aria-label="Views">
-            {#each visibleViews as view (view.id)}
-              <button
-                class="rail-item"
-                class:active={filter.view === view.id}
-                aria-current={filter.view === view.id ? 'true' : undefined}
-                onclick={() => setView(view.id)}
-              >
-                <Icon name={view.icon} size={15} />
-                <span class="rail-label">{view.label}</span>
-                <span class="rail-count">{facets.views[view.id]}</span>
-              </button>
-            {/each}
-          </nav>
-
-          {#if facets.tags.length > 0}
-            <div class="rail-section">
-              <h2 class="rail-heading">Tags</h2>
-              {#each facets.tags as { tag, count } (tag)}
-                <button
-                  class="rail-item"
-                  class:active={filter.tag?.toLowerCase() === tag.toLowerCase()}
-                  aria-pressed={filter.tag?.toLowerCase() === tag.toLowerCase()}
-                  onclick={() => toggleTagFilter(tag)}
-                >
-                  <span class="hash">#</span>
-                  <span class="rail-label">{tag}</span>
-                  <span class="rail-count">{count}</span>
-                </button>
-              {/each}
-            </div>
-          {/if}
-
-          <div class="rail-section">
-            <h2 class="rail-heading">Sources</h2>
-            {#each railSources as { source, count } (source.itemKey)}
-              <button
-                class="rail-item source-item"
-                class:active={filter.sourceKey === source.itemKey}
-                aria-pressed={filter.sourceKey === source.itemKey}
-                onclick={() => toggleSourceFilter(source.itemKey)}
-                title={source.title}
-              >
-                <span class="rail-label">{source.title}</span>
-                <span class="rail-count">{count}</span>
-              </button>
-            {/each}
-            {#if facets.sources.length > SOURCES_COLLAPSED}
-              <button class="rail-more" onclick={() => (showAllSources = !showAllSources)}>
-                {showAllSources ? 'Show fewer' : `Show all ${facets.sources.length}`}
-              </button>
-            {/if}
-          </div>
-        </aside>
-      {/if}
-
+    <div class="library" class:wide={!mobileStore.isMobile}>
       <section class="results" aria-label="Highlights">
-        <!-- With no rail, the same controls are a search field and a row of chips. In the
-             wide new design the field is beside the page's name. -->
         <div class="compact-controls">
-          <!-- The new design has Search in reach on every phone page. What a wider
-               window looked for stays until it's cleared. -->
-          {#if !newDesign.on || (filter.query && !newDesign.active)}
+          <!-- Search is in reach on every phone page. What a wider window looked for
+               stays until it's cleared. -->
+          {#if filter.query && mobileStore.isMobile}
             <label class="search-field">
               <Icon name="search" size={15} />
               <input
@@ -893,7 +781,7 @@
             </label>
           {/if}
           <div class="chip-row" role="group" aria-label="Filter highlights">
-            {#if newDesign.active && activeSource}
+            {#if !mobileStore.isMobile && activeSource}
               <button
                 class="chip active"
                 onclick={() => (filter.sourceKey = null)}
@@ -904,7 +792,7 @@
                 <Icon name="x" size={12} />
               </button>
             {/if}
-            {#if newDesign.on && !newDesign.active && highlightReviewStore.hasHighlights}
+            {#if mobileStore.isMobile && highlightReviewStore.hasHighlights}
               <a class="chip" href="/highlights/review">
                 <Icon name="quote" size={13} />
                 Look back
@@ -930,7 +818,7 @@
                 ><span class="active-filter-label">#{tag}</span></button
               >
             {/each}
-            {#if newDesign.active && facets.tags.length > TAGS_COLLAPSED}
+            {#if !mobileStore.isMobile && facets.tags.length > TAGS_COLLAPSED}
               <button
                 class="chip"
                 aria-expanded={showAllTags}
@@ -940,12 +828,12 @@
               </button>
             {/if}
           </div>
-          {#if newDesign.active}
+          {#if !mobileStore.isMobile}
             <MarginSyncControl variant="inline" returnUrl="/highlights" />
           {/if}
         </div>
 
-        {#if newDesign.active}
+        {#if !mobileStore.isMobile}
           <p class="sr-only" role="status">
             {matches.length}
             {matches.length === 1 ? 'highlight' : 'highlights'}
@@ -1014,7 +902,9 @@
                 <li class="pinned-card" data-pinned-card={row.id}>
                   <button
                     class="pinned-quote"
-                    onclick={() => openSource(row.source, newDesign.active ? row.id : undefined)}
+                    data-step={!mobileStore.isMobile ? '' : undefined}
+                    onclick={() =>
+                      openSource(row.source, !mobileStore.isMobile ? row.id : undefined)}
                   >
                     <mark>{row.text}</mark>
                   </button>
@@ -1062,7 +952,7 @@
                     {count}
                     {count === 1 ? 'highlight' : 'highlights'}
                   </span>
-                  {#if newDesign.active}
+                  {#if !mobileStore.isMobile}
                     <span class="dot">·</span>
                     <span class="time">{formatRelativeTime(lastBySource.get(source.itemKey)!)}</span
                     >
@@ -1074,7 +964,7 @@
               </header>
               <ul class="source-rows">
                 {#each sourceRows as row (row.id)}
-                  {#if newDesign.active}
+                  {#if !mobileStore.isMobile}
                     {@render passage(row)}
                   {:else}
                     {@const open = isOpen(row)}
@@ -1085,22 +975,13 @@
                         onclick={(e) => toggleRow(e.currentTarget, row)}
                       >
                         <span class="quote"><mark>{row.text}</mark></span>
-                        {#if row.note && !open && !newDesign.on}
-                          <span class="has-note" title="Has a note">
-                            <Icon name="message-circle" size={14} />
-                            <span class="sr-only">Has a note</span>
-                          </span>
-                        {/if}
                         <span class="chevron"><Icon name="chevron-down" size={16} /></span>
                       </button>
-                      {#if row.note && newDesign.on}
+                      {#if row.note}
                         <p class="row-note beside">{row.note}</p>
                       {/if}
                       {#if open}
                         <div class="row-details">
-                          {#if row.note && !newDesign.on}
-                            <p class="row-note">{row.note}</p>
-                          {/if}
                           <div class="row-footer">
                             {@render rowMeta(row)}
                             {#if row.tags.length > 0}
@@ -1130,46 +1011,8 @@
   {#if mobileStore.isMobile && !readerItem}
     <MobileBottomBar
       controlsVisible={scrollDirection.controlsVisible}
-      currentTitle="Highlights"
       onScrollToTop={scrollToTop}
-      onOpenFeedSwitcher={() => {
-        perfBegin(PERF_SHEET_OPEN);
-        feedSwitcherOpen = true;
-      }}
-      onOpenNotifications={() => {
-        notifSheetOpen = true;
-        void notificationsStore.load();
-      }}
-      onOpenFilterSheet={() => {}}
-      hasActiveFilters={false}
-      hideFilterButton={true}
     />
-
-    <BottomSheet
-      open={feedSwitcherOpen}
-      onclose={() => (feedSwitcherOpen = false)}
-      title="Switch Feed"
-      keepMounted
-    >
-      <MobileFeedSwitcher
-        open={feedSwitcherOpen}
-        onclose={() => (feedSwitcherOpen = false)}
-        currentTitle="Highlights"
-        onEditChannel={handleEditChannel}
-        onCreateChannel={handleCreateChannel}
-      />
-    </BottomSheet>
-
-    <BottomSheet
-      open={notifSheetOpen}
-      onclose={() => {
-        notifSheetOpen = false;
-        void notificationsStore.markAllSeen();
-      }}
-      title="Notifications"
-    >
-      <NotificationList onItemClick={() => (notifSheetOpen = false)} />
-    </BottomSheet>
   {/if}
 </div>
 
@@ -1212,25 +1055,6 @@
 <style>
   .highlights-page {
     width: 100%;
-  }
-
-  /* Moved into the shell's toolbar strip (see FeedPageHeader): it rides on the
-     ground colour above the content card, which supplies the separation the
-     scroll-aware divider used to. */
-  .highlights-header {
-    background: transparent;
-  }
-
-  /* Full card width: title on the card's left edge, Review on its right — see
-     FeedPageHeader. The pill's own border is its visual edge, so unlike the
-     borderless icon buttons there it needs no negative margin to sit flush. */
-  .header-inner {
-    min-height: var(--shell-bar-height);
-    padding: 0.25rem var(--shell-bar-inset);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
   }
 
   /* Quiet entry into the review deck — a link, not a call to action. */
@@ -1278,26 +1102,10 @@
     padding: 0.5rem;
   }
 
-  /* --- Two columns: the rail of filters, then the results ------------------ */
-
   .library {
-    display: grid;
-    grid-template-columns: 14rem minmax(0, 1fr);
-    gap: 2rem;
-    max-width: 1080px;
+    max-width: 1240px;
     margin: 0 auto;
-    padding: 1rem 1.5rem 3rem;
-  }
-
-  .rail {
-    position: sticky;
-    top: 1rem;
-    align-self: start;
-    max-height: calc(100vh - var(--places-bar-height) - var(--shell-bar-height, 3rem) - 2rem);
-    overflow-y: auto;
-    display: flex;
-    flex-direction: column;
-    gap: 1.25rem;
+    padding: 1rem 1rem 3rem;
   }
 
   .search-field {
@@ -1328,98 +1136,7 @@
     outline: none;
   }
 
-  .rail-section {
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
-  }
-
-  .rail-heading {
-    margin: 0 0 0.25rem;
-    padding: 0 0.625rem;
-    font-size: var(--text-2xs);
-    font-weight: var(--weight-semibold);
-    text-transform: uppercase;
-    letter-spacing: var(--tracking-wide);
-    color: var(--color-text-secondary);
-  }
-
-  .rail-item {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    width: 100%;
-    min-height: 2rem;
-    padding: 0 0.625rem;
-    border: none;
-    border-radius: 0.5rem;
-    background: none;
-    color: var(--color-text);
-    font-size: var(--text-sm);
-    text-align: left;
-    cursor: pointer;
-    transition: background-color 0.15s;
-  }
-
-  .rail-item :global(svg) {
-    flex-shrink: 0;
-    color: var(--color-text-secondary);
-  }
-
-  .rail-item:hover {
-    background: var(--color-bg-secondary);
-  }
-
-  .rail-item.active {
-    background: var(--color-sidebar-active, rgba(0, 102, 204, 0.1));
-    color: var(--color-primary);
-  }
-
-  .rail-item.active :global(svg),
-  .rail-item.active .hash {
-    color: var(--color-primary);
-  }
-
-  .rail-label {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .rail-count {
-    font-size: var(--text-xs);
-    color: var(--color-text-secondary);
-    font-variant-numeric: tabular-nums;
-  }
-
-  .hash {
-    width: 15px;
-    text-align: center;
-    color: var(--color-text-secondary);
-  }
-
-  .rail-more {
-    align-self: flex-start;
-    margin-top: 0.125rem;
-    padding: 0.25rem 0.625rem;
-    border: none;
-    background: none;
-    color: var(--color-text-secondary);
-    font-size: var(--text-xs);
-    cursor: pointer;
-  }
-
-  .rail-more:hover {
-    color: var(--color-primary);
-  }
-
   /* --- Results ----------------------------------------------------------------- */
-
-  .compact-controls {
-    display: none;
-  }
 
   .results-bar {
     display: flex;
@@ -1559,9 +1276,10 @@
     flex-direction: column;
     gap: 0.5rem;
     padding: 0.875rem 1rem 0.625rem;
-    border: 1px solid var(--color-border);
-    border-radius: 0.5rem;
+    border: 1px solid transparent;
+    border-radius: 14px;
     background: var(--color-bg);
+    box-shadow: var(--shadow-ground);
   }
 
   .pinned-quote {
@@ -1570,12 +1288,13 @@
     line-clamp: 5;
     -webkit-box-orient: vertical;
     overflow: hidden;
-    padding: 0 0 0 0.75rem;
+    overflow-wrap: anywhere;
+    padding: 0;
     border: none;
-    border-left: 3px solid color-mix(in srgb, #f5c518 70%, transparent);
     background: none;
     color: var(--color-text);
     font: inherit;
+    font-family: var(--article-font);
     font-size: var(--text-md);
     line-height: var(--leading-relaxed, 1.6);
     text-align: left;
@@ -1584,7 +1303,6 @@
 
   .pinned-note {
     margin: 0;
-    padding-left: 0.75rem;
     font-size: var(--text-sm);
     line-height: var(--leading-relaxed, 1.6);
     color: var(--color-text-secondary);
@@ -1602,7 +1320,6 @@
     justify-content: space-between;
     gap: 0.5rem;
     margin-top: auto;
-    padding-left: 0.75rem;
   }
 
   .pinned-footer .source-link {
@@ -1615,7 +1332,6 @@
      line their sources up whatever the passage length. */
   .pinned-card .tags {
     margin-top: auto;
-    padding-left: 0.75rem;
   }
 
   .pinned-card .tags + .pinned-footer {
@@ -1624,82 +1340,13 @@
 
   /* --- The list: a card per source, a line per highlight ------------------------- */
 
-  .highlight-list {
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-  }
-
-  /* On the ground, as many columns of cards as fit, and a passage starts with a
-     few lines rather than one. */
-  :global(html.new-design) .library {
-    max-width: 1240px;
-    padding-inline: 1rem;
-  }
-
-  :global(html.new-design) .source-card,
-  :global(html.new-design) .pinned-card {
-    border-color: transparent;
-    border-radius: 14px;
-    box-shadow: var(--shadow-ground);
-  }
-
-  :global(html.new-design) .source-header {
-    border-bottom-color: transparent;
-    border-radius: 14px;
-    background: var(--color-bg);
-  }
-
-  /* A highlight looks as it does in its text: marked, in the reading font. A very long
-     one is cut until it's opened. */
-  :global(html.new-design) :is(.quote, .pinned-quote) {
-    display: -webkit-box;
-    -webkit-line-clamp: 9;
-    line-clamp: 9;
-    -webkit-box-orient: vertical;
-    padding-left: 0;
-    border-left: none;
-    font-family: var(--article-font);
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-
-  :global(html.new-design) .pinned-quote {
-    -webkit-line-clamp: 5;
-    line-clamp: 5;
-  }
-
-  :global(html.new-design) .highlight-row.open .quote {
-    display: block;
-  }
-
+  /* A highlight looks as it does in its text: marked, in the reading font. */
   mark {
-    background: none;
-    color: inherit;
-  }
-
-  :global(html.new-design) mark {
-    padding: 0.1em 0;
     background: color-mix(in srgb, #f5c518 32%, transparent);
+    color: inherit;
+    padding: 0.1em 0;
     -webkit-box-decoration-break: clone;
     box-decoration-break: clone;
-  }
-
-  :global(html.new-design) .quote-btn {
-    align-items: flex-start;
-    padding-top: 0.75rem;
-  }
-
-  :global(html.new-design) .chevron {
-    margin-top: 0.25rem;
-  }
-
-  :global(html.new-design) .row-details {
-    padding-left: 1rem;
-  }
-
-  :global(html.new-design) :is(.pinned-note, .pinned-footer, .pinned-card .tags) {
-    padding-left: 0;
   }
 
   .row-note.beside {
@@ -1707,7 +1354,7 @@
     padding: 0 2.75rem 0.75rem 1rem;
   }
 
-  /* --- The wide new design: no rail, and passages whole --------------------------- */
+  /* --- A wide window: passages whole ---------------------------------------------- */
 
   .find {
     display: flex;
@@ -1769,7 +1416,6 @@
   }
 
   .library.wide {
-    display: block;
     padding-top: 0;
   }
 
@@ -1863,8 +1509,13 @@
 
   .wide .passage .quote.cut {
     display: -webkit-box;
-    -webkit-line-clamp: 9;
-    line-clamp: 9;
+  }
+
+  .passage-quote:focus-visible,
+  .pinned-quote:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 4px;
+    border-radius: 4px;
   }
 
   .passage-quote:hover mark {
@@ -1938,9 +1589,10 @@
   }
 
   .source-card {
-    border: 1px solid var(--color-border);
-    border-radius: 0.5rem;
+    border: 1px solid transparent;
+    border-radius: 14px;
     background: var(--color-bg);
+    box-shadow: var(--shadow-ground);
   }
 
   /* Stays put while its highlights scroll, so a long card never loses its title. */
@@ -1950,9 +1602,9 @@
     top: -0.5rem;
     z-index: 1;
     padding: 0.625rem 1rem;
-    border-bottom: 1px solid var(--color-border);
-    border-radius: calc(0.5rem - 1px) calc(0.5rem - 1px) 0 0;
-    background: var(--color-bg-secondary);
+    border-bottom: 1px solid transparent;
+    border-radius: 14px;
+    background: var(--color-bg);
   }
 
   .source-title {
@@ -2013,11 +1665,11 @@
 
   .quote-btn {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     gap: 0.5rem;
     width: 100%;
     min-height: 2.75rem;
-    padding: 0.5rem 0.75rem 0.5rem 1rem;
+    padding: 0.75rem 0.75rem 0.5rem 1rem;
     border: none;
     background: none;
     color: var(--color-text);
@@ -2030,43 +1682,38 @@
     color: var(--color-text);
   }
 
+  /* A very long one is cut until it's opened. */
   .quote {
     flex: 1;
     min-width: 0;
-    padding-left: 0.75rem;
-    border-left: 3px solid color-mix(in srgb, #f5c518 70%, transparent);
+    display: -webkit-box;
+    -webkit-line-clamp: 9;
+    line-clamp: 9;
+    -webkit-box-orient: vertical;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
+    font-family: var(--article-font);
     font-size: var(--text-md);
     line-height: var(--leading-relaxed, 1.6);
   }
 
-  .highlight-row.open .quote-btn {
-    align-items: flex-start;
-    padding-top: 0.75rem;
-  }
-
   .highlight-row.open .quote {
-    white-space: normal;
-    overflow-wrap: anywhere;
+    display: block;
   }
 
-  .has-note,
   .chevron {
     display: flex;
     flex-shrink: 0;
+    margin-top: 0.25rem;
     color: var(--color-text-secondary);
   }
 
   .highlight-row.open .chevron {
-    margin-top: 0.25rem;
     transform: rotate(180deg);
   }
 
-  /* Lined up with the passage, past its gold rule. */
   .row-details {
-    padding: 0 0.75rem 0.5rem calc(1.75rem + 3px);
+    padding: 0 0.75rem 0.5rem 1rem;
   }
 
   .row-note {
@@ -2214,20 +1861,11 @@
     fill: currentColor;
   }
 
-  /* --- Below the rail breakpoint: chips instead of a rail ----------------------- */
+  /* --- A phone ------------------------------------------------------------------- */
 
   @media (--shell-mobile) {
-    .highlights-header {
-      display: none;
-    }
-
     .highlights-page {
-      padding-top: 0.5rem;
       padding-bottom: calc(var(--bottom-bar-height) + var(--safe-area-bottom) + 1rem);
-    }
-
-    :global(html.new-design) .highlights-page {
-      padding-top: 0;
     }
 
     .title-row {
@@ -2245,12 +1883,7 @@
     }
 
     .library {
-      display: block;
       padding: 0.25rem 1rem 2rem;
-    }
-
-    .rail {
-      display: none;
     }
 
     .compact-controls {

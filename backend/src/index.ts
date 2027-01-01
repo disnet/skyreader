@@ -1168,7 +1168,7 @@ async function route(
       response = await handleShelfCollections(request, env, session, ctx);
       break;
 
-    // Where a collection read along with lies on the Shelf (routes/shelf.ts)
+    // Someone else's collection on the Shelf (routes/shelf.ts)
     case url.pathname === '/api/shelf/shared':
       if (!session) return unauthorizedResponse(headers);
       response = await handleShelfShared(request, env, session);

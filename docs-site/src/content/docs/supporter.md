@@ -33,7 +33,7 @@ Current prices are on the [Supporter page](https://skyreader.app/supporter), bil
 
 ## Becoming a Supporter
 
-Choose **Become a Supporter**, in the list down the left side on a computer. On a phone, tap the name of the page you're on, at the bottom left, to open that list. (In [the new design](/getting-started/#try-the-new-design), it's in the menu at the top right.) Skyreader also links there when you reach a limit, or use something that comes with the plan. Once you've paid, the page lists what to set up first, such as your newsletter address or Obsidian.
+Open the menu at the top right of Skyreader and choose **Become a Supporter**. Skyreader also links there when you reach a limit, or use something that comes with the plan. Once you've paid, the page lists what to set up first, such as your newsletter address or Obsidian.
 
 On the free plan, saving a link to a PDF or an EPUB keeps only the link. Save it again as a Supporter to read it here.
 

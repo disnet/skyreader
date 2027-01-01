@@ -1,4 +1,4 @@
-// Going from piece to piece in the reader (the new desktop design): the page left
+// Going from piece to piece in the reader, on desktop: the page left
 // closes to its spine, and the one gone to opens out of its own, in the same
 // movement, with the rest of the row making way. The page and spines are laid out
 // where they end up straight away, and only drawn on their way there, so finding
