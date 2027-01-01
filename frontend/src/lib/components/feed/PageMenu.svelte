@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The menu after a page's name in the new desktop design: refresh, with when
+  // The menu after a page's name on desktop: refresh, with when
   // that last happened, then what can be done to this list.
   import { onMount } from 'svelte';
   import type { ComponentProps } from 'svelte';

@@ -117,22 +117,17 @@
 
   .lane-track {
     display: flex;
-    gap: 0.75rem;
+    gap: 1rem;
     overflow-x: auto;
     scroll-snap-type: x proximity;
-    scroll-padding-inline: 0.25rem;
-    padding: 0.25rem 0.25rem 0.5rem;
+    scroll-padding-inline: 0.75rem;
+    padding: 0.5rem 0.75rem 1.75rem;
     /* Hide the scrollbar — the chevrons + fades carry the affordance. */
     scrollbar-width: none;
+    margin: -0.25rem -0.5rem -1.25rem;
   }
 
-  /* Room for the shadows of what lies on the new design's ground. */
-  :global(html.new-design .lies-on-ground) .lane-track {
-    gap: 1rem;
-    margin: -0.25rem -0.5rem -1.25rem;
-    padding: 0.5rem 0.75rem 1.75rem;
-    scroll-padding-inline: 0.75rem;
-  }
+  /* Room for the shadows of what lies on the ground. */
 
   .lane-track::-webkit-scrollbar {
     display: none;

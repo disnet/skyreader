@@ -24,7 +24,7 @@ function card(key: string, image: string | null = null): LaneCardVM {
 
 function snapshot(overrides: Partial<HomeSnapshot> = {}): HomeSnapshot {
   return {
-    v: 1,
+    v: 2,
     savedAt: NOW - 1000,
     sections: [
       { id: 'highlights' },
@@ -32,7 +32,6 @@ function snapshot(overrides: Partial<HomeSnapshot> = {}): HomeSnapshot {
         id: 'recent',
         lane: {
           title: 'Recently saved',
-          icon: 'bookmark',
           action: { kind: 'link', label: 'View all in Queue', href: '/saved' },
           items: [
             toSnapshotCard(card('a', 'https://img.example.com/a.jpg')),
@@ -42,7 +41,7 @@ function snapshot(overrides: Partial<HomeSnapshot> = {}): HomeSnapshot {
       },
       {
         id: 'random',
-        lane: { title: 'Random picks', icon: 'layers', action: { kind: 'shuffle' }, items: [] },
+        lane: { title: 'Random picks', action: { kind: 'shuffle' }, items: [] },
       },
     ],
     sample: ['rk1', 'rk2'],
@@ -73,7 +72,7 @@ describe('parseHomeSnapshot', () => {
   it('reads nothing, malformed, another version or too old as none', () => {
     expect(parseHomeSnapshot(null, NOW)).toBeNull();
     expect(parseHomeSnapshot('{not json', NOW)).toBeNull();
-    expect(parseHomeSnapshot(JSON.stringify({ ...snapshot(), v: 2 }), NOW)).toBeNull();
+    expect(parseHomeSnapshot(JSON.stringify({ ...snapshot(), v: 1 }), NOW)).toBeNull();
     expect(
       parseHomeSnapshot(
         JSON.stringify(snapshot({ savedAt: NOW - HOME_SNAPSHOT_MAX_AGE_MS - 1 })),

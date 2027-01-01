@@ -48,10 +48,6 @@
     margin: 0.5rem 0 1rem;
     font-size: var(--text-md);
     line-height: var(--leading-normal);
-    color: var(--color-text-secondary);
-  }
-
-  :global(html.new-design) p {
     color: var(--ground-dim);
   }
 

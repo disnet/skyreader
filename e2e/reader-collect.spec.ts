@@ -238,20 +238,3 @@ test.describe('in the new design', () => {
     await expect(row(page).getByRole('button', { name: 'In Field notes, Tech' })).toBeVisible();
   });
 });
-
-test.describe('in the old design', () => {
-  test.use({ oldDesign: true, viewport: { width: 1440, height: 900 } });
-
-  test('l opens the same picker, and the page says nothing new', async ({
-    authedPage: page,
-    testUser,
-  }) => {
-    await open(page, testUser);
-    await expect(header(page).getByRole('button', { name: /collection/ })).toHaveCount(0);
-    await page.keyboard.press('l');
-    const done = filed(page);
-    await page.keyboard.press('Enter');
-    expect((await done).status()).toBe(200);
-    await expect(reader(page)).toBeVisible();
-  });
-});

@@ -1,7 +1,7 @@
 <script lang="ts">
   // Full-text search as an overlay over whatever page is up — mounted by
   // AppShell while `searchStore.isOpen`. A centered panel on wide screens, the
-  // whole screen on a phone, where the new design has the field at the foot, in the
+  // whole screen on a phone, where the field is at the foot, in the
   // bar's own place. A hit opens in this overlay's own reader stack, so
   // closing the reader lands back on the results, scrolled where they were.
   import { onMount } from 'svelte';
@@ -13,7 +13,6 @@
   import { searchStore } from '$lib/stores/search.svelte';
   import { itemLabelsStore } from '$lib/stores/itemLabels.svelte';
   import { mobileStore } from '$lib/stores/mediaQuery.svelte';
-  import { newDesign } from '$lib/stores/newDesign.svelte';
   import { savedSearchStore } from '$lib/stores/savedSearch.svelte';
   import { roomsStore } from '$lib/stores/rooms.svelte';
   import { shelfStore } from '$lib/stores/shelf.svelte';
@@ -30,7 +29,7 @@
   import { leaveFor } from './leave';
   import { sharedByOthers } from '$lib/components/shelf/pile';
   import { collectionPath, sharedPath } from '$lib/utils/viewNav';
-  import { PLACES, placeFor } from '$lib/utils/newDesign';
+  import { PLACES, placeFor } from '$lib/utils/places';
   import {
     canUseSearch,
     formatResultCount,
@@ -56,9 +55,9 @@
   let kinds = $derived(onDevice ? KINDS.filter((k) => k.value !== 'read') : KINDS);
   let typed = $derived(Boolean(searchStore.query.trim()));
 
-  // A phone in the new design: search takes the bar's place, and the page it's over
+  // On a phone, search takes the bar's place, and the page it's over
   // is one round button beside the field.
-  let atFoot = $derived(newDesign.on && mobileStore.isMobile);
+  let atFoot = $derived(mobileStore.isMobile);
   let under = $derived(PLACES.find((p) => p.place === placeFor(page.url)));
   const keyboard = useKeyboardInset(() => atFoot);
 
@@ -73,7 +72,7 @@
   // The collections with these words in their name, which neither search looks through.
   let collections = $derived.by(() => {
     const words = searchStore.query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    if (!newDesign.on || words.length === 0 || searchStore.kind) return [];
+    if (words.length === 0 || searchStore.kind) return [];
     return [
       ...shelfStore.collections.map((c) => ({ name: c.name, href: collectionPath(c.id) })),
       ...sharedByOthers(roomsStore.rooms, shelfStore.collections).map((r) => ({
@@ -278,7 +277,7 @@
       </div>
     {/if}
 
-    {#if typed || searchStore.kind || !newDesign.on}
+    {#if typed || searchStore.kind}
       <div class="kinds" role="radiogroup" aria-label="Search in">
         {#each kinds as k (k.label)}
           <button
@@ -298,14 +297,12 @@
       {#if searchStore.error && typed}
         <p class="status">{searchStore.error}</p>
       {:else if !typed}
-        {#if newDesign.on}
-          <LookAround
-            onsearch={(query) => {
-              searchStore.setQuery(query);
-              searchStore.submit();
-            }}
-          />
-        {/if}
+        <LookAround
+          onsearch={(query) => {
+            searchStore.setQuery(query);
+            searchStore.submit();
+          }}
+        />
         {@render reach()}
         {#if !onDevice}
           <div class="hint">
@@ -828,7 +825,7 @@
     border-color: var(--color-primary);
   }
 
-  /* A phone in the new design: the page's name at the top as on any other, and the
+  /* A phone: the page's name at the top as on any other, and the
      field at the foot where the bar was (MobileBottomBar, whose sizes these are). */
   .at-foot .panel {
     background: var(--ground);

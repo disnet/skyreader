@@ -1,10 +1,10 @@
 // The app shell's breakpoint, in one place for both CSS and JS.
 //
-// Two layouts: the framed desktop shell (navigation rail, toolbar strip, content
-// card) and the phone layout (no rail, a bottom bar that slides away on scroll,
+// Two layouts: the framed desktop shell (the places across the top,
+// pages on the ground) and the phone layout (a bottom bar that slides away on scroll,
 // window scrolling). Which one you get is not only a matter of width. A mouse
 // driven window between 851px and 1000px — a desktop PWA, a half-screen window,
-// a laptop at 150% scaling — has room for the rail and has no use for a bar
+// a laptop at 150% scaling — has room for the frame and has no use for a bar
 // built for thumbs, so it gets the frame. A touch screen keeps the phone layout
 // up to 1000px, as it always has.
 //

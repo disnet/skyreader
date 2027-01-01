@@ -1,4 +1,4 @@
-// Where the reader's page lies on the ground (the new desktop design): the page,
+// Where the reader's page lies on the ground, on desktop: the page,
 // room beside it for notes, and a spine for each other piece on the Desk on the side
 // it stands, all centred together. Pixels.
 

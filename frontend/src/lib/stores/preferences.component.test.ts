@@ -96,18 +96,3 @@ describe('page-turn swipe', () => {
     expect((await freshPreferences()).pageTurnSwipe).toBe('horizontal');
   });
 });
-
-describe('the new design', () => {
-  const store = (prefs: object) => localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs));
-
-  it('is the old design, until a reader turns the new one on', async () => {
-    expect((await freshPreferences()).newDesign).toBe(false);
-    // What every save wrote on staging while the new design was the default.
-    store({ oldDesign: false });
-    const preferences = await freshPreferences();
-    expect(preferences.newDesign).toBe(false);
-
-    preferences.setNewDesign(true);
-    expect((await freshPreferences()).newDesign).toBe(true);
-  });
-});

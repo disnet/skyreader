@@ -26,10 +26,7 @@ test.afterEach(() => Promise.all(SITES.map((_, i) => cleanupFeedItems(feed(i))))
 
 async function openFeeds(page: Page, feedsBySite: boolean) {
   await page.addInitScript((bySite) => {
-    localStorage.setItem(
-      'skyreader-preferences',
-      JSON.stringify({ feedsBySite: bySite, newDesign: true })
-    );
+    localStorage.setItem('skyreader-preferences', JSON.stringify({ feedsBySite: bySite }));
   }, feedsBySite);
   await page.goto('/feeds');
 }

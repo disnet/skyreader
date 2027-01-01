@@ -63,7 +63,7 @@
    *
    * A modal that outlives a navigation leaves the reader on the new page with a
    * dialog still covering it, and these are rendered by the persistent shell
-   * (the sidebar owns the add-feed modal), so nothing unmounts them on the way
+   * (AppShell owns the add-feed modal), so nothing unmounts them on the way
    * out. In-app links reach modals inside shared children — LimitNotice's route
    * to /supporter, UnifyNotice's two feeds, the re-login prompt — so each one
    * would otherwise have to remember to close its host. Every modal that

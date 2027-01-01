@@ -258,14 +258,3 @@ test('in Highlights, j and k go from passage to passage, and Enter opens the art
   await page.keyboard.press('Enter');
   await expect(readerTitle(page)).toHaveText('First Piece');
 });
-
-test.describe('the old design', () => {
-  test.use({ oldDesign: true });
-  test('has none of them on the Shelf', async ({ authedPage: page, testUser }) => {
-    await seedPieces(testUser);
-    await page.goto('/shelf');
-    await expect(page.locator('.shelf-card')).toHaveCount(3);
-    await page.keyboard.press('j');
-    await expect(focused(page)).toHaveCount(0);
-  });
-});

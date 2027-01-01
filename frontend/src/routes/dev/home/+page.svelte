@@ -214,13 +214,12 @@
   </Case>
 
   <Case name="Continue reading — progress spines" width="{width}px">
-    <HomeLane title="Continue reading" icon="clock" items={continueItems} onOpen={noop} />
+    <HomeLane title="Continue reading" items={continueItems} onOpen={noop} />
   </Case>
 
   <Case name="From your saved — shuffle action, mixed thumbnails" width="{width}px">
     <HomeLane
       title="From your saved"
-      icon="layers"
       items={savedItems}
       action={{ kind: 'button', label: 'Shuffle', icon: 'refresh-cw', onClick: noop }}
       onOpen={noop}
@@ -230,7 +229,6 @@
   <Case name="Recently saved — view-all link" width="{width}px">
     <HomeLane
       title="Recently saved"
-      icon="bookmark"
       items={recentItems}
       action={{ kind: 'link', label: 'View all', href: '/saved' }}
       onOpen={noop}
@@ -240,7 +238,6 @@
   <Case name="Saved channel lane — filter icon, /saved?view= link" width="{width}px">
     <HomeLane
       title="Saved Long Reads"
-      icon="filter"
       items={recentItems}
       action={{ kind: 'link', label: 'View all', href: '/saved?view=demo-uuid' }}
       onOpen={noop}
@@ -248,11 +245,11 @@
   </Case>
 
   <Case name="Few items — no overflow, no chevrons" width="{width}px">
-    <HomeLane title="Continue reading" icon="clock" items={fewItems} onOpen={noop} />
+    <HomeLane title="Continue reading" items={fewItems} onOpen={noop} />
   </Case>
 
   <Case name="Loading skeleton" width="{width}px">
-    <HomeLane title="Continue reading" icon="clock" items={[]} loading onOpen={noop} />
+    <HomeLane title="Continue reading" items={[]} loading onOpen={noop} />
   </Case>
 
   <Case name="Empty state (no saves yet)" width="{width}px">

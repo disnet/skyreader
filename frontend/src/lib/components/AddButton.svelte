@@ -1,8 +1,8 @@
 <script lang="ts">
   import Icon from '$lib/components/Icon.svelte';
-  import { sidebarStore } from '$lib/stores/sidebar.svelte';
+  import { dialogsStore } from '$lib/stores/dialogs.svelte';
 
-  // The "+" that opens the Add modal (add/AddModal.svelte), which the sidebar
+  // The "+" that opens the Add modal (add/AddModal.svelte), which AppShell
   // renders once for the whole app. The keyboard shortcut ("a") opens the same.
 </script>
 
@@ -10,10 +10,10 @@
   class="add-trigger"
   onclick={(e) => {
     e.stopPropagation();
-    sidebarStore.openAddModal();
+    dialogsStore.openAddModal();
   }}
   aria-haspopup="dialog"
-  aria-expanded={sidebarStore.addModalView !== null}
+  aria-expanded={dialogsStore.addModalView !== null}
   aria-label="Add"
   title="Add (a)"
 >

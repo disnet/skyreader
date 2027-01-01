@@ -308,23 +308,6 @@ test.describe('Shared collections', () => {
       }
     });
   });
-
-  test.describe('in the old design', () => {
-    test.use({ oldDesign: true });
-    test('is among the collections, and its page is the same', async ({
-      authedPage: page,
-      testUser,
-    }) => {
-      await stubSharedWorld(page, testUser.did);
-      await page.goto('/shelf');
-      const nav = page.getByRole('navigation', { name: 'Collections' });
-      await nav.getByRole('button', { name: /Tools for Thought/ }).click({ timeout: 15_000 });
-      await expect(page.getByRole('heading', { name: 'Tools for Thought' })).toBeVisible();
-      await menu(page, 'Tools for Thought').click();
-      await page.getByRole('menuitem', { name: 'Take off my Shelf' }).click();
-      await expect(nav.getByRole('button', { name: /Tools for Thought/ })).toHaveCount(0);
-    });
-  });
 });
 
 const OWN = (user: TestUser) => `at://${user.did}/network.cosmik.collection/3shareown0001`;

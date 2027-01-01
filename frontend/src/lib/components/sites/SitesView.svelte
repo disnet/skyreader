@@ -22,6 +22,7 @@
 </script>
 
 <script lang="ts">
+  import { mobileStore } from '$lib/stores/mediaQuery.svelte';
   // Feeds by site: the page is made of the sites the reader follows, each with
   // its latest few posts and as much room as they give it, so one that posts
   // all day takes no more of it than one that posts once a month. An option
@@ -39,8 +40,7 @@
   import { feedsVisitStore } from '$lib/stores/feedsVisit.svelte';
   import { packCards } from '$lib/actions/pack-cards';
   import { itemLabelsStore } from '$lib/stores/itemLabels.svelte';
-  import { newDesign } from '$lib/stores/newDesign.svelte';
-  import { sidebarStore } from '$lib/stores/sidebar.svelte';
+  import { dialogsStore } from '$lib/stores/dialogs.svelte';
   import { sitesStore } from '$lib/stores/sites.svelte';
   import { subscriptionsStore } from '$lib/stores/subscriptions.svelte';
   import { toastStore, type ToastAction } from '$lib/stores/toast.svelte';
@@ -401,8 +401,7 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
-  class="sites"
-  class:lies-on-ground={newDesign.on}
+  class="sites lies-on-ground"
   class:hidden-behind-reader={reader.isOpen}
   bind:this={pageEl}
   onfocusin={keepPlace}
@@ -425,7 +424,7 @@
     <EmptyState
       title="Nothing here yet"
       description="The latest from each site you follow stands here."
-      onAction={() => sidebarStore.openAddFeedModal()}
+      onAction={() => dialogsStore.openAddFeedModal()}
       actionText="Add a site"
     />
   {:else}
@@ -442,7 +441,7 @@
             >
           </div>
           <SiteNames {sites} {now} {actions} />
-          <button type="button" class="quiet add" onclick={() => sidebarStore.openAddFeedModal()}
+          <button type="button" class="quiet add" onclick={() => dialogsStore.openAddFeedModal()}
             >Add a site</button
           >
         </div>
@@ -475,7 +474,7 @@
 </div>
 
 {#snippet arrange()}
-  {#if !newDesign.active}
+  {#if mobileStore.isMobile}
     <button type="button" class="quiet" bind:this={foldButton} onclick={() => void fold(true)}
       >Arrange sites</button
     >
@@ -534,7 +533,7 @@
   }
 
   /* The blue that reads on the ground itself. */
-  :global(html.new-design) .page > :not(.arranging) .quiet {
+  .page > :not(.arranging) .quiet {
     color: var(--color-primary-dark);
   }
 
@@ -543,11 +542,6 @@
   }
 
   .arranging {
-    display: contents;
-  }
-
-  /* On the ground, a sheet of its own. */
-  :global(html.new-design) .arranging {
     display: flex;
     flex-direction: column;
     gap: 0.625rem;
@@ -559,6 +553,8 @@
     background: var(--color-bg);
     box-shadow: var(--shadow-ground);
   }
+
+  /* On the ground, a sheet of its own. */
 
   .add {
     align-self: flex-start;

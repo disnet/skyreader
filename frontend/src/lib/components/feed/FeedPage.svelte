@@ -12,7 +12,6 @@
   import { myLinkblogStore } from '$lib/stores/myLinkblog.svelte';
   import { preferences } from '$lib/stores/preferences.svelte';
   import { shellToolbar } from '$lib/actions/shell-toolbar';
-  import { newDesign } from '$lib/stores/newDesign.svelte';
   import { feedViewStore } from '$lib/stores/feedView.svelte';
   import { librarySelection } from '$lib/stores/librarySelection.svelte';
   import { savedSearchStore } from '$lib/stores/savedSearch.svelte';
@@ -52,11 +51,9 @@
   import MobileFilterSheet from '$lib/components/feed/MobileFilterSheet.svelte';
   import PullToRefresh from '$lib/components/PullToRefresh.svelte';
   import BottomSheet from '$lib/components/common/BottomSheet.svelte';
-  import NotificationList from '$lib/components/NotificationList.svelte';
-  import { notificationsStore } from '$lib/stores/notifications.svelte';
   import { useScrollDirection } from '$lib/hooks/useScrollDirection.svelte';
   import { mobileStore } from '$lib/stores/mediaQuery.svelte';
-  import { sidebarStore } from '$lib/stores/sidebar.svelte';
+  import { dialogsStore } from '$lib/stores/dialogs.svelte';
   import { sitesStore } from '$lib/stores/sites.svelte';
   import { toastStore } from '$lib/stores/toast.svelte';
   import { syncStore } from '$lib/stores/sync.svelte';
@@ -66,7 +63,6 @@
   import { goto } from '$app/navigation';
   import { channelPath, FEEDS_PATH } from '$lib/utils/viewNav';
   import LinkblogIntro from '$lib/components/feed/LinkblogIntro.svelte';
-  import LibraryIntro from '$lib/components/library/LibraryIntro.svelte';
   import QueueControls from '$lib/components/library/QueueControls.svelte';
   import SavedFromBanner from '$lib/components/library/SavedFromBanner.svelte';
   import LinkblogListView from '$lib/components/feed/LinkblogListView.svelte';
@@ -82,7 +78,6 @@
   const scrollDirection = useScrollDirection();
   let feedSwitcherOpen = $state(false);
   let filterSheetOpen = $state(false);
-  let notifSheetOpen = $state(false);
   let readerOpen = $state(false);
   let filterSheetInitialTab = $state<'filters' | 'channel'>('filters');
   let editingChannelId = $state<number | null>(null);
@@ -110,8 +105,6 @@
   function scrollToTop() {
     appScrollTo({ top: 0, behavior: 'smooth' });
   }
-
-  let hasActiveFilters = $derived(feedViewStore.hasActiveFilters);
 
   // Profile for sharer filter title
   let sharerProfile = $state<BlueskyProfile | null>(null);
@@ -172,8 +165,8 @@
   // Canonicalize a linkblog deep link. "Open in Skyreader" on a public linkblog
   // points at /?feed=<publicationUri> (or /?feed=<did>) — a stable, cross-user
   // identifier the page can emit without knowing the visitor's local DB. Once
-  // subscriptions hydrate, swap it for the numeric subscription id so the sidebar
-  // highlights and subsequent in-app navigation match every other feed link.
+  // subscriptions hydrate, swap it for the numeric subscription id so the tabs
+  // and subsequent in-app navigation match every other feed link.
   $effect(() => {
     if (mode === 'linkblog') return;
     const feed = $page.url.searchParams.get('feed');
@@ -258,9 +251,9 @@
     }
   }
 
-  // Feeds in the new design has no list at its side: channels and sources are tabs over it,
+  // Feeds has no list at its side: channels and sources are tabs over it,
   // or in the sheet a phone's page name opens.
-  let showTabs = $derived(newDesign.active && mode === 'feed');
+  let showTabs = $derived(!mobileStore.isMobile && mode === 'feed');
 
   // Edit modal state
   let editingSubscription = $state<Subscription | null>(null);
@@ -833,10 +826,9 @@
       ? 'var(--bottom-bar-height)'
       : '0px'}
   >
-    {#if !readerOpen && !(newDesign.on && isSavedView)}
+    {#if !readerOpen && !isSavedView}
       <FeedPageHeader
         title={pageTitle}
-        feedId={feedViewStore.feedFilter ? parseInt(feedViewStore.feedFilter) : undefined}
         {layout}
         canShowSites={sitesScope !== null}
         lastRefreshAt={appManager.lastRefreshAt}
@@ -856,7 +848,7 @@
           !feedViewStore.savedFilter &&
           !feedViewStore.sharerFilter &&
           !feedViewStore.followingFilter}
-        onEditChannel={(id) => sidebarStore.openChannelModal(id)}
+        onEditChannel={(id) => dialogsStore.openChannelModal(id)}
       />
     {/if}
 
@@ -865,28 +857,21 @@
         <LinkblogIntro />
       {/if}
       {#if isSavedView && !readerOpen}
-        {#if newDesign.on}
-          <!-- A channel of saves is one of Feeds' channels; the Queue is a place. -->
-          {#if feedViewStore.isSavedChannel && !mobileStore.isMobile}
-            <div use:shellToolbar>
-              <FeedTabs title={pageTitle} onEditSource={handleEditFeed} onRemoveSource={removeFeed}>
-                {@render queueTools()}
-              </FeedTabs>
-            </div>
-          {:else}
-            <div class="lies-on-ground">
-              <PageTitle
-                title={pageTitle}
-                choices={queueChoices}
-                onopen={feedViewStore.isSavedChannel ? openSwitcher : undefined}
-                >{@render queueTools()}</PageTitle
-              >
-            </div>
-          {/if}
+        <!-- A channel of saves is one of Feeds' channels; the Queue is a place. -->
+        {#if feedViewStore.isSavedChannel && !mobileStore.isMobile}
+          <div use:shellToolbar>
+            <FeedTabs title={pageTitle} onEditSource={handleEditFeed} onRemoveSource={removeFeed}>
+              {@render queueTools()}
+            </FeedTabs>
+          </div>
         {:else}
-          <div class="library-intro-row">
-            <LibraryIntro mode="queue" />
-            <QueueControls />
+          <div class="lies-on-ground">
+            <PageTitle
+              title={pageTitle}
+              choices={queueChoices}
+              onopen={feedViewStore.isSavedChannel ? openSwitcher : undefined}
+              >{@render queueTools()}</PageTitle
+            >
           </div>
         {/if}
         <SavedFromBanner />
@@ -971,7 +956,7 @@
                 : () =>
                     mobileStore.isMobile
                       ? handleEditChannel(channelId)
-                      : sidebarStore.openChannelModal(channelId)}
+                      : dialogsStore.openChannelModal(channelId)}
             />
           {:else if feedViewStore.viewFilter}
             {@const channel = feedViewStore.activeFilteredView}
@@ -985,7 +970,7 @@
                 onAction={() =>
                   mobileStore.isMobile
                     ? handleEditChannel(channelId)
-                    : sidebarStore.openChannelModal(channelId)}
+                    : dialogsStore.openChannelModal(channelId)}
                 actionText="Edit channel"
               />
             {:else}
@@ -1033,8 +1018,8 @@
             {/if}
           {:else if subscriptionsStore.subscriptions.length === 0}
             <LibraryEmptyState
-              onAddFeed={() => sidebarStore.openAddFeedModal()}
-              onAddHandle={() => sidebarStore.openAddHandleModal()}
+              onAddFeed={() => dialogsStore.openAddFeedModal()}
+              onAddHandle={() => dialogsStore.openAddHandleModal()}
             />
           {:else if feedViewStore.showOnlyUnread}
             <EmptyState title="No unread articles" description="You're all caught up!" />
@@ -1073,46 +1058,21 @@
     {#if mobileStore.isMobile && !readerOpen}
       <MobileBottomBar
         controlsVisible={scrollDirection.controlsVisible}
-        currentTitle={pageTitle}
         onScrollToTop={scrollToTop}
-        onOpenFeedSwitcher={openSwitcher}
-        onOpenNotifications={() => {
-          notifSheetOpen = true;
-          // Load the enriched list; the badge already polled the source list. Items
-          // stay highlighted while the sheet is open, then mark seen on close.
-          void notificationsStore.load();
-        }}
-        onOpenFilterSheet={openOptions}
-        {hasActiveFilters}
-        onOpenSearch={isSavedView ? () => savedSearchStore.openSearch() : undefined}
-        searchActive={savedSearchStore.active}
       />
 
       <BottomSheet
         open={feedSwitcherOpen}
         onclose={() => (feedSwitcherOpen = false)}
-        title={newDesign.on ? 'Feeds' : 'Switch Feed'}
+        title="Feeds"
         keepMounted
       >
         <MobileFeedSwitcher
           open={feedSwitcherOpen}
           onclose={() => (feedSwitcherOpen = false)}
-          currentTitle={pageTitle}
-          onlyFeeds={newDesign.on}
           onEditChannel={handleEditChannel}
           onCreateChannel={handleCreateChannel}
         />
-      </BottomSheet>
-
-      <BottomSheet
-        open={notifSheetOpen}
-        onclose={() => {
-          notifSheetOpen = false;
-          void notificationsStore.markAllSeen();
-        }}
-        title="Notifications"
-      >
-        <NotificationList onItemClick={() => (notifSheetOpen = false)} />
       </BottomSheet>
 
       <BottomSheet
@@ -1164,31 +1124,14 @@
   }
 
   /* Sites on the ground stand beside each other. */
-  :global(html.new-design) .feed-page-body.by-site {
+  .feed-page-body.by-site {
     max-width: 1440px;
   }
 
   /* The Queue shares the Shelf's wider column (ShelfPage's .shelf-body), so the
      Queue | Shelf switch stays put when you flip between them. */
   .feed-page-body.library {
-    max-width: 1040px;
-  }
-
-  :global(html.new-design) .feed-page-body.library {
     max-width: 1240px;
-  }
-
-  /* The Library switch and the Queue's controls share one row, inset like the
-     cards (1rem): the switch on the left, QueueControls' one menu on the right. */
-  .library-intro-row {
-    container: library-row / inline-size;
-    display: flex;
-    /* If it still can't fit (the smallest phones), the controls drop to their
-       own line rather than run off the edge. */
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.5rem 1rem 0.75rem;
   }
 
   .search-saved {
@@ -1211,29 +1154,10 @@
     margin-bottom: 0;
   }
 
-  .library-intro-row > :global(.library-intro) {
-    padding: 0;
-  }
-
-  .library-intro-row > :global(.queue-controls) {
-    flex: 1;
-    flex-wrap: nowrap;
-    margin-bottom: 0;
-  }
-
   /* Phones: the menu names just the view, since the sort word is what pushed it
      off the edge. The sort is one tap away in it. 24rem of row is a 26rem
      viewport less the row's padding, the same width LibraryIntro tightens its
      tabs at, so the two change together. */
-  @container library-row (max-width: 24rem) {
-    .library-intro-row :global(.queue-controls .dot),
-    .library-intro-row :global(.queue-controls .order) {
-      display: none;
-    }
-    .library-intro-row :global(.queue-controls .trigger) {
-      padding-inline: 0.5rem;
-    }
-  }
 
   /* Breathing room below the sticky divider so the first card — especially when
      highlighted — doesn't sit flush against the line. (Desktop only; the mobile
@@ -1246,12 +1170,8 @@
 
   @media (--shell-mobile) {
     .feed-page {
-      padding-top: 0.5rem;
-      padding-bottom: calc(var(--bottom-bar-height) + var(--safe-area-bottom) + 1rem);
-    }
-
-    :global(html.new-design) .feed-page {
       padding-top: 0;
+      padding-bottom: calc(var(--bottom-bar-height) + var(--safe-area-bottom) + 1rem);
     }
   }
 </style>

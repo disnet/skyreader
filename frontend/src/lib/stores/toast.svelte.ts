@@ -1,4 +1,4 @@
-import type { Place } from '$lib/utils/newDesign';
+import type { Place } from '$lib/utils/places';
 
 type ToastState = 'pending' | 'success' | 'error';
 
@@ -19,7 +19,7 @@ interface Toast {
   message: string;
   state: ToastState;
   action?: ToastAction;
-  /** The place it's about, which it hangs from in the new design. */
+  /** The place it's about, which it hangs from. */
   place?: Place;
 }
 

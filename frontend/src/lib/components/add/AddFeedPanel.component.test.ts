@@ -30,7 +30,6 @@ vi.mock('$lib/stores/subscriptions.svelte', () => ({
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$lib/stores/articles.svelte', () => ({ articlesStore: { savedGuids: new Set() } }));
 vi.mock('$lib/stores/social.svelte', () => ({ socialStore: { loadFeed: vi.fn() } }));
-vi.mock('$lib/stores/sidebar.svelte', () => ({ sidebarStore: { closeMobile: vi.fn() } }));
 vi.mock('$lib/stores/sync.svelte', () => ({ syncStore: { isOnline: true } }));
 vi.mock('$lib/stores/auth.svelte', () => ({ auth: { isAuthenticated: true } }));
 vi.mock('$lib/services/feedFetcher', () => ({

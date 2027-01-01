@@ -94,43 +94,34 @@ test('pieces go on the Desk and switch in place; Back still closes the reader', 
   await expect(panel).toBeVisible();
 });
 
-test.describe('in the old design', () => {
-  test.use({ oldDesign: true });
+test('` flips between the last two pieces', async ({ authedPage: page, testUser }) => {
+  await seedPieces(testUser);
+  await page.goto('/saved');
+  const title = page.locator('.reader-overlay .reader-title');
 
-  test('` flips between the last two pieces', async ({ authedPage: page, testUser }) => {
-    await seedPieces(testUser);
-    await page.goto('/saved');
-    const title = page.locator('.reader-overlay .reader-title');
+  await openFromQueue(page, PIECES[0].title);
+  // Read partway in, so there's a place to come back to.
+  const para = (n: number) =>
+    page.locator('.reader-overlay .reader-body p', { hasText: `Paragraph ${n} of` }).first();
+  for (let i = 0; i < 20; i++) await page.keyboard.press('j');
+  await expect(para(20)).toBeInViewport();
+  await page.keyboard.press('Escape');
+  await openFromQueue(page, PIECES[1].title);
 
-    await openFromQueue(page, PIECES[0].title);
-    // Read partway in, so there's a place to come back to.
-    const para = (n: number) =>
-      page.locator('.reader-overlay .reader-body p', { hasText: `Paragraph ${n} of` }).first();
-    for (let i = 0; i < 20; i++) await page.keyboard.press('j');
-    await expect(para(20)).toBeInViewport();
-    await page.keyboard.press('Escape');
-    await openFromQueue(page, PIECES[1].title);
+  await page.keyboard.press('`');
+  await expect(title).toHaveText(PIECES[0].title);
+  // It opens where it was left.
+  await expect(para(20)).toBeInViewport();
+  await expect(para(0)).not.toBeInViewport();
+  await page.keyboard.press('`');
+  await expect(title).toHaveText(PIECES[1].title);
+  await expect(para(0)).toBeInViewport();
+  await page.keyboard.press('`');
+  await expect(title).toHaveText(PIECES[0].title);
 
-    // Nothing on the Desk, yet the panel offers the piece open before this one.
-    await page.locator('.reader-header').getByRole('button', { name: /^Desk/ }).click();
-    await expect(page.getByRole('dialog', { name: 'Desk' })).toContainText('Last open');
-    await page.keyboard.press('Escape');
-
-    await page.keyboard.press('`');
-    await expect(title).toHaveText(PIECES[0].title);
-    // It opens where it was left.
-    await expect(para(20)).toBeInViewport();
-    await expect(para(0)).not.toBeInViewport();
-    await page.keyboard.press('`');
-    await expect(title).toHaveText(PIECES[1].title);
-    await expect(para(0)).toBeInViewport();
-    await page.keyboard.press('`');
-    await expect(title).toHaveText(PIECES[0].title);
-
-    // Still one level deep.
-    await page.goBack();
-    await expect(page.locator('.reader-overlay')).toHaveCount(0);
-  });
+  // Still one level deep.
+  await page.goBack();
+  await expect(page.locator('.reader-overlay')).toHaveCount(0);
 });
 
 test('scrolling right after flipping back is kept for the next flip', async ({
@@ -179,45 +170,41 @@ test('scrolling right after flipping back is kept for the next flip', async ({
   ).toBeInViewport();
 });
 
-test.describe('in the old design', () => {
-  test.use({ oldDesign: true });
-
-  test('` back to the piece underneath goes back to it, not over it', async ({
-    authedPage: page,
-    testUser,
-  }) => {
-    const source = { url: 'https://essays.example/source', title: 'The Source Essay' };
-    await seedSavedArticle(testUser, {
-      ...source,
-      domain: 'essays.example',
-      contentType: 'article',
-      content:
-        '<p>It points to <a href="https://notes.example/linked">a linked note</a>.</p>' +
-        Array.from({ length: 6 }, (_, n) => `<p>Paragraph ${n} of the source.</p>`).join(''),
-      wordCount: 600,
-    });
-    await seedSavedArticle(testUser, {
-      url: 'https://notes.example/linked',
-      title: 'A Linked Note',
-      domain: 'notes.example',
-      savedFromUrl: source.url,
-      savedFromTitle: source.title,
-    });
-    await page.goto('/saved');
-    await openFromQueue(page, source.title);
-    const reader = page.locator('.reader-overlay');
-    await reader
-      .locator('.saved-from-here')
-      .getByRole('link', { name: /A Linked Note/ })
-      .click();
-    await expect(reader.locator('.reader-title')).toHaveText('A Linked Note');
-
-    await page.keyboard.press('`');
-    await expect(reader.locator('.reader-title')).toHaveText(source.title);
-    // One level again: Back closes.
-    await page.goBack();
-    await expect(reader).toHaveCount(0);
+test('` back to the piece underneath goes back to it, not over it', async ({
+  authedPage: page,
+  testUser,
+}) => {
+  const source = { url: 'https://essays.example/source', title: 'The Source Essay' };
+  await seedSavedArticle(testUser, {
+    ...source,
+    domain: 'essays.example',
+    contentType: 'article',
+    content:
+      '<p>It points to <a href="https://notes.example/linked">a linked note</a>.</p>' +
+      Array.from({ length: 6 }, (_, n) => `<p>Paragraph ${n} of the source.</p>`).join(''),
+    wordCount: 600,
   });
+  await seedSavedArticle(testUser, {
+    url: 'https://notes.example/linked',
+    title: 'A Linked Note',
+    domain: 'notes.example',
+    savedFromUrl: source.url,
+    savedFromTitle: source.title,
+  });
+  await page.goto('/saved');
+  await openFromQueue(page, source.title);
+  const reader = page.locator('.reader-overlay');
+  await reader
+    .locator('.saved-from-here')
+    .getByRole('link', { name: /A Linked Note/ })
+    .click();
+  await expect(reader.locator('.reader-title')).toHaveText('A Linked Note');
+
+  await page.keyboard.press('`');
+  await expect(reader.locator('.reader-title')).toHaveText(source.title);
+  // One level again: Back closes.
+  await page.goBack();
+  await expect(reader).toHaveCount(0);
 });
 
 test.describe('on a phone', () => {

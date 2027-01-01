@@ -16,17 +16,15 @@ export const HOME_PASSAGES = 3;
 /**
  * One shared read of "what does today's review deck hold?".
  *
- * The sidebar, the mobile switcher, the nav dropdown and the Home card all ask
- * the same question, and each would otherwise walk the whole highlight corpus on
- * its own. Deriving it once here keeps every entry point showing the same number
- * and pays for the scan once.
+ * Home, the Highlights page and the deck itself all ask the same question, and
+ * each would otherwise walk the whole highlight corpus on its own. Deriving it
+ * once here keeps them showing the same number and pays for the scan once.
  */
 function createHighlightReviewStore() {
   // The deck is scoped to the local calendar day, but a `$derived` recomputes
   // only when something it read changes, and the wall clock is not something it
   // read. Left as-is, an installed PWA open across midnight would keep showing
-  // yesterday's count in the sidebar, the dropdown, the switcher and the Home
-  // card until a highlight happened to change.
+  // yesterday's count until a highlight happened to change.
   //
   // So the day is state, and midnight is an invalidation like any other.
   let dayStart = $state(startOfLocalDay(new Date()));
@@ -86,7 +84,7 @@ function createHighlightReviewStore() {
       .cards
   );
 
-  // Passages for the new design's Home: the ones the deck would deal first, ones
+  // Passages for Home: the ones the deck would deal first, ones
   // seen today included, so there are always some. Once the reader asks for
   // another they all stay put but the one it replaces.
   let revisitable = $derived(

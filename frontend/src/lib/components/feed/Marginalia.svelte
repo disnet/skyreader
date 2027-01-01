@@ -29,7 +29,7 @@
    *   a book's can. Other readers' notes (Margin community highlights) sit in
    *   the left margin in pencil — or, where the left margin is too narrow to
    *   write in, as bare brackets that open the community popover. On the ground
-   *   (the new desktop design) the rest of the Desk stands there, so notes go in
+   *   (on desktop) the rest of the Desk stands there, so notes go in
    *   the right margin among your own.
    * - `margin` in paged reading: the rails hang beside the page window and
    *   carry only the page in view. A two-column spread writes each column's

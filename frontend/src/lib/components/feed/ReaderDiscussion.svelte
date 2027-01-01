@@ -8,7 +8,7 @@
   import { linkPostContentStore } from '$lib/stores/linkPostContent.svelte';
   import { shareComposerStore } from '$lib/stores/shareComposer.svelte';
   import { shareDraftsStore } from '$lib/stores/shareDrafts.svelte';
-  import { sidebarStore } from '$lib/stores/sidebar.svelte';
+  import { dialogsStore } from '$lib/stores/dialogs.svelte';
   import { subscriptionsStore } from '$lib/stores/subscriptions.svelte';
   import { savesStore } from '$lib/stores/saves.svelte';
   import { integrationSaveStore } from '$lib/stores/integrationSave.svelte';
@@ -363,7 +363,7 @@
         onSelectFilter={atmosphere.setFilter}
         onRetry={atmosphere.retry}
         onCreateInLane={createInLane}
-        onOpenAuthor={(did) => sidebarStore.openAddFeedModalForDid(did)}
+        onOpenAuthor={(did) => dialogsStore.openAddFeedModalForDid(did)}
         onSaveConnection={auth.user ? toggleSavedLink : undefined}
         onCreateConnection={auth.user && itemUrl ? createConnection : undefined}
         isConnectionSaved={(url) => savesStore.isSaved(url)}

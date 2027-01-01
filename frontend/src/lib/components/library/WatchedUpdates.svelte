@@ -8,7 +8,6 @@
   import { savedItemDisplayKey } from '$lib/utils/dailyMagazine';
   import { tick } from 'svelte';
   import Icon from '$lib/components/Icon.svelte';
-  import { newDesign } from '$lib/stores/newDesign.svelte';
   import HomeLane from '$lib/components/feed/HomeLane.svelte';
   import type { LaneCardVM } from '$lib/components/feed/homeLane';
   import { getFaviconUrl } from '$lib/utils/favicon';
@@ -95,8 +94,6 @@
       onpointerenter={() => onHover?.(save)}
       onfocusin={() => onHover?.(save)}
     >
-      {#if !newDesign.on}{@render title(vm, save)}{/if}
-
       <ul class="events">
         {#each events as event, i (i)}
           <li class="event">
@@ -115,7 +112,7 @@
       </ul>
 
       <!-- The news first, then whose it is, as a card on the ground reads. -->
-      {#if newDesign.on}{@render title(vm, save)}{/if}
+      {@render title(vm, save)}
       <span class="meta">
         <span class="meta-text">
           {#if shelfByline(save)}<span class="site">{shelfByline(save)}</span><span
@@ -141,7 +138,6 @@
 
 <HomeLane
   title="Updates on what you're watching"
-  icon="bell"
   {items}
   card={tile}
   resetOnChange={false}
@@ -156,14 +152,18 @@
   .tile {
     display: flex;
     flex-direction: column;
-    gap: 0.5rem;
+    gap: 0.25rem;
     width: 19rem;
     flex-shrink: 0;
-    padding: 0.75rem 0.875rem 0.6rem;
-    border: 1px solid var(--color-border);
-    border-radius: 12px;
+    padding: 1rem;
+    border: 0;
     color: var(--color-text);
     scroll-snap-align: start;
+    min-height: 17rem;
+    box-sizing: border-box;
+    border-radius: 14px;
+    background: var(--color-bg);
+    box-shadow: var(--shadow-ground);
   }
 
   @media (max-width: 640px) {
@@ -194,6 +194,8 @@
     align-items: flex-start;
     gap: 0.4rem;
     min-width: 0;
+    margin-top: auto;
+    padding-top: 0.75rem;
   }
 
   .favicon {
@@ -202,6 +204,7 @@
     flex-shrink: 0;
     margin-top: 0.2rem;
     border-radius: 3px;
+    display: none;
   }
 
   .save-title {
@@ -227,7 +230,7 @@
   .events {
     display: flex;
     flex-direction: column;
-    gap: 0.4rem;
+    gap: 0.75rem;
     margin: 0;
     padding: 0;
     list-style: none;
@@ -236,25 +239,30 @@
   .event {
     display: flex;
     align-items: flex-start;
-    gap: 0.45rem;
+    gap: 0.625rem;
     min-width: 0;
-    font-size: var(--text-sm);
+    font-size: var(--text-md);
     line-height: var(--leading-snug);
   }
 
   .event-icon {
-    display: inline-flex;
+    display: grid;
     flex-shrink: 0;
-    margin-top: 0.125rem;
+    margin-top: -0.25rem;
     color: var(--color-text-secondary);
+    place-items: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    border-radius: 50%;
+    background: var(--color-bg-secondary);
   }
 
   .event-line {
     min-width: 0;
     overflow-wrap: anywhere;
     display: -webkit-box;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
     -webkit-box-orient: vertical;
     overflow: hidden;
   }
@@ -274,8 +282,8 @@
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    margin-top: auto;
-    font-size: var(--text-xs);
+    margin-top: 0;
+    font-size: var(--text-sm);
     color: var(--color-text-secondary);
   }
 
@@ -307,56 +315,5 @@
   .seen:hover {
     background: var(--color-bg-secondary);
     color: var(--color-text);
-  }
-
-  /* On the new design's ground: a card like the Queue's, the news where a
-     picture would be. No heavier than the rules above it. */
-  :global(html.new-design .lies-on-ground) .tile {
-    min-height: 17rem;
-    box-sizing: border-box;
-    gap: 0.25rem;
-    padding: 1rem;
-    border: 0;
-    border-radius: 14px;
-    background: var(--color-bg);
-    box-shadow: var(--shadow-ground);
-  }
-
-  :global(html.new-design .lies-on-ground) .save {
-    margin-top: auto;
-    padding-top: 0.75rem;
-  }
-
-  :global(html.new-design .lies-on-ground) .favicon {
-    display: none;
-  }
-
-  :global(html.new-design .lies-on-ground) .meta {
-    margin-top: 0;
-    font-size: var(--text-sm);
-  }
-
-  :global(html.new-design .lies-on-ground) .events {
-    gap: 0.75rem;
-  }
-
-  :global(html.new-design .lies-on-ground) .event {
-    gap: 0.625rem;
-    font-size: var(--text-md);
-  }
-
-  :global(html.new-design .lies-on-ground) .event-icon {
-    display: grid;
-    place-items: center;
-    width: 1.75rem;
-    height: 1.75rem;
-    margin-top: -0.25rem;
-    border-radius: 50%;
-    background: var(--color-bg-secondary);
-  }
-
-  :global(html.new-design .lies-on-ground) .event-line {
-    -webkit-line-clamp: 3;
-    line-clamp: 3;
   }
 </style>

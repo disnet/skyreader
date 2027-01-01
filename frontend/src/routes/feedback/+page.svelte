@@ -1,7 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import StaticPageChrome from '$lib/components/feed/StaticPageChrome.svelte';
-  import { newDesign } from '$lib/stores/newDesign.svelte';
   import {
     api,
     ScopeUpgradeError,
@@ -543,7 +542,7 @@
   </article>
 {/snippet}
 
-<div class="feedback-page static-page" class:lies-on-ground={newDesign.on && auth.isAuthenticated}>
+<div class="feedback-page static-page" class:lies-on-ground={auth.isAuthenticated}>
   <section class="intro">
     <p>
       Ideas, bugs, and suggestions for Skyreader. Feedback lives on Skyreader's public <a
@@ -740,8 +739,7 @@
     <!-- The same two choices, twice: tracks while there is room to lay them out
          flat, and the compact selects the Home toolbar and the magazine rail
          use once there isn't. Which one shows is a container query on the
-         reading column, not on the viewport — the sidebar takes its width out
-         of the window, and only the column knows that. Exactly one is ever
+         reading column, not on the viewport. Exactly one is ever
          displayed, so only one reaches the a11y tree. -->
     <div class="controls">
       <div class="chip-controls">
@@ -856,8 +854,7 @@
     margin: 0 auto;
     padding: 3.5rem 1rem 4rem;
     /* The query context for the controls swap: this column is what the chips
-       have to fit into, and it is narrower than the window by whatever the
-       sidebar is taking. */
+       have to fit into. */
     container-type: inline-size;
   }
   .intro {
@@ -1494,8 +1491,7 @@
   }
   /* Below this the chip rows start wrapping into a ragged block, so the three
      choices collapse into the compact selects instead. Measured on the reading
-     column, so a narrow window and a wide window with the sidebar out both get
-     the version that fits. */
+     column. */
   @container (max-width: 560px) {
     .chip-controls {
       display: none;

@@ -2,23 +2,18 @@ import { test as base, type Page } from '@playwright/test';
 import { seedTestUser, cleanupTestData, type TestUser } from './seed';
 
 interface TestFixtures {
-  /** What readers get until they turn on "Use the new design" in Settings. Tests
-   *  have the new design unless they say `test.use({ oldDesign: true })`. */
-  oldDesign: boolean;
   testUser: TestUser;
   authedPage: Page;
 }
 
 export const test = base.extend<TestFixtures>({
-  oldDesign: [false, { option: true }],
-
   testUser: async ({}, use) => {
     const user = await seedTestUser();
     await use(user);
     await cleanupTestData(user);
   },
 
-  authedPage: async ({ context, testUser, oldDesign }, use) => {
+  authedPage: async ({ context, testUser }, use) => {
     // Set the session cookie so the backend recognizes us
     await context.addCookies([
       {
@@ -38,7 +33,7 @@ export const test = base.extend<TestFixtures>({
 
     // Set the auth localStorage so the frontend renders the main app (not WelcomePage)
     await page.evaluate(
-      ({ handle, did, oldDesign }) => {
+      ({ handle, did }) => {
         localStorage.setItem(
           'skyreader-auth',
           JSON.stringify({
@@ -55,12 +50,9 @@ export const test = base.extend<TestFixtures>({
             },
           })
         );
-        localStorage.setItem(
-          'skyreader-preferences',
-          JSON.stringify({ feedsBySite: false, newDesign: !oldDesign })
-        );
+        localStorage.setItem('skyreader-preferences', JSON.stringify({ feedsBySite: false }));
       },
-      { handle: testUser.handle, did: testUser.did, oldDesign }
+      { handle: testUser.handle, did: testUser.did }
     );
 
     // Reload to pick up the localStorage auth state

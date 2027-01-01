@@ -20,7 +20,7 @@
   import { itemLabelsStore } from '$lib/stores/itemLabels.svelte';
   import { linkblogStore } from '$lib/stores/linkblog.svelte';
   import { preferences } from '$lib/stores/preferences.svelte';
-  import { newDesign } from '$lib/stores/newDesign.svelte';
+  import { mobileStore } from '$lib/stores/mediaQuery.svelte';
   import { useReaderStack } from '$lib/hooks/useReaderStack.svelte';
   import { useFeedsVisit } from '$lib/hooks/useFeedsVisit.svelte';
   import { toggleSavedItemSave } from '$lib/utils/readerSave';
@@ -102,18 +102,18 @@
     return marker === null ? '' : `Last visit · ${formatRelativeTime(marker)}`;
   });
 
-  // Only while something shows it: the line and the sidebar's dot are for counts off,
-  // the new design's dot for both.
-  useFeedsVisit(() => isFeedsHome(page.url) && (!preferences.showUnreadCounts || newDesign.on));
+  // Only while something shows it: the line is for counts off, the dot on
+  // Feeds for both.
+  useFeedsVisit(() => isFeedsHome(page.url));
 
   // The fullscreen reader as a navigation stack (shared with the saved list), so
   // a curated Collection piece opens on top of the edition and Back returns to it.
   let readerOpen = false;
   const reader = useReaderStack({
     onReaderChange: (open) => {
-      // In the new desktop design, the list stands beside the page it opened.
+      // On desktop, the list stands beside the page it opened.
       // Not again for a link opened over that page: the reader may have closed it.
-      if (open && !readerOpen && newDesign.active) besideStore.open('feeds');
+      if (open && !readerOpen && !mobileStore.isMobile) besideStore.open('feeds');
       readerOpen = open;
       onReaderChange?.(open);
     },
@@ -169,7 +169,7 @@
 
   async function collapseAndReanchor(index: number, collapse: () => void) {
     // Against the pane's top edge, not the window's: on desktop the scroll
-    // viewport starts below the toolbar strip and the card border, so a card
+    // viewport is the pane, not the window, so a card
     // that has scrolled off the visible top still reports a small positive
     // `top`. Measuring against 0 would call it "still in view", skip the
     // re-anchor, and strand the reader far down the feed — the exact thing the
@@ -195,7 +195,7 @@
     if (!el) return;
 
     // A quarter of the way down the *scroll viewport*, which on desktop is the
-    // framed content card — inset from the window by the toolbar strip.
+    // pane under the places.
     const rect = el.getBoundingClientRect();
     const viewport = appViewportRect();
     const offset = rect.top - (viewport.top + viewport.height / 4);

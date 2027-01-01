@@ -46,7 +46,7 @@ function createAppManager() {
   let isInitialized = $derived(phase === 'ready' || phase === 'refreshing');
   let isHydrating = $derived(phase === 'hydrating');
   let isRefreshing = $derived(phase === 'refreshing');
-  // What the refresh indicators (progress bar, mobile rail) show: the refresh
+  // What the refresh indicators (progress bar, pull to refresh) show: the refresh
   // itself, or the saves' article text, which downloads in the background
   // after the refresh settles (a first login's can take a while). Not
   // `isRefreshing`, which also gates the refresh button and the skeletons.

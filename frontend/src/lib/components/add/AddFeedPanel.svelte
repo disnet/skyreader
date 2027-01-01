@@ -2,7 +2,6 @@
   import { onDestroy, onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import { subscriptionsStore } from '$lib/stores/subscriptions.svelte';
-  import { sidebarStore } from '$lib/stores/sidebar.svelte';
   import { addWebFeed, addPublication } from '$lib/services/addSource';
   import { api } from '$lib/services/api';
   import { syncStore } from '$lib/stores/sync.svelte';
@@ -171,7 +170,6 @@
     }
     handleClose();
     goto(`/feeds?feed=${id}`);
-    sidebarStore.closeMobile();
   }
 
   // Ask before a feed that looks private goes on a public feed list. Answered
@@ -246,7 +244,6 @@
       const id = unifyKeptFeedId;
       handleClose();
       if (id != null) goto(`/feeds?feed=${id}`);
-      sidebarStore.closeMobile();
     }
   }
 

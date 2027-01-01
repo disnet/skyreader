@@ -1,9 +1,11 @@
+import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { cleanupFeedItems, seedFeedItems, seedSubscription } from './seed';
 
-// The mobile switcher and the collapsed card are the two surfaces the view-switch
-// speed work touched. Both changes are invisible when they work and invisible
-// when they break, so pin the behavior they're allowed to keep:
+// What a phone's Feeds opens from its name and the collapsed card are the two
+// surfaces the view-switch speed work touched. Both changes are invisible when
+// they work and invisible when they break, so pin the behavior they're allowed
+// to keep:
 //  - the sheet stays mounted between opens (and must be inert while hidden),
 //  - selecting a row navigates even though `goto` now runs a frame after close,
 //  - a collapsed card's body is no longer sanitized eagerly, so the expand
@@ -12,6 +14,10 @@ test.use({ viewport: { width: 393, height: 727 }, hasTouch: true });
 
 const FEED_URL = 'https://example.com/mobile-switcher.xml';
 const FEED_TITLE = 'Switcher Feed';
+
+/** The page's name is the button: "Feeds", or the channel or source it shows. */
+const openSwitcher = (page: Page) =>
+  page.getByRole('heading', { level: 1 }).getByRole('button').click();
 
 function longBody() {
   return Array.from(
@@ -22,9 +28,6 @@ function longBody() {
 }
 
 test.describe('Mobile switcher', () => {
-  // The bar and sheet it opens, which the new design does without.
-  test.use({ oldDesign: true });
-
   test.afterEach(async () => {
     await cleanupFeedItems(FEED_URL);
   });
@@ -53,27 +56,26 @@ test.describe('Mobile switcher', () => {
     );
   });
 
-  test('selecting Library navigates and marks the row active', async ({ authedPage }) => {
+  test('selecting a source navigates and marks its row active', async ({ authedPage }) => {
     await authedPage.goto('/feeds');
     await expect(authedPage.getByText('Switcher Article One', { exact: true })).toBeVisible({
       timeout: 15_000,
     });
 
-    await authedPage.getByRole('button', { name: 'Switch feed' }).click();
-
-    const savedRow = authedPage.locator('.feed-switcher .nav-item', {
-      has: authedPage.locator('.item-label', { hasText: /^Library$/ }),
+    await openSwitcher(authedPage);
+    await authedPage.locator('.feed-switcher button.section-toggle').click();
+    const row = authedPage.locator('.feed-switcher .nav-item', {
+      has: authedPage.locator('.item-label', { hasText: FEED_TITLE }),
     });
-    await expect(savedRow).toBeVisible({ timeout: 5_000 });
-    await savedRow.click();
+    await row.click();
 
     // `goto` is deferred a frame behind the sheet dismissal, so the navigation
     // still has to land — this is the assertion that the deferral didn't drop it.
-    await expect(authedPage).toHaveURL(/\/saved/, { timeout: 10_000 });
+    await expect(authedPage).toHaveURL(/feed=\d+/, { timeout: 10_000 });
 
-    // Reopening shows Library as the active row.
-    await authedPage.getByRole('button', { name: 'Switch feed' }).click();
-    await expect(savedRow).toHaveClass(/active/, { timeout: 5_000 });
+    // Reopening shows it as the active row.
+    await openSwitcher(authedPage);
+    await expect(row).toHaveClass(/active/, { timeout: 5_000 });
   });
 
   test('keeps the sheet mounted between opens, and inert while closed', async ({ authedPage }) => {
@@ -85,7 +87,7 @@ test.describe('Mobile switcher', () => {
     const portal = authedPage.locator('.bottom-sheet-portal');
     await expect(portal).toHaveCount(0);
 
-    await authedPage.getByRole('button', { name: 'Switch feed' }).click();
+    await openSwitcher(authedPage);
     await expect(portal).toHaveClass(/shown/, { timeout: 5_000 });
     await expect(authedPage.locator('.feed-switcher')).toBeVisible();
 
@@ -100,7 +102,7 @@ test.describe('Mobile switcher', () => {
     expect(await portal.evaluate((el) => (el as HTMLElement).inert)).toBe(true);
     await expect(authedPage.locator('.feed-switcher .search-input')).not.toBeFocused();
 
-    await authedPage.getByRole('button', { name: 'Switch feed' }).click();
+    await openSwitcher(authedPage);
     await expect(portal).toHaveClass(/shown/, { timeout: 5_000 });
     expect(await portal.evaluate((el) => (el as HTMLElement).inert)).toBe(false);
   });
@@ -111,13 +113,13 @@ test.describe('Mobile switcher', () => {
       timeout: 15_000,
     });
 
-    await authedPage.getByRole('button', { name: 'Switch feed' }).click();
+    await openSwitcher(authedPage);
     const search = authedPage.locator('.feed-switcher .search-input');
     await search.fill('switcher');
     await expect(search).toHaveValue('switcher');
 
     await authedPage.locator('.bottom-sheet-portal .backdrop').click({ force: true });
-    await authedPage.getByRole('button', { name: 'Switch feed' }).click();
+    await openSwitcher(authedPage);
     await expect(search).toHaveValue('');
   });
 
@@ -132,7 +134,7 @@ test.describe('Mobile switcher', () => {
       timeout: 15_000,
     });
 
-    await authedPage.getByRole('button', { name: 'Switch feed' }).click();
+    await openSwitcher(authedPage);
 
     // Source rows render as `button.nav-item` (the `.nav-item-row` variant is
     // only for rows carrying an add/edit affordance).
@@ -155,7 +157,7 @@ test.describe('Mobile switcher', () => {
     await expect(sourceRow).toHaveCount(1);
 
     // Reopened: the same tree, not a rebuilt one.
-    await authedPage.getByRole('button', { name: 'Switch feed' }).click();
+    await openSwitcher(authedPage);
     await expect(sourceRow).toBeVisible({ timeout: 5_000 });
   });
 });

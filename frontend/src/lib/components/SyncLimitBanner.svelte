@@ -2,7 +2,6 @@
   // What the last sync had to say, shown at the top of the app shell so it
   // outlives the screen that started the sync. See stores/syncNotices.
   import { syncNoticesStore } from '$lib/stores/syncNotices.svelte';
-  import { newDesign } from '$lib/stores/newDesign.svelte';
   import { noticesKind } from '$lib/utils/limitCopy';
   import Icon from '$lib/components/Icon.svelte';
   import LimitNotice from '$lib/components/LimitNotice.svelte';
@@ -11,7 +10,7 @@
 </script>
 
 {#if !syncNoticesStore.isEmpty}
-  <div class="sync-banner" class:on-ground={newDesign.on} role="status">
+  <div class="sync-banner on-ground" role="status">
     <div class="sync-banner-body">
       <!-- One notice however many limits: they have the same ways out. -->
       {#if notices.length > 0}
@@ -40,40 +39,30 @@
 {/if}
 
 <style>
-  /* In the old design it sits in the shell's flow above the frame, like the
-     scope-upgrade banner. Flat: it pushes the app down rather than floating
-     over it, so it earns no shadow. */
+  /* A card on the ground, over the page and under the bar. It scrolls away with
+     the page. */
   .sync-banner {
     display: flex;
     align-items: flex-start;
     gap: 1rem;
-    padding: 0.75rem 1rem;
-    border-bottom: 1px solid var(--color-border);
-    background: var(--color-bg);
-  }
-
-  /* In the new design it's a card on the ground, over the page and under the bar,
-     and scrolls away with the page. */
-  .sync-banner.on-ground {
     box-sizing: border-box;
     width: 100%;
     max-width: 720px;
     margin: 0 auto 0.5rem;
     padding: 0.875rem 0.625rem 0.875rem 1rem;
-    border: 0;
     border-radius: 12px;
     background: var(--ground-card);
   }
 
   /* Clear of the buttons at the top right. */
   @media (--shell-mobile) {
-    .sync-banner.on-ground {
+    .sync-banner {
       width: auto;
       margin: 4.25rem 0.75rem 0.75rem;
     }
 
     /* Under a page's name, which is level with those buttons. */
-    :global(.shell-toolbar:not(:empty)) + .sync-banner.on-ground {
+    :global(.shell-toolbar:not(:empty)) + .sync-banner {
       margin-top: 0.5rem;
     }
   }

@@ -5,7 +5,6 @@ import {
   computeSyncOperations,
   sortByPosition,
   planReorder,
-  moveChannel,
   type RemoteChannel,
 } from './channelSync';
 import type { FilteredView } from '$lib/types';
@@ -244,19 +243,5 @@ describe('planReorder', () => {
       { uuid: 'b', position: 2 },
       { uuid: 'c', position: 3 },
     ]);
-  });
-});
-
-describe('moveChannel', () => {
-  it('swaps a channel with its neighbour', () => {
-    expect(moveChannel(['a', 'b', 'c'], 'b', -1)).toEqual(['b', 'a', 'c']);
-    expect(moveChannel(['a', 'b', 'c'], 'b', 1)).toEqual(['a', 'c', 'b']);
-  });
-
-  it('returns the same order at an end or for an unknown channel', () => {
-    const order = ['a', 'b'];
-    expect(moveChannel(order, 'a', -1)).toBe(order);
-    expect(moveChannel(order, 'b', 1)).toBe(order);
-    expect(moveChannel(order, 'x', 1)).toBe(order);
   });
 });

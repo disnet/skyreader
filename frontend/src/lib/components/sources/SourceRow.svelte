@@ -8,7 +8,7 @@
 
 <script lang="ts">
   import Icon from '$lib/components/Icon.svelte';
-  import FeedErrorPopover from '$lib/components/sidebar/FeedErrorPopover.svelte';
+  import FeedErrorPopover from '$lib/components/sources/FeedErrorPopover.svelte';
   import type { ErrorDetails } from '$lib/stores/feedStatus.svelte';
   import { safeHref } from '$lib/utils/sanitize';
 

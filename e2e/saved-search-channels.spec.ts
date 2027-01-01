@@ -16,7 +16,7 @@ test.beforeEach(({ authedPage }) => authedPage.goto('/feeds'));
 
 // Saved searches: a channel with a query shows what the server matched for it
 // (GET /api/channels/:uuid/items), with the matched words marked, and counts its
-// unread matches in the sidebar. The matcher (the Percolator) runs only when a
+// unread matches in Feeds. The matcher (the Percolator) runs only when a
 // channel save kicks it, so the first test seeds matches as it would have
 // written them, and the editor test lets the kick do the look back.
 // See docs/plans/SAVED_SEARCH_CHANNELS.md.

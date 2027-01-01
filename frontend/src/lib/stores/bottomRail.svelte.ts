@@ -1,17 +1,6 @@
 /**
- * Who is showing refresh state at the bottom edge right now.
- *
- * Below the mobile breakpoint the app-wide RefreshProgressBar stands down,
- * because a bottom bar's own rail already carries the sweep at the edge the
- * thumb and eye are on, and two indicators for one refresh is one too many.
- * But a bottom bar is not always there: it slides away on scroll-down, and the
- * reader surfaces render a different bar entirely. A blanket stand-down leaves
- * mobile with no indicator at all in those gaps.
- *
- * So bars claim the job while they are actually on screen and release it when
- * they slide away or unmount, and the top bar takes it back in between. The
- * reader's bar claims unconditionally: a refresh behind an open article is not
- * the reader's business, so nothing should show there either way.
+ * Whether the app-wide RefreshProgressBar stands down on a phone. The reader's bar
+ * claims it: a refresh behind an open article is not the reader's business.
  *
  * A count rather than a flag, so two bars overlapping mid-transition can't have
  * one's release cancel the other's claim.
@@ -32,7 +21,7 @@ function createBottomRailStore() {
     });
 
   return {
-    /** True while some bottom bar is carrying (or deliberately swallowing) refresh state. */
+    /** True while some bottom bar is swallowing refresh state. */
     get claimed() {
       return claims > 0;
     },
