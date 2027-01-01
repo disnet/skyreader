@@ -9,7 +9,7 @@ import {
 } from './seed';
 
 /**
- * The new desktop design: a bar of places across the top, and no rail.
+ * The new desktop design: a bar of places across the top.
  */
 async function setPreferences(page: Page, more: Record<string, unknown>) {
   await page.addInitScript((more) => {
@@ -23,26 +23,10 @@ const places = (page: Page) => page.getByRole('navigation', { name: 'Places' });
 test.describe('new desktop design', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test('turns off in Settings, and stays off', async ({ authedPage: page }) => {
-    await page.goto('/settings/reading');
-    await expect(places(page)).toBeVisible();
-    await expect(page.locator('.sidebar')).toBeHidden();
-
-    await page.getByRole('checkbox', { name: 'Use the new design' }).click();
-    await expect(page.locator('.sidebar')).toBeVisible();
-    await expect(places(page)).toHaveCount(0);
-
-    await page.reload();
-    await expect(page.locator('.sidebar')).toBeVisible();
-    await expect(places(page)).toHaveCount(0);
-  });
-
-  test('the bar goes to each place, and no place has a rail', async ({ authedPage: page }) => {
+  test('the bar goes to each place', async ({ authedPage: page }) => {
     await page.goto('/home');
     const bar = places(page);
-    const rail = page.locator('.sidebar');
     await expect(bar.getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
-    await expect(rail).toBeHidden();
 
     for (const [name, path] of [
       ['Queue', '/saved'],
@@ -51,16 +35,14 @@ test.describe('new desktop design', () => {
       await bar.getByRole('link', { name }).click();
       await expect(page).toHaveURL(new RegExp(`${path}$`));
       await expect(bar.getByRole('link', { name })).toHaveAttribute('aria-current', 'page');
-      await expect(rail).toBeHidden();
     }
 
     await bar.getByRole('link', { name: 'Feeds' }).click();
     await expect(page).toHaveURL(/\/feeds$/);
     await expect(page.getByRole('link', { name: 'All sources' })).toBeVisible();
-    await expect(rail).toBeHidden();
   });
 
-  test('each page opens with its name, and there is no switcher', async ({ authedPage: page }) => {
+  test('each page opens with its name', async ({ authedPage: page }) => {
     for (const [path, name] of [
       ['/feeds', 'Feeds'],
       ['/saved', 'Queue'],
@@ -74,12 +56,9 @@ test.describe('new desktop design', () => {
     await page.context().setOffline(true);
     await expect(page.locator('.page-title')).toContainText('Offline');
     await page.context().setOffline(false);
-    await page.keyboard.press('g');
-    await expect(page.getByPlaceholder('Quick switch...')).toHaveCount(0);
-    await expect(page.locator('.nav-dropdown')).toHaveCount(0);
   });
 
-  test('what else the sidebar held is a click away', async ({ authedPage: page }) => {
+  test("what isn't a place is a click away", async ({ authedPage: page }) => {
     await page.goto('/home');
 
     const account = page.getByRole('button', { name: 'Account and more' });
@@ -108,7 +87,7 @@ test.describe('new desktop design', () => {
     await expect(page).toHaveURL(/\/discover$/);
     await expect(menu).toHaveCount(0);
 
-    // The dialogs the rail hosts still open with no rail on the page.
+    // The dialogs the shell hosts open from any page.
     await page.getByRole('button', { name: 'Add', exact: true }).click();
     await expect(page.getByRole('dialog')).toBeVisible();
   });

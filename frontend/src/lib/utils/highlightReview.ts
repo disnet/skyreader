@@ -258,20 +258,6 @@ export function deckUntouched(progress: DeckProgress): boolean {
   return !progress.interacted && progress.index === 0;
 }
 
-/**
- * Name the articles a deck draws from: "A", "A and B", "A, B and C", then
- * "A, B and 3 more". The overflow only kicks in past `max + 1`, because "and 1
- * more" costs the same room as the title it's hiding.
- */
-export function describeHighlightSources(titles: string[], max = 2): string {
-  if (titles.length === 0) return '';
-  if (titles.length === 1) return titles[0];
-  if (titles.length <= max + 1) {
-    return `${titles.slice(0, -1).join(', ')} and ${titles[titles.length - 1]}`;
-  }
-  return `${titles.slice(0, max).join(', ')} and ${titles.length - max} more`;
-}
-
 /** Cheap status probe for entry points that only need "is there a deck?". */
 export function highlightDeckStatus(
   entries: HighlightEntry[],

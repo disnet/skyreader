@@ -30,7 +30,7 @@
   });
 
   // The authenticated app shell is code-split: it (and its heavy dependency graph —
-  // the IndexedDB data layer, feed stores, Sidebar, @mention polling) is fetched
+  // the IndexedDB data layer, feed stores, @mention polling) is fetched
   // dynamically, only once the user is authenticated. A logged-out visitor downloads
   // just this layout plus the landing page, not the whole app.
   let AppShell = $state<Component<{ children: Snippet }> | null>(null);

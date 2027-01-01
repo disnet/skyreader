@@ -12,7 +12,6 @@
 
 <script lang="ts">
   import { isSavesChannel } from '$lib/utils/savesChannel';
-  import { shellToolbar } from '$lib/actions/shell-toolbar';
   import { appScrollTo } from '$lib/utils/appScroll';
   import {
     buildHighlightSourceLookups,
@@ -44,36 +43,27 @@
     type SnapshotSection,
   } from '$lib/utils/homeSnapshot';
   import { keepCardImages } from '$lib/services/cardImages';
-  import NavigationDropdown from '$lib/components/NavigationDropdown.svelte';
   import EmptyState from '$lib/components/EmptyState.svelte';
   import LibraryEmptyState from '$lib/components/LibraryEmptyState.svelte';
   import ReaderPages from '$lib/components/feed/ReaderPages.svelte';
   import SavedReader from '$lib/components/feed/SavedReader.svelte';
   import MobileBottomBar from '$lib/components/feed/MobileBottomBar.svelte';
-  import MobileFeedSwitcher from '$lib/components/feed/MobileFeedSwitcher.svelte';
-  import { perfBegin, PERF_SHEET_OPEN } from '$lib/utils/perfMarks';
-  import BottomSheet from '$lib/components/common/BottomSheet.svelte';
-  import NotificationList from '$lib/components/NotificationList.svelte';
   import HomeLane from '$lib/components/feed/HomeLane.svelte';
   import HomeDesk, { type DeskPiece } from '$lib/components/feed/HomeDesk.svelte';
   import NewConnections from '$lib/components/library/NewConnections.svelte';
   import WatchedUpdates from '$lib/components/library/WatchedUpdates.svelte';
-  import BackAgain from '$lib/components/library/BackAgain.svelte';
   import HomeLookBack, { type Passage } from '$lib/components/feed/HomeLookBack.svelte';
   import { resurfaceStore } from '$lib/stores/resurface.svelte';
   import { dueFirst, formatAskedWhen, type ResurfaceProps } from '$lib/utils/resurface';
   import MagazineRail from '$lib/components/feed/MagazineRail.svelte';
-  import HighlightReviewCard from '$lib/components/feed/HighlightReviewCard.svelte';
   import HomeCustomizeDialog from '$lib/components/feed/HomeCustomizeDialog.svelte';
   import HomeFirstRun from '$lib/components/feed/HomeFirstRun.svelte';
   import HomeWelcome from '$lib/components/feed/HomeWelcome.svelte';
-  import SaveLinkPanel from '$lib/components/add/SaveLinkPanel.svelte';
   import { WELCOME_KEY, welcomeArticle } from '$lib/content/welcome';
   import HomeFollowsStart from '$lib/components/feed/HomeFollowsStart.svelte';
   import HomeFollowsAsk from '$lib/components/feed/HomeFollowsAsk.svelte';
   import HomeSiteSuggestions from '$lib/components/feed/HomeSiteSuggestions.svelte';
   import Icon from '$lib/components/Icon.svelte';
-  import type { IconName } from '$lib/components/Icon.svelte';
   import { auth } from '$lib/stores/auth.svelte';
   import {
     channelSectionId,
@@ -97,7 +87,6 @@
   import { savesStore } from '$lib/stores/saves.svelte';
   import { deskHighlights, deskItem, deskPlaceIn } from '$lib/services/deskPageText';
   import { deskEntryForSave, deskProgress, deskStore, isPutAway } from '$lib/stores/desk.svelte';
-  import { newDesign } from '$lib/stores/newDesign.svelte';
   import { fetchReaderDocument } from '$lib/utils/readerLink';
   import { fetchCollectionDoc } from '$lib/utils/collectionPiece';
   import { toastStore } from '$lib/stores/toast.svelte';
@@ -121,8 +110,7 @@
   import { itemLabelsStore } from '$lib/stores/itemLabels.svelte';
   import { filteredViewsStore } from '$lib/stores/filteredViews.svelte';
   import { viewTitleStore } from '$lib/stores/viewTitle.svelte';
-  import { sidebarStore } from '$lib/stores/sidebar.svelte';
-  import { notificationsStore } from '$lib/stores/notifications.svelte';
+  import { dialogsStore } from '$lib/stores/dialogs.svelte';
   import { mobileStore } from '$lib/stores/mediaQuery.svelte';
   import { useHighlightPiece } from '$lib/hooks/useHighlightPiece.svelte';
   import { usePieceKeys } from '$lib/hooks/usePieceKeys.svelte';
@@ -163,7 +151,6 @@
   } from '$lib/stores/feedView.svelte';
   import type { FilteredView, FollowLink, RoomItem, SavedItem, SortOrder } from '$lib/types';
 
-  const CONTINUE_CAP = 12;
   const RANDOM_CAP = 12;
   const RECENT_CAP = 12;
   const SHELF_CAP = 12;
@@ -300,7 +287,7 @@
   });
   // From your highlights: a few passages, and where they're from.
   let passages = $derived.by((): Passage[] => {
-    const entries = newDesign.on ? highlightReviewStore.passages : [];
+    const entries = highlightReviewStore.passages;
     if (entries.length === 0) return [];
     const lookups = buildHighlightSourceLookups(
       articlesStore.allArticles,
@@ -360,28 +347,14 @@
 
   let backAgainItems = $derived(backAgainEntries.map((e) => toVM(e.save, null)));
 
-  // Continue reading: only items actually started in the reader and not yet
-  // finished — newest activity first. A bare `read` label (marked-read from a
-  // feed list, never opened) has no scroll progress and doesn't qualify.
-  // Archived saves are left out: archiving says "done with this for now", so
-  // it shouldn't keep surfacing here (the Shelf's own lane still shows it).
-  let continueEnriched = $derived.by(() =>
-    enriched
-      .filter((e) => isInProgress(readFraction(e.activity)))
-      .sort((a, b) => (b.activity!.lastActivityAt ?? 0) - (a.activity!.lastActivityAt ?? 0))
-      .slice(0, CONTINUE_CAP)
-  );
-  // What the top of the page shows already: the Desk, in the new desktop design.
+  // What the top of the page shows already: the Desk.
   let shownAbove = $derived(
     new Set(
-      newDesign.on
-        ? deskStore.entries.flatMap((e) =>
-            e.progressKeys.flatMap((k) => savesStore.find(k)?.rkey ?? [])
-          )
-        : continueEnriched.map((e) => e.s.rkey)
+      deskStore.entries.flatMap((e) =>
+        e.progressKeys.flatMap((k) => savesStore.find(k)?.rkey ?? [])
+      )
     )
   );
-  let continueItems = $derived(continueEnriched.map((e) => toVM(e.s, e.activity)));
 
   // Recently saved: the same rule the Saved list's default sort applies —
   // newest by savedAt, not whatever order the store's last load left behind
@@ -750,7 +723,7 @@
         metaLabel: minutes ? `${formatReadTime(minutes)} read` : null,
         progress: null,
         read: itemLabelsStore.isRead(pick.key),
-        opening: newDesign.on ? laneOpening(a.summary, a.title) : undefined,
+        opening: laneOpening(a.summary, a.title),
       };
     }
     const d = pick.item;
@@ -768,7 +741,7 @@
       metaLabel: minutes ? `${formatReadTime(minutes)} read` : null,
       progress: null,
       read: itemLabelsStore.isSocialRead(pick.key),
-      opening: newDesign.on ? laneOpening(d.description || d.textContent, d.title) : undefined,
+      opening: laneOpening(d.description || d.textContent, d.title),
     };
   }
   let followedItems = $derived(followedPicks.map(followedVM));
@@ -816,8 +789,7 @@
   // channels), as opposed to the follows lane, which a new account can have on
   // day one.
   let hasLibraryLane = $derived(
-    (!newDesign.on && continueItems.length > 0) ||
-      backAgainEntries.length > 0 ||
+    backAgainEntries.length > 0 ||
       randomItems.length > 0 ||
       recentItems.length > 0 ||
       shelfItems.length > 0 ||
@@ -842,10 +814,8 @@
     (savesStore.loading && savesStore.articles.length === 0) || (!libraryKnown && !hasAnyLane)
   );
 
-  // What's on the Desk, for the new design (see "The Desk at the top").
-  let deskEntries = $derived(
-    newDesign.on ? deskStore.entries.filter((entry) => !isPutAway(entry)) : []
-  );
+  // What's on the Desk (see "The Desk at the top").
+  let deskEntries = $derived(deskStore.entries.filter((entry) => !isPutAway(entry)));
 
   // First run: an account with no sources and nothing in its library. Home then
   // leads with what the reader's follows are sharing and how to bring in what
@@ -861,7 +831,7 @@
   );
 
   /** Whether the page goes without its date and greeting, straight to the Desk. */
-  let unsaid = $derived(newDesign.active && !isFirstRun);
+  let unsaid = $derived(!mobileStore.isMobile && !isFirstRun);
 
   // A reader with a library but no timeline permission gets the follows ask in
   // the lane's own slot, so an account from before the feature meets it on Home.
@@ -886,16 +856,13 @@
   // rest of what they have. Skyreader's own suggestions (magazine, follows, random picks, the
   // Shelf) and collections that aren't pinned are off until added (utils/homeLayout.ts's isSectionOnByDefault) and
   // wait under "Show more"; their place here is where they land once added.
-  // The new design has its Desk (HomeDesk) for Continue reading, and looks back
-  // before the lanes (HomeLookBack).
+  // What's half read is on the Desk (HomeDesk), and looking back comes before the
+  // lanes (HomeLookBack).
   let builtInSections = $derived.by((): HomeSectionOption[] => [
     { id: HOME_SECTION.welcome, label: 'Welcome tour', icon: 'book-open' },
-    ...(newDesign.on
-      ? LOOK_BACK
-      : [{ id: HOME_SECTION.continue, label: 'Continue reading', icon: 'clock' as const }]),
+    ...LOOK_BACK,
     { id: HOME_SECTION.recent, label: 'Recently saved', icon: 'inbox' },
     { id: HOME_SECTION.followed, label: 'New from what you follow', icon: 'rss' },
-    ...(newDesign.on ? [] : [LOOK_BACK[0]]),
     ...(auth.isAuthenticated
       ? [
           { id: HOME_SECTION.connections, label: 'New connections', icon: 'semble' as const },
@@ -906,15 +873,6 @@
           },
         ]
       : []),
-    ...(newDesign.on
-      ? []
-      : [
-          {
-            id: HOME_SECTION.highlights,
-            label: 'Revisit your highlights',
-            icon: 'highlighter' as const,
-          },
-        ]),
     { id: HOME_SECTION.magazine, label: 'Daily magazine', icon: 'newspaper' },
     ...(auth.isAuthenticated
       ? [
@@ -987,12 +945,8 @@
         return true;
       case HOME_SECTION.magazine:
         return magazineStore.magazines.length > 0 || savesStore.articles.length > 0;
-      // What HighlightReviewCard itself waits for.
       case HOME_SECTION.highlights:
-        if (newDesign.on) return passages.length > 0;
-        return highlightReviewStore.status === 'available' && highlightReviewStore.dueCount > 0;
-      case HOME_SECTION.continue:
-        return continueItems.length > 0;
+        return passages.length > 0;
       case HOME_SECTION.backAgain:
         return backAgainEntries.length > 0;
       case HOME_SECTION.connections:
@@ -1128,11 +1082,11 @@
     if (vm.displayItem) reader.openReader(vm.displayItem);
   }
 
-  // --- The Desk at the top (the new desktop design) ---
+  // --- The Desk at the top ---
   // Archived in the reader that just closed: off the Desk itself, or the next
   // cold start shows it until the labels are in.
   $effect(() => {
-    if (newDesign.on && cacheHydrated && !readerItem) untrack(() => deskStore.tidy(''));
+    if (cacheHydrated && !readerItem) untrack(() => deskStore.tidy(''));
   });
   let deskPieces = $derived.by((): DeskPiece[] => {
     // The pages are drawn once the rest of Home is, and not behind an open
@@ -1170,7 +1124,7 @@
   let homeDesk = $state<ReturnType<typeof HomeDesk>>();
   /** A link pasted on the page itself, with nothing open, goes to Find. */
   function pasteLink(e: ClipboardEvent) {
-    if (!newDesign.on || !auth.isAuthenticated || isFirstRun || readerItem) return;
+    if (!auth.isAuthenticated || isFirstRun || readerItem) return;
     const at = e.target as HTMLElement | null;
     if (at?.closest?.('input, textarea, select, [contenteditable], [role="dialog"]')) return;
     if (document.querySelector('[role="dialog"]')) return;
@@ -1178,7 +1132,7 @@
     if (!/^https?:\/\/\S+$/i.test(text)) return;
     e.preventDefault();
     if (homeDesk) homeDesk.find(text);
-    else sidebarStore.openAddModal('start', text);
+    else dialogsStore.openAddModal('start', text);
   }
   async function openDeskKey(key: string) {
     const item = deskItem(key) ?? (await fetchReaderDocument(key, fetchCollectionDoc));
@@ -1204,12 +1158,10 @@
   // happens. Only while the app is still hydrating: a later visit's stores are
   // already warm, and the live lanes are there on the first frame.
   const SNAPSHOT_HOLD_MS = 4000;
-  const ofThisDesign = (kept: HomeSnapshot | null) =>
-    kept && !!kept.newDesign === newDesign.on ? kept : null;
   const snapshotOwner = auth.user?.did ?? null;
   const snapshot: HomeSnapshot | null =
     browser && snapshotOwner && (appManager.phase === 'idle' || appManager.phase === 'hydrating')
-      ? ofThisDesign(readHomeSnapshot(snapshotOwner))
+      ? readHomeSnapshot(snapshotOwner)
       : null;
   // Random picks open on the tiles the snapshot painted.
   if (snapshot && sessionSample === null) sessionSample = snapshot.sample;
@@ -1234,13 +1186,7 @@
   let snapshotReleased = $state(false);
   let showSnapshot = $derived(snapshot !== null && !snapshotReleased);
   let snapshotSections = $derived(
-    snapshot
-      ? snapshot.sections.filter(
-          (section) =>
-            !hiddenSections.has(section.id) &&
-            !(newDesign.on && section.id === HOME_SECTION.continue)
-        )
-      : []
+    snapshot ? snapshot.sections.filter((section) => !hiddenSections.has(section.id)) : []
   );
 
   $effect(() => {
@@ -1276,8 +1222,6 @@
 
   function liveLaneItems(id: string): LaneCardVM[] {
     switch (id) {
-      case HOME_SECTION.continue:
-        return continueItems;
       case HOME_SECTION.backAgain:
         return backAgainItems;
       case HOME_SECTION.random:
@@ -1337,20 +1281,18 @@
   function snapshotLane(
     id: string,
     title: string,
-    icon: IconName,
     items: LaneCardVM[],
     action?: SnapshotAction
   ): SnapshotSection | null {
     if (items.length === 0) return null;
-    return { id, lane: { title, icon, action, items: items.map(toSnapshotCard) } };
+    return { id, lane: { title, action, items: items.map(toSnapshotCard) } };
   }
 
   // Keep in step with homeSection below: the snapshot is that, as data.
   function snapshotSectionFor(id: string): SnapshotSection | null {
     switch (id) {
       case HOME_SECTION.highlights:
-        if (!newDesign.on) return { id };
-        return snapshotLane(id, 'From your highlights', 'highlighter', passages.map(passageTile));
+        return snapshotLane(id, 'From your highlights', passages.map(passageTile));
       case HOME_SECTION.welcome:
       case HOME_SECTION.magazine:
       case HOME_SECTION.connections:
@@ -1359,34 +1301,32 @@
       // Painted as plain tiles, so a due piece holds its place on a cold start
       // rather than pushing the painted lanes down when the saves land.
       case HOME_SECTION.backAgain:
-        return snapshotLane(id, 'Back again', 'clock', backAgainItems);
-      case HOME_SECTION.continue:
-        return snapshotLane(id, 'Continue reading', 'clock', continueItems);
+        return snapshotLane(id, 'Back again', backAgainItems);
       case HOME_SECTION.follows:
         if (askForFollows) return { id };
-        return snapshotLane(id, 'Shared by people you follow', 'share-2', followItems, {
+        return snapshotLane(id, 'Shared by people you follow', followItems, {
           kind: 'link',
           label: 'See all',
           href: FOLLOWING_PATH,
         });
       case HOME_SECTION.random:
-        return snapshotLane(id, 'From further down', 'layers', nextSampleItems(), {
+        return snapshotLane(id, 'From further down', nextSampleItems(), {
           kind: 'shuffle',
         });
       case HOME_SECTION.recent:
-        return snapshotLane(id, 'Recently saved', 'inbox', recentItems, {
+        return snapshotLane(id, 'Recently saved', recentItems, {
           kind: 'link',
           label: 'See all',
           href: SAVED_PATH,
         });
       case HOME_SECTION.followed:
-        return snapshotLane(id, 'New from what you follow', 'rss', followedItems, {
+        return snapshotLane(id, 'New from what you follow', followedItems, {
           kind: 'link',
           label: 'Open Feeds',
           href: FEEDS_PATH,
         });
       case HOME_SECTION.shelf:
-        return snapshotLane(id, 'From your Shelf', 'shelf', shelfItems, {
+        return snapshotLane(id, 'From your Shelf', shelfItems, {
           kind: 'link',
           label: 'Open Shelf',
           href: SHELF_PATH,
@@ -1394,7 +1334,7 @@
     }
     const room = roomLaneById.get(id);
     if (room) {
-      return snapshotLane(id, room.title, 'users', room.items, {
+      return snapshotLane(id, room.title, room.items, {
         kind: 'link',
         label: 'See all',
         href: sharedPath(room.subject),
@@ -1402,7 +1342,7 @@
     }
     const collection = collectionLaneById.get(id);
     if (collection) {
-      return snapshotLane(id, collection.name, 'folder', collection.items, {
+      return snapshotLane(id, collection.name, collection.items, {
         kind: 'link',
         label: 'See all',
         href: collectionPath(collection.collectionId),
@@ -1410,7 +1350,7 @@
     }
     const channel = channelLaneById.get(id);
     if (channel) {
-      return snapshotLane(id, channel.view.name, 'filter', channel.items, {
+      return snapshotLane(id, channel.view.name, channel.items, {
         kind: 'link',
         label: 'See all',
         href: `/saved?view=${channel.view.uuid}`,
@@ -1438,7 +1378,6 @@
       visibleSectionIds,
       enriched,
       passages,
-      continueItems,
       recentItems,
       shelfItems,
       followItems,
@@ -1453,12 +1392,11 @@
       const next: HomeSnapshot | null = isFirstRun
         ? null
         : {
-            v: 1,
+            v: 2,
             savedAt: Date.now(),
-            ...(newDesign.on ? { newDesign: true } : {}),
             sections: visibleSectionIds
               // One with nothing to show would stand between two that pair up.
-              .filter((id) => !newDesign.on || laneHasItems(id))
+              .filter((id) => laneHasItems(id))
               .map(snapshotSectionFor)
               .filter((section): section is SnapshotSection => section !== null),
             sample: nextSample ?? [],
@@ -1476,21 +1414,9 @@
 
   // --- Mobile chrome (mirrors the feed / highlights pages) ---
   const scrollDirection = useScrollDirection();
-  let feedSwitcherOpen = $state(false);
-  let notifSheetOpen = $state(false);
 
   function scrollToTop() {
     appScrollTo({ top: 0, behavior: 'smooth' });
-  }
-
-  function handleCreateChannel(type: 'feed' | 'saved' = 'feed') {
-    feedSwitcherOpen = false;
-    sidebarStore.openChannelModal(null, type);
-  }
-
-  function handleEditChannel(id: number) {
-    feedSwitcherOpen = false;
-    sidebarStore.openChannelModal(id);
   }
 </script>
 
@@ -1507,7 +1433,7 @@
       onOpen={openWelcome}
       onDismiss={hiddenSections.has(id) ? undefined : () => toggleSection(id)}
     />
-  {:else if newDesign.on && LOOK_BACK.some((section) => section.id === id)}
+  {:else if LOOK_BACK.some((section) => section.id === id)}
     {@const together = lookBackTogether && !hiddenSections.has(id)}
     {#if together ? id === lookBackFirst : laneHasItems(id)}
       <HomeLookBack
@@ -1523,8 +1449,6 @@
         onNotYet={askAgain}
       />
     {/if}
-  {:else if id === HOME_SECTION.highlights}
-    <HighlightReviewCard />
   {:else if id === HOME_SECTION.magazine}
     <MagazineRail
       issues={magazineStore.magazines}
@@ -1532,29 +1456,6 @@
       onGenerate={generateMagazine}
       onOpen={(rkey) => goto(`/daily?id=${rkey}`)}
     />
-  {:else if id === HOME_SECTION.continue}
-    {#if continueItems.length > 0}
-      <HomeLane
-        title="Continue reading"
-        icon="clock"
-        items={continueItems}
-        onOpen={openLaneItem}
-        onHover={handlePrefetch}
-      />
-    {/if}
-  {:else if id === HOME_SECTION.backAgain}
-    {#if backAgainEntries.length > 0}
-      <BackAgain
-        entries={backAgainEntries}
-        {now}
-        onOpen={(save) => {
-          const key = displayKey(save);
-          reader.openReader({ type: 'saved', item: save, key });
-        }}
-        onHover={(save) => void savesStore.prefetchContent(save.rkey)}
-        onNotYet={(save) => resurfaceStore.openFor(save)}
-      />
-    {/if}
   {:else if id === HOME_SECTION.connections}
     {#if connectedSaves.length > 0}
       <NewConnections
@@ -1589,7 +1490,6 @@
     {:else if followItems.length > 0}
       <HomeLane
         title="Shared by people you follow"
-        icon="share-2"
         items={followItems}
         action={{ kind: 'link', label: 'See all', href: FOLLOWING_PATH }}
         onOpen={(vm) => {
@@ -1602,7 +1502,6 @@
     {#if randomItems.length > 0}
       <HomeLane
         title="From further down"
-        icon="layers"
         items={randomItems}
         action={{ kind: 'button', label: 'Shuffle', icon: 'refresh-cw', onClick: reshuffle }}
         onOpen={openLaneItem}
@@ -1613,7 +1512,6 @@
     {#if recentItems.length > 0}
       <HomeLane
         title="Recently saved"
-        icon="inbox"
         items={recentItems}
         sort={sortFor(id)}
         action={{ kind: 'link', label: 'See all', href: SAVED_PATH }}
@@ -1625,7 +1523,6 @@
     {#if followedItems.length > 0}
       <HomeLane
         title="New from what you follow"
-        icon="rss"
         items={followedItems}
         action={{ kind: 'link', label: 'Open Feeds', href: FEEDS_PATH }}
         onOpen={openFollowedItem}
@@ -1635,7 +1532,6 @@
     {#if shelfItems.length > 0}
       <HomeLane
         title="From your Shelf"
-        icon="shelf"
         items={shelfItems}
         action={{ kind: 'link', label: 'Open Shelf', href: SHELF_PATH }}
         onOpen={openLaneItem}
@@ -1646,7 +1542,6 @@
     {@const lane = roomLaneById.get(id)!}
     <HomeLane
       title={lane.title}
-      icon="users"
       items={lane.items}
       action={{ kind: 'link', label: 'See all', href: sharedPath(lane.subject) }}
       onOpen={(vm) => {
@@ -1658,7 +1553,6 @@
     {@const lane = collectionLaneById.get(id)!}
     <HomeLane
       title={lane.name}
-      icon="folder"
       items={lane.items}
       sort={sortFor(id)}
       action={{ kind: 'link', label: 'See all', href: collectionPath(lane.collectionId) }}
@@ -1669,7 +1563,6 @@
     {@const lane = channelLaneById.get(id)!}
     <HomeLane
       title={lane.view.name}
-      icon="filter"
       items={lane.items}
       action={{ kind: 'link', label: 'See all', href: `/saved?view=${lane.view.uuid}` }}
       onOpen={openLaneItem}
@@ -1680,16 +1573,7 @@
 
 <svelte:window onpaste={pasteLink} />
 
-<div class="home-page" class:lies-on-ground={newDesign.on}>
-  {#if !newDesign.on}
-    <header class="home-header" use:shellToolbar>
-      <div class="header-inner">
-        <NavigationDropdown currentTitle="Home" />
-        {@render customizeButton()}
-      </div>
-    </header>
-  {/if}
-
+<div class="home-page lies-on-ground">
   <div class="home-body">
     <!-- With room for the Desk to say it, the page's name is only for screen readers. -->
     <div class="masthead" class:unsaid>
@@ -1699,34 +1583,9 @@
           {isFirstRun ? 'Welcome to Skyreader' : unsaid ? 'Home' : greeting}
         </h1>
       </div>
-
-      {#if !newDesign.on}
-        <!-- In the phone layout the toolbar strip is gone (mobile uses the bottom bar), so
-             the button rides in the masthead there instead. -->
-        <div class="masthead-customize">{@render customizeButton()}</div>
-
-        <!-- Saving stays one paste away after the first run's box is gone (in the new
-             design Find takes links); + opens the Add dialog for everything else. The
-             first run has its own, larger box, so not twice, and not before Home knows
-             which it is (a new account's would show, then give way to the first run's). -->
-        {#if auth.isAuthenticated && !isFirstRun && (libraryKnown || hasAnyLane || showSnapshot)}
-          <div class="masthead-add">
-            <SaveLinkPanel compact placeholder="Paste a link to save it" />
-            <button
-              type="button"
-              class="masthead-add-more"
-              onclick={() => sidebarStore.openAddModal()}
-              aria-label="Add a source, import, or upload"
-              title="Add a source, import, or upload"
-            >
-              <Icon name="plus" size={16} />
-            </button>
-          </div>
-        {/if}
-      {/if}
     </div>
 
-    {#if deskPieces.length > 0 || (newDesign.on && !isFirstRun && (libraryKnown || savesStore.articles.length > 0 || snapshotSections.some((section) => section.lane)))}
+    {#if deskPieces.length > 0 || (!isFirstRun && (libraryKnown || savesStore.articles.length > 0 || snapshotSections.some((section) => section.lane)))}
       <HomeDesk
         bind:this={homeDesk}
         pieces={deskPieces}
@@ -1741,7 +1600,7 @@
       {#each snapshotSections as section (section.id)}
         {#if section.lane}
           {@const lane = section.lane}
-          {#if newDesign.on && LOOK_BACK.some((o) => o.id === section.id)}
+          {#if LOOK_BACK.some((o) => o.id === section.id)}
             {@const at = snapshotSections.indexOf(section)}
             {@const isBeside = (other?: SnapshotSection) =>
               LOOK_BACK.some((o) => o.id === other?.id)}
@@ -1762,7 +1621,6 @@
           {:else if lane.items.length > 0}
             <HomeLane
               title={lane.title}
-              icon={lane.icon}
               items={lane.items}
               sort={cacheHydrated ? sortFor(section.id) : undefined}
               action={lane.action?.kind === 'shuffle'
@@ -1779,13 +1637,11 @@
       {#if !hiddenSections.has(HOME_SECTION.welcome)}
         {@render homeSection(HOME_SECTION.welcome)}
       {/if}
-      {#if newDesign.on && !hiddenSections.has(HOME_SECTION.recent)}
-        <HomeLane title="Recently saved" icon="inbox" items={[]} loading onOpen={() => {}} />
-      {:else if !newDesign.on && !hiddenSections.has(HOME_SECTION.continue)}
-        <HomeLane title="Continue reading" icon="clock" items={[]} loading onOpen={() => {}} />
+      {#if !hiddenSections.has(HOME_SECTION.recent)}
+        <HomeLane title="Recently saved" items={[]} loading onOpen={() => {}} />
       {/if}
       {#if !hiddenSections.has(HOME_SECTION.random)}
-        <HomeLane title="From further down" icon="layers" items={[]} loading onOpen={() => {}} />
+        <HomeLane title="From further down" items={[]} loading onOpen={() => {}} />
       {/if}
     {:else if isFirstRun}
       {#if !hiddenSections.has(HOME_SECTION.welcome)}
@@ -1796,8 +1652,8 @@
       <HomeFirstRun
         showFollows={!preferences.homeLayout.hidden.includes(HOME_SECTION.follows)}
         onOpenFollowLink={openFollowLinkItem}
-        onAddFeed={() => sidebarStore.openAddFeedModal()}
-        onAddHandle={() => sidebarStore.openAddHandleModal()}
+        onAddFeed={() => dialogsStore.openAddFeedModal()}
+        onAddHandle={() => dialogsStore.openAddHandleModal()}
       />
     {:else}
       <!-- In the reader's order (Customize). Empty lanes render nothing. -->
@@ -1812,8 +1668,8 @@
       {#if !hasAnyLane && deskPieces.length === 0}
         {#if subscriptionsStore.subscriptions.length === 0}
           <LibraryEmptyState
-            onAddFeed={() => sidebarStore.openAddFeedModal()}
-            onAddHandle={() => sidebarStore.openAddHandleModal()}
+            onAddFeed={() => dialogsStore.openAddFeedModal()}
+            onAddHandle={() => dialogsStore.openAddHandleModal()}
           />
         {:else}
           {#if auth.isAuthenticated && followLinksStore.scopeRequired && !preferences.homeLayout.hidden.includes(HOME_SECTION.follows)}
@@ -1902,53 +1758,15 @@
   />
 
   <!-- In the first run once something is put away, for the way back to it. -->
-  {#if newDesign.on && (!isFirstRun || hiddenSections.size > 0)}
+  {#if !isFirstRun || hiddenSections.size > 0}
     <div class="foot-customize">{@render customizeButton()}</div>
   {/if}
 
   {#if mobileStore.isMobile && !readerItem}
     <MobileBottomBar
       controlsVisible={scrollDirection.controlsVisible}
-      currentTitle="Home"
       onScrollToTop={scrollToTop}
-      onOpenFeedSwitcher={() => {
-        perfBegin(PERF_SHEET_OPEN);
-        feedSwitcherOpen = true;
-      }}
-      onOpenNotifications={() => {
-        notifSheetOpen = true;
-        void notificationsStore.load();
-      }}
-      onOpenFilterSheet={() => {}}
-      hasActiveFilters={false}
-      hideFilterButton={true}
     />
-
-    <BottomSheet
-      open={feedSwitcherOpen}
-      onclose={() => (feedSwitcherOpen = false)}
-      title="Switch Feed"
-      keepMounted
-    >
-      <MobileFeedSwitcher
-        open={feedSwitcherOpen}
-        onclose={() => (feedSwitcherOpen = false)}
-        currentTitle="Home"
-        onEditChannel={handleEditChannel}
-        onCreateChannel={handleCreateChannel}
-      />
-    </BottomSheet>
-
-    <BottomSheet
-      open={notifSheetOpen}
-      onclose={() => {
-        notifSheetOpen = false;
-        void notificationsStore.markAllSeen();
-      }}
-      title="Notifications"
-    >
-      <NotificationList onItemClick={() => (notifSheetOpen = false)} />
-    </BottomSheet>
   {/if}
 </div>
 
@@ -2005,13 +1823,6 @@
     width: 100%;
   }
 
-  /* Moved into the shell's toolbar strip (see FeedPageHeader for the rationale):
-     it rides on the ground colour above the content card, which supplies the
-     separation a divider used to. */
-  .home-header {
-    background: transparent;
-  }
-
   .lies-on-ground .masthead {
     margin-bottom: 0.25rem;
     border-bottom: 0;
@@ -2033,10 +1844,6 @@
   }
 
   @media (--shell-mobile) {
-    .home-header {
-      display: none;
-    }
-
     .home-page {
       padding-top: 0.5rem;
       padding-bottom: calc(var(--bottom-bar-height) + var(--safe-area-bottom) + 1rem);
@@ -2075,19 +1882,6 @@
     }
   }
 
-  /* Full card width, title on the card's left edge and the preferences on its
-     right — matching FeedPageHeader, so the bar reads as the card's own chrome
-     and not as a floating column. Customize lives here rather than in the
-     masthead, so the greeting is left to be a greeting. */
-  .header-inner {
-    min-height: var(--shell-bar-height);
-    padding: 0.25rem var(--shell-bar-inset);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-  }
-
   /* Home is a browse surface, not a reading surface: the 800px band belongs to the
      feed body and the reader, where measure governs. Here the content unit is a
      horizontal lane, which is the one layout that turns width directly into value —
@@ -2113,69 +1907,6 @@
     padding: 1rem 0.25rem 0.875rem;
     margin-bottom: 0.875rem;
     border-bottom: 1px solid var(--color-border);
-  }
-
-  .masthead-customize {
-    display: none;
-  }
-
-  /* The paste box opposite the greeting, as wide as a URL needs and no wider. */
-  .masthead-add {
-    display: flex;
-    align-items: flex-start;
-    gap: 0.5rem;
-    flex: 0 1 26rem;
-    min-width: 0;
-  }
-
-  .masthead-add :global(.panel) {
-    flex: 1;
-    min-width: 0;
-  }
-
-  .masthead-add-more {
-    display: inline-flex;
-    flex: none;
-    align-items: center;
-    justify-content: center;
-    width: 2.25rem;
-    height: 2.25rem;
-    color: var(--color-text-secondary);
-    background: var(--color-bg);
-    border: 1px solid var(--color-border);
-    border-radius: 6px;
-    cursor: pointer;
-  }
-
-  .masthead-add-more:hover {
-    color: var(--color-text);
-    border-color: var(--color-text-secondary);
-  }
-
-  .masthead-add-more:focus-visible {
-    outline: 2px solid var(--color-primary);
-    outline-offset: 2px;
-  }
-
-  @media (--shell-mobile) {
-    /* Under the greeting, the row's full width. */
-    .masthead-add {
-      flex-basis: 100%;
-      order: 3;
-    }
-
-    /* The bottom bar has its own +. */
-    .masthead-add-more {
-      display: none;
-    }
-
-    .masthead-customize {
-      display: block;
-      flex-shrink: 0;
-      /* Sit level with the greeting's text rather than its descenders when the
-         row bottom-aligns the two. */
-      padding-bottom: 0.15rem;
-    }
   }
 
   /* May shrink (the greeting wraps) so the button never pushes the row wider

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A place beside the page being read (the new desktop design): Feeds, the
+  // A place beside the page being read, on desktop: Feeds, the
   // Queue or the Shelf (its collections or its highlights) as one narrow list. Choosing something opens
   // it in the page's place, and the page goes to the Desk.
   import { tick } from 'svelte';

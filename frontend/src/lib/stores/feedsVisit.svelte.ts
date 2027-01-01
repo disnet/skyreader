@@ -10,7 +10,7 @@ import {
 
 /**
  * When the reader last looked at Feeds, for "new since your last visit": the
- * line in the list (`marker`) and the sidebar's dot (posts since `lastSeen`).
+ * line in the list (`marker`) and the dot on Feeds (posts since `lastSeen`).
  * The quiet stand-in for unread counts, so it shows only while those are off.
  *
  * One state for the account, so a look on the phone counts on the laptop: the

@@ -3,7 +3,7 @@
   import { goto } from '$app/navigation';
   import { subscriptionsStore } from '$lib/stores/subscriptions.svelte';
   import { socialStore } from '$lib/stores/social.svelte';
-  import { sidebarStore } from '$lib/stores/sidebar.svelte';
+  import { dialogsStore } from '$lib/stores/dialogs.svelte';
   import { auth } from '$lib/stores/auth.svelte';
   import { searchBlueskyActors, type BlueskySearchResult } from '$lib/services/blueskySearch';
   import { api } from '$lib/services/api';
@@ -414,7 +414,6 @@
       void fetchAllDocuments(subscriptionsStore.subscriptions);
       handleClose();
       goto(`/feeds?feed=${subId}`);
-      sidebarStore.closeMobile();
     } catch (e) {
       error = e instanceof Error ? e.message : 'Failed to subscribe';
     } finally {
@@ -424,7 +423,7 @@
 
   onMount(() => {
     loadStandardSubscriptions();
-    const initialDid = sidebarStore.addFeedModalInitialDid;
+    const initialDid = dialogsStore.addFeedModalInitialDid;
     if (initialDid) {
       selectAccount({
         did: initialDid,
@@ -509,7 +508,6 @@
 
       if (firstAddedId) {
         goto(`/feeds?feed=${firstAddedId}`);
-        sidebarStore.closeMobile();
       }
     } catch (e) {
       error = e instanceof Error ? e.message : 'Failed to update subscriptions';

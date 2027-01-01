@@ -1,4 +1,4 @@
-// How the Desk lies on Home (the new desktop design): open pages from the left, and
+// How the Desk lies on Home, on desktop: open pages from the left, and
 // what there's no room for closed to its spine after them. With more, the spines get
 // thinner, and then they scroll in a stretch of their own. Pixels.
 

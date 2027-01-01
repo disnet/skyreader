@@ -395,7 +395,7 @@ export async function fetchAllFeeds(
 
   // The legacy path has no server-side counts, so anything we're still holding
   // is about to go stale. Drop back to the local derivation rather than let a
-  // frozen number sit in the sidebar looking authoritative.
+  // frozen number sit there looking authoritative.
   const { unreadCounts } = await import('$lib/stores/unreadCounts.svelte');
   unreadCounts.clearServerCounts();
 

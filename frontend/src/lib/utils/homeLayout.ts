@@ -52,7 +52,6 @@ export const HOME_SECTION = {
   highlights: 'highlights',
   magazine: 'magazine',
   backAgain: 'backAgain',
-  continue: 'continue',
   connections: 'connections',
   watching: 'watching',
   follows: 'follows',

@@ -56,15 +56,12 @@
     onArchive,
     onRemove,
     onHover,
-    tile = false,
     matchSnippet,
     selecting = false,
     checked = false,
     onToggleSelect,
   }: {
     displayItem: FeedDisplayItem;
-    /** Drawn as a card: its picture, or its first words, over the title. */
-    tile?: boolean;
     /** A saved search's match: the passage it matched on, matches marked. */
     matchSnippet?: SearchSnippetSegment[];
     selected?: boolean;
@@ -307,7 +304,6 @@
   });
 
   let picture = $derived.by((): string | null => {
-    if (!tile) return null;
     if (displayItem.type === 'saved') return savedCoverUrl(displayItem.item);
     if (displayItem.type === 'article') return displayItem.item.imageUrl ?? null;
     return documentCover(displayItem.item);
@@ -377,7 +373,7 @@
         // Best effort — fall back to the plain "matches article text" caption.
       }
       if (cancelled) return;
-      searchSnippet = body ? makeSnippet(htmlToText(body), terms, tile ? 20 : undefined) : null;
+      searchSnippet = body ? makeSnippet(htmlToText(body), terms, 20) : null;
     })();
     return () => {
       cancelled = true;
@@ -636,7 +632,6 @@
 <article
   data-lies={itemKey}
   class="bookmark-card"
-  class:tile
   class:selected
   class:checked={selecting && checked}
   class:unselectable={selecting && !shelfSave}
@@ -679,26 +674,26 @@
           activate();
         }}
       >
-        {#if tile}
-          <div class="top" aria-hidden="true">
-            {#if picture && picture !== brokenPicture}
-              <img src={picture} alt="" loading="lazy" onerror={() => (brokenPicture = picture)} />
-            {:else}
-              <p>{summaryText}</p>
-            {/if}
-          </div>
-        {/if}
-        <span class="row-icon" class:choosing={selecting} aria-hidden="true">
-          {#if selecting && shelfSave}
-            <SelectCheck {checked} />
-          {:else if kindLabel}
-            <Icon name="book-open" size={16} />
-          {:else if faviconUrl}
-            <img src={faviconUrl} alt="" class="favicon" />
+        <div class="top" aria-hidden="true">
+          {#if picture && picture !== brokenPicture}
+            <img src={picture} alt="" loading="lazy" onerror={() => (brokenPicture = picture)} />
           {:else}
-            <Icon name={itemType === 'document' ? 'standard-site' : 'file-text'} size={16} />
+            <p>{summaryText}</p>
           {/if}
-        </span>
+        </div>
+        {#if selecting}
+          <span class="row-icon" aria-hidden="true">
+            {#if shelfSave}
+              <SelectCheck {checked} />
+            {:else if kindLabel}
+              <Icon name="book-open" size={16} />
+            {:else if faviconUrl}
+              <img src={faviconUrl} alt="" class="favicon" />
+            {:else}
+              <Icon name={itemType === 'document' ? 'standard-site' : 'file-text'} size={16} />
+            {/if}
+          </span>
+        {/if}
         <div class="row-text">
           <h3 class="bookmark-title">
             {#each titleParts as part}{#if part.mark}<mark>{part.text}</mark
@@ -717,17 +712,13 @@
             </p>
           {:else if bodyMatchOnly}
             <p class="bookmark-summary match-caption">Matches article text</p>
-          {:else if summaryText && !tile}
-            <p class="bookmark-summary">{summaryText}</p>
           {/if}
           <div class="bookmark-meta">
             <span class="meta-main">
-              {#if faviconUrl && tile}<img src={faviconUrl} alt="" class="favicon meta-icon" />{/if}
+              {#if faviconUrl}<img src={faviconUrl} alt="" class="favicon meta-icon" />{/if}
               {#if kindLabel}<span class="meta-kind">{kindLabel}</span>{/if}
               {#if source}<span class="meta-source">{source}</span>{/if}
-              {#if author && author !== source && !(tile && source)}<span class="meta-author"
-                  >{author}</span
-                >{/if}
+              {#if author && !source}<span class="meta-author">{author}</span>{/if}
               {#if progress !== null}
                 <span class="meta-progress">
                   <span class="spine" aria-hidden="true">
@@ -780,7 +771,7 @@
     </div>
   </div>
 
-  {#if progress !== null && tile}
+  {#if progress !== null}
     <span class="foot-line" aria-hidden="true" style:--read={progress}></span>
   {/if}
 
@@ -801,15 +792,18 @@
   .bookmark-card {
     position: relative;
     cursor: pointer;
-    border-radius: 8px;
+    height: 17rem;
+    border-radius: 14px;
+    background: var(--color-bg);
+    box-shadow: var(--shadow-ground);
     overflow: hidden;
-    transition: background-color 0.15s;
   }
 
   /* The card's width whatever's in it: sized to its content, one long unbreakable
      title (a bare URL) would take the ⋯ trigger, and its menu, off the screen. */
   .swipe-track {
     display: flex;
+    height: 100%;
   }
 
   .swipe-track.snapping {
@@ -818,9 +812,9 @@
 
   .bookmark-inner {
     position: relative;
-    padding: 0.75rem 1rem;
     flex: 0 0 100%;
     min-width: 0;
+    height: 100%;
   }
 
   /* What letting go would do, in the room the swipe opens. */
@@ -854,11 +848,12 @@
   }
 
   .bookmark-card.selected {
-    background-color: var(--color-bg-hover, rgba(0, 0, 0, 0.03));
+    outline: 2px solid color-mix(in srgb, var(--color-primary) 55%, transparent);
   }
 
   .bookmark-card.checked {
     background-color: var(--color-sidebar-active);
+    outline: 2px solid var(--color-primary);
   }
 
   /* A row with no save behind it can't go in a collection. */
@@ -867,18 +862,13 @@
     cursor: default;
   }
 
-  /* The Shelf list row's anatomy (shelf/ShelfItem.svelte): an icon beside the
-     title, the text in one column next to it. */
+  /* While choosing, where the menu was. */
   .row-icon {
+    position: absolute;
+    top: 0.75rem;
+    right: 0.75rem;
     display: inline-flex;
-    flex-shrink: 0;
-    margin-top: 0.1875rem;
     color: var(--color-text-secondary);
-  }
-
-  .row-text {
-    flex: 1;
-    min-width: 0;
   }
 
   .favicon {
@@ -887,28 +877,63 @@
     border-radius: 3px;
   }
 
+  /* The picture, or the first words, then the title. */
   .bookmark-content {
     display: flex;
+    flex-direction: column;
     align-items: flex-start;
-    gap: 0.75rem;
     flex: 1;
     min-width: 0;
+    height: 100%;
+  }
+
+  .top {
+    flex: 1;
+    align-self: stretch;
+    min-height: 0;
+    overflow: hidden;
+    /* The card stops clipping while its menu is open. */
+    border-radius: 14px 14px 0 0;
+    mask-image: linear-gradient(#000 60%, transparent);
+  }
+
+  .top img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .top p {
+    margin: 0;
+    padding: 1rem 2.5rem 0 1rem;
+    font-family: var(--article-font);
+    font-size: var(--text-md);
+    line-height: var(--leading-normal);
+    overflow-wrap: anywhere;
+  }
+
+  .row-text {
+    flex: none;
+    width: 100%;
+    box-sizing: border-box;
+    min-width: 0;
+    padding: 0.5rem 1rem 0.875rem;
   }
 
   .bookmark-title {
-    font-size: var(--text-lg);
-    font-weight: var(--weight-medium);
+    font-size: var(--text-md);
+    font-weight: var(--weight-semibold);
     color: var(--color-text);
     margin: 0;
-    padding-right: 2rem;
     line-height: var(--leading-snug);
     /* A URL standing in for a title has no break points. */
     overflow-wrap: anywhere;
     overflow: hidden;
     text-overflow: ellipsis;
     display: -webkit-box;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
     -webkit-box-orient: vertical;
   }
 
@@ -943,9 +968,11 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    column-gap: 0.75rem;
+    column-gap: 0.5rem;
     row-gap: 0.125rem;
+    max-height: 2.75rem;
     margin-top: 0.25rem;
+    overflow: hidden;
     font-size: var(--text-xs);
     color: var(--color-text-secondary);
   }
@@ -959,8 +986,17 @@
     font-weight: var(--weight-medium);
   }
 
+  /* A line of its own, so a long one doesn't push the rest off the card. */
+  .meta-source {
+    flex: 0 0 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .meta-from {
-    max-width: 18rem;
+    flex: 0 0 100%;
+    max-width: 100%;
     overflow: hidden;
     color: inherit;
     text-decoration: underline;
@@ -1020,97 +1056,8 @@
     display: flex;
     align-items: center;
     gap: 0.25rem;
-  }
-
-  /* --- A card on the ground: the picture, or the first words, then the title --- */
-  .tile {
-    height: 17rem;
-    border-radius: 14px;
+    border-radius: 8px;
     background: var(--color-bg);
-    box-shadow: var(--shadow-ground);
-  }
-
-  .bookmark-card.tile.selected {
-    background: var(--color-bg);
-    outline: 2px solid color-mix(in srgb, var(--color-primary) 55%, transparent);
-  }
-
-  .bookmark-card.tile.checked {
-    outline: 2px solid var(--color-primary);
-  }
-
-  .tile .swipe-track,
-  .tile .bookmark-inner,
-  .tile .bookmark-content {
-    height: 100%;
-  }
-
-  .tile .bookmark-inner {
-    padding: 0;
-  }
-
-  .tile .bookmark-content {
-    flex-direction: column;
-    gap: 0;
-  }
-
-  .top {
-    flex: 1;
-    align-self: stretch;
-    min-height: 0;
-    overflow: hidden;
-    /* The card stops clipping while its menu is open. */
-    border-radius: 14px 14px 0 0;
-    mask-image: linear-gradient(#000 60%, transparent);
-  }
-
-  .top img {
-    display: block;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
-
-  .top p {
-    margin: 0;
-    padding: 1rem 2.5rem 0 1rem;
-    font-family: var(--article-font);
-    font-size: var(--text-md);
-    line-height: var(--leading-normal);
-    overflow-wrap: anywhere;
-  }
-
-  .tile .row-text {
-    flex: none;
-    width: 100%;
-    box-sizing: border-box;
-    padding: 0.5rem 1rem 0.875rem;
-  }
-
-  .tile .bookmark-title {
-    padding-right: 0;
-    font-size: var(--text-md);
-    font-weight: var(--weight-semibold);
-    -webkit-line-clamp: 3;
-    line-clamp: 3;
-  }
-
-  .tile .bookmark-meta {
-    column-gap: 0.5rem;
-    max-height: 2.75rem;
-    overflow: hidden;
-  }
-
-  .tile .row-icon {
-    display: none;
-  }
-
-  /* A line of its own, so a long one doesn't push the rest off the card. */
-  .tile .meta-source {
-    flex: 0 0 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   .comes-back {
@@ -1123,32 +1070,19 @@
     display: none;
   }
 
-  .tile .meta-from {
-    flex: 0 0 100%;
-    max-width: 100%;
-  }
-
   /* The day it comes back shows too, on a line more. */
-  .tile .bookmark-meta:has(.meta-from, .comes-back) {
+  .bookmark-meta:has(.meta-from, .comes-back) {
     max-height: 6.875rem;
-  }
-
-  /* Where the menu was. */
-  .tile .row-icon.choosing {
-    position: absolute;
-    top: 0.75rem;
-    right: 0.75rem;
-    display: inline-flex;
   }
 
   /* A phone's are a row each, as in the iPhone app: the title over where it's from and
      how long it takes, the picture beside them, and how far through along the foot. */
   @media (--shell-mobile) {
-    .tile {
+    .bookmark-card {
       height: auto;
     }
 
-    .tile .bookmark-content {
+    .bookmark-content {
       flex-direction: row-reverse;
       gap: 0.875rem;
       padding: 0.875rem 1rem;
@@ -1168,7 +1102,7 @@
       display: none;
     }
 
-    .tile .row-text {
+    .row-text {
       flex: 1;
       display: flex;
       flex-direction: column;
@@ -1177,17 +1111,17 @@
       padding: 0;
     }
 
-    .tile .bookmark-title {
+    .bookmark-title {
       font-size: var(--text-lg);
     }
 
-    .tile .bookmark-summary {
+    .bookmark-summary {
       margin-top: -0.375rem;
     }
 
     /* The card grows with it, so all of it shows. The ⋯ stands at its end. */
-    .tile .bookmark-meta,
-    .tile .bookmark-meta:has(.meta-from, .comes-back) {
+    .bookmark-meta,
+    .bookmark-meta:has(.meta-from, .comes-back) {
       max-height: none;
       margin-top: 0;
       padding-right: 2rem;
@@ -1202,14 +1136,14 @@
       border-radius: 4px;
     }
 
-    .tile .meta-source {
+    .meta-source {
       flex: 0 1 auto;
       min-width: 0;
       font-weight: inherit;
     }
 
     /* One line: a long source is cut short before the time is. */
-    .tile .meta-main {
+    .meta-main {
       display: flex;
       align-items: center;
       gap: 0.5rem;
@@ -1218,28 +1152,26 @@
       white-space: nowrap;
     }
 
-    .tile .meta-main > :not(.meta-source) {
+    .meta-main > :not(.meta-source) {
       flex: none;
     }
 
-    .tile
-      :is(.meta-kind, .meta-source)
-      ~ :is(.meta-source, .meta-read-time, .meta-progress)::before {
+    :is(.meta-kind, .meta-source) ~ :is(.meta-source, .meta-read-time, .meta-progress)::before {
       content: '·';
       margin-right: 0.5rem;
     }
 
-    .tile .meta-kind {
+    .meta-kind {
       font-weight: inherit;
     }
 
     /* The heading above says the day, and the foot how far. */
-    .tile :is(.meta-date, .spine, .meta-read-time :global(svg)) {
+    :is(.meta-date, .spine, .meta-read-time :global(svg)) {
       display: none;
     }
 
-    .tile .meta-read-time,
-    .tile .meta-progress {
+    .meta-read-time,
+    .meta-progress {
       gap: 0;
     }
 
@@ -1255,38 +1187,25 @@
       clip-path: inset(-20px 0 0 0 round 14px);
     }
 
-    .tile .card-actions {
+    .card-actions {
       top: auto;
       right: 0.5rem;
       bottom: 0.625rem;
     }
 
     /* Beside the picture. */
-    .tile .bookmark-content:has(.top img) + .card-actions {
+    .bookmark-content:has(.top img) + .card-actions {
       right: calc(76px + 1.375rem);
     }
   }
 
-  .tile .card-actions {
-    border-radius: 8px;
-    background: var(--color-bg);
-  }
-
   @media (hover: hover) {
-    .tile:not(:hover, :focus-within, .menu-open, .selected) .card-actions {
+    .bookmark-card:not(:hover, :focus-within, .menu-open, .selected) .card-actions {
       opacity: 0;
     }
   }
 
   @media (prefers-color-scheme: dark) {
-    .bookmark-card:not(:where(.tile)):hover {
-      background-color: var(--color-bg-hover, rgba(255, 255, 255, 0.05));
-    }
-
-    .bookmark-card.checked {
-      background-color: var(--color-sidebar-active);
-    }
-
     /* The light tint composites to near-black over the dark background, which
        hides the one thing explaining why a result is in the list. Re-tint with
        the dark-scheme blue, the same way --color-sidebar-active flips. */

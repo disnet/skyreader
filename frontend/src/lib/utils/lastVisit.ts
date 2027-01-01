@@ -55,7 +55,7 @@ export function isFeedsHome(url: URL): boolean {
 }
 
 /**
- * Whether a post counts as new since `lastSeen`, for the sidebar's dot: dated
+ * Whether a post counts as new since `lastSeen`, for the dot on Feeds: dated
  * after it, as the line counts (so the dot and the line agree), and not in the
  * future (a feed with a broken clock would light the dot for good).
  */

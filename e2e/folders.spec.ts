@@ -2,7 +2,7 @@ import { test, expect } from './fixtures';
 import { seedSubscription } from './seed';
 
 // Folders hold any kind of source, not only RSS feeds: a newsletter filed
-// beside a feed shows in that folder on Manage Sources and in the sidebar.
+// beside a feed shows in that folder on Manage Sources and among the sources in Feeds.
 test.describe('Folders for every source type', () => {
   test('files a newsletter into a folder alongside a feed', async ({ authedPage, testUser }) => {
     await seedSubscription(testUser, {

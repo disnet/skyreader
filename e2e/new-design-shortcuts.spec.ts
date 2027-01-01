@@ -242,31 +242,3 @@ test('? starts with the page it is asked on', async ({ authedPage: page, testUse
   await page.keyboard.press('?');
   await expect(first).toHaveText('In the reader');
 });
-
-test.describe('the old design', () => {
-  test.use({ oldDesign: true });
-
-  test('keeps its numbers, and [ and ] go through its sources', async ({
-    authedPage: page,
-    testUser,
-  }) => {
-    for (const name of ['A', 'B']) {
-      await seedSubscription(testUser, { feedUrl: `${FEED}?${name}`, title: `Source ${name}` });
-    }
-    await page.goto('/feeds');
-    // Until the sources are in, there's nothing to go to.
-    await expect(async () => {
-      if (!page.url().includes('feed=')) await page.keyboard.press(']');
-      await expect(page).toHaveURL(/feed=\d+/, { timeout: 500 });
-    }).toPass();
-    const first = page.url();
-    await page.keyboard.press(']');
-    await expect(page).not.toHaveURL(first);
-    await page.keyboard.press('[');
-    await expect(page).toHaveURL(first);
-    await page.keyboard.press('2');
-    await expect(page).toHaveURL(/\/saved$/);
-    await page.keyboard.press('g');
-    await expect(page.getByPlaceholder('Quick switch...')).toBeVisible();
-  });
-});

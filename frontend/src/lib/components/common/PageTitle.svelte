@@ -1,5 +1,5 @@
 <script lang="ts">
-  // What a page of the new design opens with: its name on the ground, as
+  // What a page opens with: its name on the ground, as
   // Home has its greeting, and at the right the few things that change how it's
   // shown. It scrolls away with the page.
   import type { ComponentProps, Snippet } from 'svelte';
@@ -52,8 +52,7 @@
     padding: 0.75rem 1rem;
   }
 
-  /* What's in it is measured by the room it has, which the rail's width sets as
-     much as the window's. Its menus open over the page. */
+  /* What's in it is measured by the room it has, not the window's width. Its menus open over the page. */
   .row {
     container: page-title / inline-size;
     position: relative;

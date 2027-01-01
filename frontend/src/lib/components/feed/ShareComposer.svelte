@@ -982,25 +982,20 @@
      become the containing block for the fixed-position quote picker and pin it
      to the drawer instead of the viewport.
 
-     Inset by the sidebar so the card centers on the content column, not the
-     whole window. Above the shell breakpoint the content lives in a framed card
-     inset from the window by --shell-gap, so the desktop block below matches
-     those insets and the drawer rests inside the frame rather than straddling
-     its bottom edge. */
+     Above the shell breakpoint it keeps --shell-gap from the window's sides. */
   .composer,
   .composer-minibar {
     --float-gap: 0.5rem;
-    --composer-inset: var(--sidebar-width, 320px);
     position: fixed;
     bottom: calc(
       env(safe-area-inset-bottom, 0px) + var(--float-gap) + var(--kb-clear, 0px) +
         var(--kb-inset, 0px)
     );
-    left: var(--composer-inset);
+    left: 0;
     right: 0;
     margin: 0 auto;
     z-index: 140;
-    width: min(800px, calc(100vw - var(--composer-inset) - 2 * var(--float-gap)));
+    width: min(800px, calc(100vw - 2 * var(--float-gap)));
     background: var(--color-bg, #fff);
     border: 1px solid var(--color-border, #e0e0e0);
     border-radius: 12px;
@@ -1011,12 +1006,7 @@
     .composer,
     .composer-minibar {
       --float-gap: 1rem;
-      --composer-inset: calc(var(--sidebar-width, 320px) + var(--shell-gap));
-      right: var(--shell-gap);
-      width: min(
-        800px,
-        calc(100vw - var(--composer-inset) - var(--shell-gap) - 2 * var(--float-gap))
-      );
+      width: min(800px, calc(100vw - 2 * var(--shell-gap) - 2 * var(--float-gap)));
     }
   }
 
@@ -1561,23 +1551,6 @@
   }
 
   /* ── Responsive & prefs ─────────────────────────────────────────────────── */
-
-  /* Reading mode: the reader overlay is opaque and full-screen (it covers the
-     sidebar) and centers its 800px column on the viewport, so the drawer drops
-     the sidebar inset to stay under that column. */
-  :global(body.reader-open) .composer,
-  :global(body.reader-open) .composer-minibar {
-    --composer-inset: 0px;
-  }
-
-  /* Below the sidebar breakpoint the sidebar is an off-canvas drawer, so the
-     content column already spans the window. */
-  @media (--shell-mobile) {
-    .composer,
-    .composer-minibar {
-      --composer-inset: 0px;
-    }
-  }
 
   /* On mobile the bottom edge belongs to whichever app bar is up — the feed's
      MobileBottomBar or the reader's. The resting minibar floats clear above that

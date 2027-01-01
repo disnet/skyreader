@@ -1,5 +1,5 @@
 <script lang="ts">
-  // One end of the Desk (the new desktop design), on Home and in the reader: its
+  // One end of the Desk, on Home and in the reader: its
   // empty place, or the pieces there's no room for. It opens a panel over the row,
   // and is as big as what it's put in.
   import { tick, type Snippet } from 'svelte';

@@ -4,7 +4,7 @@ import { PHONE } from './ios-zoom';
 test.describe('Settings', () => {
   test('displays user info', async ({ authedPage, testUser }) => {
     await authedPage.goto('/settings/account');
-    // Handle appears in both sidebar and settings page; use the main content area
+    // The account menu has the handle too; use the main content area
     await expect(authedPage.getByRole('main').getByText('@' + testUser.handle)).toBeVisible({
       timeout: 10_000,
     });

@@ -259,7 +259,7 @@ function createShelfStore() {
     );
   }
 
-  /** Keep a collection on the Shelf's row (or let it go back to the menu). */
+  /** Keep a collection at the front of the Shelf (or let it go). */
   async function setPinned(id: string, pinned: boolean) {
     if (Boolean(find(id)?.pinned) === pinned) return true;
     return mutate(

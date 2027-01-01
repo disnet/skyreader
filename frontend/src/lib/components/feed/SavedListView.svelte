@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { newDesign } from '$lib/stores/newDesign.svelte';
   import { appScrollBy, appViewportRect } from '$lib/utils/appScroll';
   import SavedCard from './SavedCard.svelte';
   import ReaderPages from './ReaderPages.svelte';
@@ -72,7 +71,7 @@
     if (!el) return;
 
     // A quarter of the way down the *scroll viewport*, which on desktop is the
-    // framed content card — inset from the window by the toolbar strip.
+    // pane under the places.
     const rect = el.getBoundingClientRect();
     const viewport = appViewportRect();
     const offset = rect.top - (viewport.top + viewport.height / 4);
@@ -215,20 +214,17 @@
 {/if}
 
 <div
-  class="bookmark-list"
-  class:tiles={newDesign.on}
-  class:lies-on-ground={newDesign.on}
+  class="bookmark-list lies-on-ground"
   class:hidden-behind-reader={readerItem !== null}
   class:selecting
 >
   {#each feedViewStore.savedItems as displayItem, index (displayItem.key)}
     {@const age = ages[index] !== ages[index - 1] ? ages[index] : null}
-    {#if age && !newDesign.on}<h2 class="age">{age}</h2>{/if}
+
     <div class="slot" bind:this={articleElements[index]}>
-      {#if age && newDesign.on}<h2 class="age">{age}</h2>{/if}
+      {#if age}<h2 class="age">{age}</h2>{/if}
       <SavedCard
         {displayItem}
-        tile={newDesign.on}
         selected={feedViewStore.selectedKey === displayItem.key}
         onOpen={() => openReader(displayItem)}
         onHover={() => handleSelect(index)}
@@ -299,14 +295,9 @@
     padding: 0 1rem;
   }
 
-  .bookmark-list {
-    display: flex;
-    flex-direction: column;
-  }
-
-  /* The new desktop design: cards on the ground, each age named over its first,
+  /* Cards on the ground, each age named over its first,
      in the space above the row. */
-  .bookmark-list.tiles {
+  .bookmark-list {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
     gap: 2.25rem 1rem;
@@ -314,7 +305,7 @@
   }
 
   @media (--shell-mobile) {
-    .bookmark-list.tiles {
+    .bookmark-list {
       grid-template-columns: minmax(0, 1fr);
       gap: 0.625rem;
       padding-top: 0.25rem;
@@ -323,40 +314,33 @@
     .slot:has(> .age):not(:first-child) {
       margin-top: 0.875rem;
     }
-
-    .bookmark-list.tiles .age {
-      position: static;
-    }
   }
 
-  .tiles > :global(:not(.slot)) {
+  .bookmark-list > :global(:not(.slot)) {
     grid-column: 1 / -1;
   }
 
-  .tiles .slot {
+  .slot {
     position: relative;
     min-width: 0;
   }
 
-  .tiles .age {
+  .age {
     position: absolute;
     bottom: 100%;
     margin: 0 0 0.375rem;
-    padding: 0;
     white-space: nowrap;
-  }
-
-  .age {
-    margin: 1.25rem 0 0.25rem;
-    padding: 0 1rem;
     color: var(--color-text-secondary);
     font-size: var(--text-sm);
     font-weight: var(--weight-semibold);
     line-height: var(--leading-snug);
   }
 
-  .age:first-child {
-    margin-top: 0.25rem;
+  @media (--shell-mobile) {
+    .age {
+      position: static;
+      margin-top: 0.25rem;
+    }
   }
 
   /* Room under the last row so the selection bar never sits on it. */

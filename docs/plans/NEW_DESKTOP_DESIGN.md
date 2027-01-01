@@ -3,7 +3,8 @@
 The desktop app takes after the iPhone app: you arrive at the Desk, on a tinted ground, and pages
 open in columns. Phones and touch tablets followed in December 2026, last below. No backend changes.
 
-It ships in pieces behind a switch (Settings › Reading), each leaving the app usable:
+It shipped in pieces behind a switch (Settings › Reading), each leaving the app usable. On January 1, 2027
+the switch and the old design were removed, so this is a record of how it came to be:
 
 1. **The ground and the top bar.** Places in a pill (`PlacesBar`), the rest of the sidebar in the
    account menu, and a rail only in Feeds. _Built._
@@ -28,7 +29,7 @@ It ships in pieces behind a switch (Settings › Reading), each leaving the app 
    the spines, the lock on the page behind, and which page the keys act on. They're the top two
    levels of the reader's history, so Back closes the last opened, and `?read=` names it. _Built._
 8. **The default.** On for everyone; new readers start on Sites. Docs updated. _Built._ The old
-   sidebar, and the switch back to it, are removed later.
+   sidebar, and the switch back to it, are removed. _Done January 1, 2027._
 
 After Tim's first look at it whole: the bar floats and a page scrolls away under it, with its own
 control bar; Home's tiles are the Queue's; one old highlight and what's back again stand under the
@@ -58,21 +59,19 @@ end of the piece (`ReaderEnd`). The daily magazine's reader keeps its own bar.
 
 ## Decisions
 
-- The switch is off until a reader turns it on, on phones too. The design was on for everyone on
-  staging from piece 8 until December 31, 2026, and never by default in production.
-- The old design isn't kept as an option for good: it goes a while after the new one is the default.
-- Feeds opens as a list in both designs until a reader chooses Sites.
+- The design was something readers turned on for a day, from December 31, 2026. Then it became the only one.
+- Feeds opens as a list until a reader chooses Sites.
 - A half-read piece that isn't on the Desk is found in the Queue, which shows how far along it is.
 - From your highlights shows what the review deck would deal first, today's included, and Another
   counts the one it replaces as reviewed. Back again shows only when something is due.
 - That row is cards of a width to read, as many as fit up to three, Back again being one of them.
   With too few to fill it they stop at 36rem and the rest stays empty: a passage never stretches.
 - A channel's tab is a link, so a right-click is the browser's. Its menu is on the open tab, and moves
-  it left or right; dragging stays in the old sidebar. Arrange sites is with the sources, and Mark
+  it left or right. Arrange sites is with the sources, and Mark
   all as read in the menu saying what the list shows.
 - Everything, and what's in no collection, are piles too. With no collections yet there are no piles,
   only what's on the Shelf. Piles are dragged into order, or moved from their menus.
-- `g` and a letter opens a place (the bar shows the letters); the number keys are the old design's.
+- `g` and a letter opens a place (the bar shows the letters).
 - Full screen is one page, in the middle: no bar, list, spines or second page. It keeps to
   the browser's window, never the browser's own full screen. Escape leaves it before anything else closes.
 - Rooms, Linkblog, Discover, Manage Sources, Settings and Feedback are in the account menu. Review

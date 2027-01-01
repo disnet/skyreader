@@ -1,4 +1,4 @@
-import type { Place } from '$lib/utils/newDesign';
+import type { Place } from '$lib/utils/places';
 
 export type BesidePlace = Exclude<Place, 'home'>;
 export type ShelfSide = 'collections' | 'highlights';

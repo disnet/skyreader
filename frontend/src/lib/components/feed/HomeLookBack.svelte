@@ -13,7 +13,7 @@
 </script>
 
 <script lang="ts">
-  // Old things, near the top of Home in the new desktop design: passages the
+  // Old things, near the top of Home: passages the
   // reader highlighted, and beside them a save they asked to come back to, once
   // its day has come (stores/resurface). Cards of a width to read, as many as fit.
   import Icon from '$lib/components/Icon.svelte';

@@ -216,17 +216,17 @@
   /* A card is too narrow to keep room for them: they lie over the title's end
      while it's pointed at. Not where a finger could land on them unseen. */
   @media (hover: hover) and (not (any-pointer: coarse)) {
-    :global(html.new-design .cards) .aside {
+    :global(.cards) .aside {
       position: relative;
     }
 
-    :global(html.new-design .cards) .actions {
+    :global(.cards) .actions {
       position: absolute;
       right: 100%;
       background: var(--color-bg);
     }
 
-    :global(html.new-design .cards) .post:not(:hover, :has(.actions :focus)) .actions {
+    :global(.cards) .post:not(:hover, :has(.actions :focus)) .actions {
       opacity: 0;
     }
   }

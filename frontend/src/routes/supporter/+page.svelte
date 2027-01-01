@@ -18,9 +18,8 @@
   } from '$lib/utils/pricing';
   import { supporterBenefits } from '$lib/constants/supporterBenefits';
   import { searchStore } from '$lib/stores/search.svelte';
-  import { sidebarStore } from '$lib/stores/sidebar.svelte';
+  import { dialogsStore } from '$lib/stores/dialogs.svelte';
   import StaticPageChrome from '$lib/components/feed/StaticPageChrome.svelte';
-  import { newDesign } from '$lib/stores/newDesign.svelte';
   import { countUrlSavesThisMonth } from '$lib/utils/usage';
   import { isPaidTier, isGrantedSupporter, hasGrantFallback } from '$lib/utils/tier';
   import Icon from '$lib/components/Icon.svelte';
@@ -42,8 +41,8 @@
   let firstSteps = $derived(benefits.filter((b) => b.start));
   let alsoHave = $derived(benefits.filter((b) => !b.start));
 
-  // The page's name is on the ground over it in the new design; elsewhere it's here.
-  let namedAbove = $derived(newDesign.on && auth.isAuthenticated);
+  // The page's name is on the ground over it for a signed-in reader; otherwise it's here.
+  let namedAbove = $derived(auth.isAuthenticated);
 
   // Plans mirrored from the Polar dashboard. The flow never depends on this
   // fetch: 'failed' falls back to a plain button that uses the backend's
@@ -184,7 +183,7 @@
 
   function openStart(what: 'upload' | 'search') {
     if (what === 'search') searchStore.open();
-    else sidebarStore.openAddModal('file');
+    else dialogsStore.openAddModal('file');
   }
 
   // Polar's success redirect lands on /supporter?checkout=success. Payment is
@@ -446,7 +445,7 @@ directly, no concept tournament.
 {#if !auth.isLoading}
   <div
     class="supporter-page static-page"
-    class:lies-on-ground={newDesign.on && auth.isAuthenticated}
+    class:lies-on-ground={auth.isAuthenticated}
     class:standalone={!auth.isAuthenticated}
   >
     {#if isPaidSupporter}

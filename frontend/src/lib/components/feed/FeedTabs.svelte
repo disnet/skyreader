@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The top of Feeds in the new desktop design: the sources as the first tab,
+  // The top of Feeds on desktop: the sources as the first tab,
   // which opens them all (SourcesPanel), then each channel as a tab, and across
   // from them what changes how the page is shown.
   import { tick, type Snippet } from 'svelte';
@@ -9,7 +9,7 @@
   import PopoverMenu from '$lib/components/PopoverMenu.svelte';
   import { filteredViewsStore } from '$lib/stores/filteredViews.svelte';
   import { preferences } from '$lib/stores/preferences.svelte';
-  import { sidebarStore } from '$lib/stores/sidebar.svelte';
+  import { dialogsStore } from '$lib/stores/dialogs.svelte';
   import { sitesStore } from '$lib/stores/sites.svelte';
   import { subscriptionsStore } from '$lib/stores/subscriptions.svelte';
   import { unreadCounts } from '$lib/stores/unreadCounts.svelte';
@@ -142,7 +142,7 @@
       onclick: () => void move(view, by),
     });
     return [
-      { label: 'Edit channel', icon: 'edit', onclick: () => sidebarStore.openChannelModal(id) },
+      { label: 'Edit channel', icon: 'edit', onclick: () => dialogsStore.openChannelModal(id) },
       step('Move left', 'arrow-left', -1),
       step('Move right', 'arrow-right', 1),
       {
@@ -260,7 +260,7 @@
         <button
           aria-label="New channel"
           title="New channel"
-          onclick={() => sidebarStore.openChannelModal(null, 'feed')}
+          onclick={() => dialogsStore.openChannelModal(null, 'feed')}
         >
           <span class="plus"><Icon name="plus" size={16} /></span>
           <!-- With no channel beside it, it says what it's for. -->

@@ -49,7 +49,7 @@
     // session cookie is already set, so the linkblog page's ?subscribe=1 resume
     // completes the follow. We cache the user for a later app visit but must NOT
     // call auth.setUser() — flipping isAuthenticated here would mount the app
-    // sidebar + kick off appManager.initialize() for a frame, flashing full app
+    // shell + kick off appManager.initialize() for a frame, flashing full app
     // chrome before the redirect. replace() keeps this transient page out of
     // history (no callback URL to land on via Back).
     if (isTrustedExternalReturn(returnUrl)) {
@@ -78,7 +78,7 @@
       // +page.svelte's onMount will call appManager.initialize() which handles
       // hydration and background refresh. Previously, awaiting initialize() here
       // meant goto(returnUrl) could fire after the user had already navigated
-      // away from the callback page (since the sidebar becomes visible once
+      // away from the callback page (since the app's places become visible once
       // auth is set), overriding their current location.
       goto(returnUrl);
     } catch (error) {

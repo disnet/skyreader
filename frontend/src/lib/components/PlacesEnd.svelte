@@ -1,6 +1,6 @@
 <script lang="ts">
-  // The new design's buttons at the top right: add, notifications, and the account
-  // menu with what else the sidebar held.
+  // The buttons at the top right: add, notifications, and the account menu with
+  // the pages that aren't places.
   import { afterNavigate } from '$app/navigation';
   import { page } from '$app/stores';
   import Icon, { type IconName } from './Icon.svelte';

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The Shelf in the new desktop design: each collection a pile of its covers, in
+  // The Shelf: each collection a pile of its covers, in
   // the reader's own order, the pinned ones first. Everything leads, and what
   // was kept by hand and never filed comes last, while there is any. One is dragged to move it, or moved
   // from its menu. Other people's lie among them, with the faces

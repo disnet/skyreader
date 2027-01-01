@@ -23,7 +23,7 @@
   interface Props {
     showSourceFilter: boolean;
     onEditChannel?: (id: number) => void;
-    /** Given where the list has no other place for it (the new design's Feeds). */
+    /** Given where the list has no other place for it (Feeds). */
     onMarkAllAsRead?: () => void;
   }
 
@@ -306,7 +306,7 @@
     {/if}
     <!-- The account's unread-counts setting (also in Settings), offered where the reader
          is already deciding about unread. An action naming what it will do, since it
-         changes the sidebar for every view, not this list. -->
+         changes the counts everywhere, not only this list. -->
     <button
       class="menu-row"
       onclick={() => preferences.setUnreadCounts(!preferences.showUnreadCounts)}

@@ -21,7 +21,6 @@
     ARTICLE_FONT_SIZE_MAX,
   } from '$lib/stores/preferences.svelte';
   import { COLOR_SCHEME_OPTIONS } from '$lib/utils/colorScheme';
-  import { newDesign } from '$lib/stores/newDesign.svelte';
   import ImportOPMLModal from '$lib/components/ImportOPMLModal.svelte';
   import LimitNotice from '$lib/components/LimitNotice.svelte';
   import { mergeNotices, noticesKind } from '$lib/utils/limitCopy';
@@ -1230,11 +1229,7 @@
   <a href={docsUrl(key)} target="_blank" rel="noopener noreferrer" class="docs-link">{label}</a>
 {/snippet}
 
-<div
-  class="settings-page static-page wide"
-  class:lies-on-ground={newDesign.on}
-  class:at-index={current === null}
->
+<div class="settings-page static-page wide lies-on-ground" class:at-index={current === null}>
   <nav class="section-nav" aria-label="Settings sections">
     <ul>
       {#each sections as section (section.id)}
@@ -1261,10 +1256,8 @@
         <Icon name="chevron-left" size={16} />
         Settings
       </a>
-      {#if newDesign.on}
-        <!-- The page's name says it otherwise, and it isn't shown here. -->
-        <span class="offline-here"><PageMenu /></span>
-      {/if}
+      <!-- The page's name says it otherwise, and it isn't shown here. -->
+      <span class="offline-here"><PageMenu /></span>
     {/if}
     <!-- ── Account ─────────────────────────────────────────────── -->
     {#if auth.user}
@@ -1478,23 +1471,6 @@
                 </button>
               {/each}
             </div>
-          </div>
-        </div>
-
-        <div class="panel">
-          <div class="panel-head">
-            <h3>Design</h3>
-          </div>
-          <div class="row">
-            <SettingToggle
-              label="Use the new design"
-              checked={preferences.newDesign}
-              onchange={(on) => preferences.setNewDesign(on)}
-            >
-              Try it: your places are in a bar, at the top of a wide window and at the bottom on a
-              phone, and what you're reading lies open on Home. You can turn it off again. Only on
-              this device.
-            </SettingToggle>
           </div>
         </div>
 
@@ -2959,8 +2935,7 @@
   }
 
   /* One column at this width whatever the layout: a mouse-driven window this
-     narrow still gets the framed shell, and the rail leaves its card too little
-     room for the section nav beside the groups. */
+     narrow has too little room for the section nav beside the groups. */
   @media (max-width: 1000px) {
     .settings-page {
       display: block;
@@ -2980,7 +2955,7 @@
      section is open, which gets a way back instead. */
   .section-nav {
     position: sticky;
-    top: 1.5rem;
+    top: 0.5rem;
   }
 
   .section-nav ul {
@@ -3014,7 +2989,7 @@
 
   .section-nav a.active {
     color: var(--color-primary);
-    background: var(--color-sidebar-active);
+    background: var(--color-bg);
   }
 
   .nav-text {
@@ -3084,10 +3059,12 @@
       gap: 0.25rem;
       margin: 0 0 0.75rem -0.25rem;
       padding: 0.375rem 0.25rem;
-      font-size: var(--text-sm);
+      font-size: var(--text-md);
       font-weight: var(--weight-medium);
-      color: var(--color-primary);
+      color: var(--ground-dim);
       text-decoration: none;
+      min-height: 2.875rem;
+      margin-bottom: 0.25rem;
     }
   }
 
@@ -3097,7 +3074,7 @@
   }
 
   .group h2 {
-    font-size: var(--text-2xl);
+    font-size: var(--text-xl);
     font-weight: var(--weight-semibold);
     letter-spacing: var(--tracking-tight);
     line-height: var(--leading-tight);
@@ -4011,40 +3988,18 @@
     }
   }
 
-  /* ── The new design ───────────────────────────────────────────
-     The panels are cards on the ground, under the page's name. A section open
+  /* ── On the ground ────────────────────────────────────────────
+     The panels are cards on it, under the page's name. A section open
      on its own has the way back in the name's place, as a collection on the
      Shelf does, and its own name large. */
-  :global(html.new-design) .section-nav {
-    top: 0.5rem;
-  }
 
   .offline-here {
     display: none;
   }
 
-  :global(html.new-design) .section-nav a.active {
-    background: var(--color-bg);
-  }
-
-  :global(html.new-design) .group h2 {
-    font-size: var(--text-xl);
-  }
-
   @media (max-width: 1000px) {
-    :global(html.new-design) .section-nav a.active {
-      background: none;
-    }
-
-    :global(html.new-design) .settings-content {
+    .settings-content {
       max-width: none;
-    }
-
-    :global(html.new-design) .back-link {
-      min-height: 2.875rem;
-      margin-bottom: 0.25rem;
-      font-size: var(--text-md);
-      color: var(--ground-dim);
     }
 
     .offline-here {
@@ -4052,22 +4007,22 @@
       margin-left: 0.5rem;
     }
 
-    :global(html.new-design) .back-link:hover {
+    .back-link:hover {
       color: var(--color-text);
     }
 
-    :global(html.new-design) .group h2 {
+    .group h2 {
       font-size: var(--text-2xl);
     }
   }
 
   @media (--shell-mobile) {
     /* Level with the buttons at the top right, as a page's name is. */
-    :global(html.new-design) .back-link {
+    .back-link {
       margin-top: 0.5rem;
     }
 
-    :global(html.new-design) .group h2 {
+    .group h2 {
       font-size: var(--phone-title);
       font-weight: var(--weight-bold);
     }

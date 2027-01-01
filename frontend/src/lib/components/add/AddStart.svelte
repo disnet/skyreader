@@ -7,7 +7,7 @@
   import SupporterMark from '$lib/components/SupporterMark.svelte';
   import { auth } from '$lib/stores/auth.svelte';
   import { savesStore } from '$lib/stores/saves.svelte';
-  import { sidebarStore, type AddView } from '$lib/stores/sidebar.svelte';
+  import { dialogsStore, type AddView } from '$lib/stores/dialogs.svelte';
   import type { SavedItem } from '$lib/types';
   import { parseAddInput } from '$lib/utils/addInput';
   import { SAVED_PATH } from '$lib/utils/viewNav';
@@ -155,7 +155,7 @@
           'rss',
           `Follow ${by ? `@${by}` : host}`,
           'New posts come to you in Feeds',
-          () => (by ? sidebarStore.openAddPerson(by) : onview('web', url))
+          () => (by ? dialogsStore.openAddPerson(by) : onview('web', url))
         )}
       </div>
     {/if}

@@ -81,8 +81,8 @@
 
   .scope.active {
     color: var(--color-text);
-    background: var(--color-bg-secondary);
-    border-color: var(--color-border);
+    background: var(--color-bg);
+    border-color: transparent;
   }
 
   .scope-count {
@@ -95,10 +95,5 @@
   .scope:focus-visible {
     outline: 2px solid var(--color-primary);
     outline-offset: 2px;
-  }
-
-  :global(html.new-design .lies-on-ground) .scope.active {
-    border-color: transparent;
-    background: var(--color-bg);
   }
 </style>

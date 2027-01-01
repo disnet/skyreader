@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The Shelf's two sides, in the new design: its collections and the reader's
+  // The Shelf's two sides: its collections and the reader's
   // highlights. Each is a page of its own; beside a page being read they're one list.
   import type { ShelfSide } from '$lib/stores/beside.svelte';
   import { SHELF_PATH } from '$lib/utils/viewNav';

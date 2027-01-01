@@ -1,4 +1,4 @@
-// The new design's shortcuts as `?` lists them: what works on this page first. The keys
+// The shortcuts as `?` lists them: what works on this page first. The keys
 // themselves are registered in AppShell, useFeedKeyboardShortcuts, usePieceKeys, SavedReader and
 // HighlightReview, so a change to one is a change here (and to the help page).
 import { FEEDS_PATH, SAVED_PATH, SHELF_PATH } from '$lib/utils/viewNav';

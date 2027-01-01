@@ -281,7 +281,7 @@ function createDeskStore() {
       return desk.entries.some((e) => samePiece(e, entry));
     },
     /**
-     * The order they stand in in the reader (the new desktop design), kept here too.
+     * The order they stand in in the reader on desktop, kept here too.
      * Returns how to forget it.
      */
     setRow(entries: readonly DeskEntry[]): () => void {

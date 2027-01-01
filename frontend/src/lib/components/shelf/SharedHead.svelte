@@ -142,10 +142,6 @@
     gap: 0.75rem;
     margin-top: 0.75rem;
     font-size: var(--text-md);
-    color: var(--color-text-secondary);
-  }
-
-  :global(html.new-design) .shared-head {
     color: var(--ground-dim);
     --faces-on: var(--ground);
   }

@@ -16,7 +16,7 @@
   import { failedSaveAction, supporterAction } from '$lib/services/upgrade';
   import { auth } from '$lib/stores/auth.svelte';
   import { savesStore } from '$lib/stores/saves.svelte';
-  import { sidebarStore } from '$lib/stores/sidebar.svelte';
+  import { dialogsStore } from '$lib/stores/dialogs.svelte';
   import { syncStore } from '$lib/stores/sync.svelte';
   import { toastStore } from '$lib/stores/toast.svelte';
   import type { SavedItem, ScopeFeature } from '$lib/types';
@@ -190,8 +190,8 @@
   function follow() {
     // In the Add dialog this changes what it shows; from Find it opens over it, and has the focus.
     onclose(false);
-    if (input.kind === 'person') sidebarStore.openAddPerson(input.id);
-    else sidebarStore.openAddFeedModal(input.url);
+    if (input.kind === 'person') dialogsStore.openAddPerson(input.id);
+    else dialogsStore.openAddFeedModal(input.url);
   }
 
   /** Enter in the field does the card's first button. */

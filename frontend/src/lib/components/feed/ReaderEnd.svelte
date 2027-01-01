@@ -1,7 +1,7 @@
 <script lang="ts">
   // The end of a piece: what there is to do with it now it's read, so it needn't
-  // all stand over the page the whole way there. All of it in the new desktop
-  // design; on a phone, where the rest is on the ground, only the first button.
+  // all stand over the page the whole way there. All of it on desktop;
+  // on a phone, where the rest is on the ground, only the first button.
   import type { Snippet } from 'svelte';
   import Icon, { type IconName } from '$lib/components/Icon.svelte';
 

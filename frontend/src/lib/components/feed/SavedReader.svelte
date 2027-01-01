@@ -95,7 +95,6 @@
   import ReaderDesk from '$lib/components/feed/ReaderDesk.svelte';
   import { toggleItemRead } from '$lib/services/toggleRead';
   import { safeHref } from '$lib/utils/sanitize';
-  import { newDesign } from '$lib/stores/newDesign.svelte';
   import { samePiece } from '$lib/utils/desk';
   import { copyPage, growPage, shrinkPage } from '$lib/utils/pageGrow';
   import { useOpenPage } from './openPage';
@@ -843,8 +842,6 @@
   });
 
   // A piece opened lies on the Desk, loose, in place of the loose one before it.
-  // Not in the old design on a computer: there the Desk is what the reader put there.
-  let laysDown = $derived(canDesk && (newDesign.active || mobileStore.isMobile));
   // An upload has neither guid nor address: only its rkey finds it.
   const isKept = (item: FeedDisplayItem) =>
     item.type === 'saved' &&
@@ -862,7 +859,7 @@
   let followed: DeskEntry | null = null;
   $effect(() => {
     void page.state.searchOpen;
-    if (!laysDown || !at.current) return;
+    if (!canDesk || !at.current) return;
     const entry = deskCurrent;
     const lies = canLie && !itemLabelsStore.isLoading;
     untrack(() => {
@@ -879,7 +876,7 @@
   // Archived while it was open, here or anywhere else, it goes once it's left.
   let leaving: { entry: DeskEntry; fromArchive: boolean } | null = null;
   $effect(() => {
-    if (!laysDown) return;
+    if (!canDesk) return;
     const entry = deskCurrent;
     const archived = isArchivedPiece(entry);
     const labelsIn = !itemLabelsStore.isLoading;
@@ -1742,8 +1739,8 @@
 
   let readTimeMinutes = $derived(minutesToRead(displayContent));
 
-  // The new desktop design's bar: four things, whatever the page.
-  let short = $derived(newDesign.active);
+  // The desktop bar: four things, whatever the page.
+  let short = $derived(!mobileStore.isMobile);
   let saysCollections = $derived(short && canCollect && shelfStore.ready);
   let hasInside = $derived(hasToc || articleHighlights.length > 0);
   let insideLabel = $derived(
@@ -2188,13 +2185,13 @@
       e.preventDefault();
       e.stopPropagation();
       switchToPrevious();
-    } else if ((e.key === '[' || e.key === ']') && alone && newDesign.active && canDesk) {
+    } else if ((e.key === '[' || e.key === ']') && alone && !mobileStore.isMobile && canDesk) {
       // The piece to the left or right on the Desk.
       e.preventDefault();
       e.stopPropagation();
       const next = at.along(e.key === ']' ? 1 : -1);
       if (next && !e.repeat) switchDesk(next);
-    } else if (e.key === 'p' && alone && newDesign.on && laysDown && canLie) {
+    } else if (e.key === 'p' && alone && canDesk && canLie) {
       e.preventDefault();
       e.stopPropagation();
       if (!e.repeat) toggleKept();
@@ -2203,7 +2200,7 @@
       e.preventDefault();
       e.stopPropagation();
       if (!e.repeat) handleOpenUrl();
-    } else if (e.key === 'm' && alone && newDesign.on) {
+    } else if (e.key === 'm' && alone) {
       e.preventDefault();
       e.stopPropagation();
       if (!e.repeat && readerItem.type !== 'saved') toggleItemRead(readerItem);
@@ -2479,8 +2476,8 @@
 
   /** It scrolls as one page of text, so it folds. */
   let canFold = $derived(!paged && !showOriginalPdf && !collection);
-  /** The new desktop design: it lies on the ground. */
-  let grounded = $derived(newDesign.active && canDesk && canFold && !epubSave);
+  /** On desktop it lies on the ground. */
+  let grounded = $derived(!mobileStore.isMobile && canDesk && canFold && !epubSave);
   // In pages, or a book, it has the window already.
   let full = $derived(grounded && at.full);
 
@@ -2955,7 +2952,7 @@
     if (fold.view && empty) untrack(() => fold.unfold());
   });
 
-  // --- The new desktop design: the page lies on the ground, with the places bar
+  // --- On desktop the page lies on the ground, with the places bar
   // over it, its notes and the rest of the Desk beside it. Pages turned one by
   // one, an original PDF, a book and an edition have the window to themselves.
   onDestroy(
@@ -3665,7 +3662,7 @@
     bind:offsetHeight={headerHeight}
   >
     {#if short}
-      <!-- The new desktop design: leaving, finding your way in it, and the one
+      <!-- On desktop: leaving, finding your way in it, and the one
            thing to do with it. The rest is in ⋯, and at the end of the piece. -->
       <div class="reader-header-bar">
         <div class="reader-actions-left">
@@ -3702,7 +3699,7 @@
         {#if saysCollections && titleVisible}{@render collectButton(true)}{/if}
 
         <div class="reader-actions-right">
-          {#if laysDown && canLie}
+          {#if canDesk && canLie}
             {@const kept = onDesk && !loose}
             <button
               class="action-btn main-action desk-pin"
@@ -4617,7 +4614,7 @@
     overscroll-behavior: contain;
   }
 
-  /* On the ground (the new desktop design). The scroller is as wide as the
+  /* On the ground (desktop). The scroller is as wide as the
      window, so it scrolls from anywhere on the ground and the notes beside the
      page go with it; the page itself is a sheet that stays put behind the text.
      Two pages have a side of the window each. See ReaderPages. */
@@ -4863,12 +4860,6 @@
       transition: none;
     }
   }
-
-  /* The overlay is an opaque full-screen layer that covers the sidebar, so the
-     reading column centers in the whole viewport — its inner bands all use
-     `max-width: 800px; margin: 0 auto`. (Don't pad past the sidebar width here:
-     the sidebar isn't visible in reading mode, so that just shifts the column
-     off-center to the right.) */
 
   /* Same 800px band and 1rem inset as the feed body (.feed-page-body + the
      card's `padding: 0 1rem`). */

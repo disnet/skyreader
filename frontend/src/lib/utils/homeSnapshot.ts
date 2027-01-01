@@ -12,11 +12,10 @@
 // Per account, and removed with the rest of the local
 // library (clearAllData), since it holds the titles of what this reader saved.
 
-import type { IconName } from '$lib/components/Icon.svelte';
 import type { LaneCardVM } from '$lib/components/feed/homeLane';
 
 const STORAGE_PREFIX = 'skyreader-home-snapshot:';
-const VERSION = 1;
+const VERSION = 2;
 /** An older snapshot is likely to show what the reader has long since moved on
  *  from, so a cold start waits for the live lanes instead. */
 export const HOME_SNAPSHOT_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
@@ -28,7 +27,6 @@ export type SnapshotAction = { kind: 'link'; label: string; href: string } | { k
 
 export interface SnapshotLane {
   title: string;
-  icon: IconName;
   action?: SnapshotAction;
   items: SnapshotCard[];
 }
@@ -44,8 +42,6 @@ export interface SnapshotSection {
 export interface HomeSnapshot {
   v: typeof VERSION;
   savedAt: number;
-  /** Painted by the new desktop design, whose Home has other sections. */
-  newDesign?: boolean;
   sections: SnapshotSection[];
   /** Random picks' rkeys for the next cold start, so the live lane draws the
    *  same tiles the snapshot painted. */
@@ -108,7 +104,6 @@ function isSection(v: unknown): v is SnapshotSection {
     !!lane &&
     typeof lane === 'object' &&
     isString(lane.title) &&
-    isString(lane.icon) &&
     (lane.action === undefined || isAction(lane.action)) &&
     Array.isArray(lane.items) &&
     lane.items.every(isCard) &&

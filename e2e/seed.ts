@@ -532,7 +532,7 @@ export async function seedShelfCollection(
     position: number;
     /** Linked to this Semble/Margin collection (never synced). */
     link?: { provider: 'semble' | 'margin'; uri: string };
-    /** Pinned to the Shelf's row (and so always in the sidebar's list). */
+    /** Pinned, so it's among the first on the Shelf. */
     pinned?: boolean;
     /** Members, as saved rkeys, in the collection's order. */
     items?: string[];

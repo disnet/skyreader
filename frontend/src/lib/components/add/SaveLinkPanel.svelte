@@ -12,15 +12,13 @@
   import { FIRST_SAVE_TIP_KEY, firstSaveTip } from '$lib/utils/saveAnywhere';
 
   interface Props {
-    /** Slimmer, for a page's header (the old design's Home). */
-    compact?: boolean;
     /** The field's placeholder. */
     placeholder?: string;
   }
 
   // A paste box on a page (first-run Home, the empty Queue). The Add dialog and
   // Find have their own (AddCard).
-  let { compact = false, placeholder = 'Paste an article URL' }: Props = $props();
+  let { placeholder = 'Paste an article URL' }: Props = $props();
 
   let urlValue = $state('');
   let error = $state<string | null>(null);
@@ -131,7 +129,7 @@
       </div>
     </div>
   {:else}
-    <div class="form" class:compact>
+    <div class="form">
       <input
         bind:value={urlValue}
         type="url"
@@ -185,16 +183,6 @@
 
   .form .error {
     flex-basis: 100%;
-  }
-
-  /* Compact: the same row at a header's height. Only the padding shrinks, so
-     the touch-screen font floor below still holds. */
-  .form.compact .url-input {
-    padding: 0.4375rem 0.625rem;
-  }
-
-  .form.compact .save-btn {
-    padding: 0.4375rem 1rem;
   }
 
   .url-input {

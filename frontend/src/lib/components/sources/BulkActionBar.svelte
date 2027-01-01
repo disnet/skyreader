@@ -146,10 +146,10 @@
     font-size: var(--text-sm);
     position: fixed;
     bottom: 1.5rem;
-    left: calc(var(--sidebar-width, 320px) + (100% - var(--sidebar-width, 320px)) / 2);
+    left: 50%;
     transform: translateX(-50%);
     max-width: 600px;
-    width: calc(100% - var(--sidebar-width, 320px) - 2rem);
+    width: calc(100% - 2rem);
     z-index: 50;
   }
 

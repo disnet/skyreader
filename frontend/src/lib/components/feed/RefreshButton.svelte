@@ -1,6 +1,5 @@
 <script lang="ts">
-  // Refresh, saying when that last happened: at the top of Feeds and the Queue in
-  // the new desktop design.
+  // Refresh, saying when that last happened: at the top of Feeds and the Queue.
   import { onMount } from 'svelte';
   import Icon from '$lib/components/Icon.svelte';
   import { syncStore } from '$lib/stores/sync.svelte';

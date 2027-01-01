@@ -414,15 +414,4 @@ test.describe('Elsewhere', () => {
       else await expect(line).toHaveCount(0);
     });
   }
-
-  test.describe('in the old design', () => {
-    test.use({ oldDesign: true });
-    test('Everything asks the same', async ({ authedPage: page }) => {
-      await stubApps(page);
-      await page.goto(`${EVERYTHING}&share`);
-      await expect(ask(page).getByRole('radio', { name: 'Only you' })).toBeChecked(LOADED);
-      await page.keyboard.press('Escape');
-      await expect(chip(page)).toHaveText('Only you');
-    });
-  });
 });
