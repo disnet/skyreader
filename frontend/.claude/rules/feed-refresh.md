@@ -11,7 +11,6 @@ paths:
   - 'src/lib/components/feed/RefreshButton.svelte'
   - 'src/lib/utils/delayedShow.svelte.ts'
   - 'src/lib/components/feed/FeedPage.svelte'
-  - 'src/lib/components/Sidebar.svelte'
   - 'src/lib/components/sources/FeedItem.svelte'
   - 'src/lib/components/feed/SourcesPanel.svelte'
 ---
@@ -31,7 +30,7 @@ backlog (a big OPML import puts thousands of back-catalogue items there). Not pa
 global cursor — including ones that arrive from another device (`backfillMissingSubscriptions`,
 once per feed, ≤ 10 per sync).
 
-Per-feed error state (the sidebar badge and the Manage Sources popover) comes from the response's
+Per-feed error state (the badge on a source and the Manage Sources popover) comes from the response's
 `feedHealth`: the set of feeds the crawler currently considers broken. Reads are served from the
 archive, so "this feed returned nothing" means nothing — a dead feed and a quiet feed look
 identical, and only the server's health verdict distinguishes them. **Absence from that map is what
@@ -40,10 +39,10 @@ it. The payload is sent on every cold start and whenever the echoed `health_rev`
 steady-state poll pays nothing for it.
 
 There is deliberately **no per-feed loading state** to go with it — `feedStatus.svelte.ts` has no
-`'pending'`, and the sidebar renders a source's favicon or its error badge, nothing in between. A
+`'pending'`, and a source's row renders its favicon or its error badge, nothing in between. A
 refresh is one archive-wide request, so nothing per-feed ever arrives to settle a per-feed spinner;
 seeding one at boot left it spinning for the life of the tab. Sync progress belongs to the
-app-level indicators. `RefreshProgressBar` and the mobile bottom-bar rail key off
+app-level indicators. `RefreshProgressBar` keys off
 `appManager.isBusy`: the refresh, or saved articles' text still downloading in the background
 after it (`savesStore.fillingText`). The header ↻ keys off `appManager.isRefreshing`, so a refresh
 stays one click away while text downloads. Loading indicators wait before they show (`utils/delayedShow.svelte.ts`:

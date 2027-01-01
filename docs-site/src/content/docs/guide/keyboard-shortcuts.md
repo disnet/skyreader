@@ -5,10 +5,6 @@ description: Move through your reading, open views, and act on articles without 
 
 On a computer, most of Skyreader works from the keyboard. Press `?` anywhere to see the list in the app, starting with the keys for the page you're on. Shortcuts stay out of the way while you're typing in a box.
 
-:::note[This page shows the new design]
-Turn it on in **Settings → Reading → Use the new design**. For the keys that differ without it, see [Without the new design](#without-the-new-design).
-:::
-
 If you only learn a few: `j` and `k` move, `Enter` opens, `Esc` goes back, and `/` searches.
 
 ## Going to a place
@@ -120,16 +116,3 @@ While the article is folded down to its [highlights](/guide/saving-and-highlight
 | `Esc` | close an image or a dialog, or clear the selection                                            |
 
 [Look back](/guide/saving-and-highlights/#look-back) and [search](/guide/search/#shortcuts) have a few keys of their own, listed on their pages.
-
-## Without the new design
-
-Most keys are the same. These are different:
-
-| Key              | Does                                                                                                                                     |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `0` to `8`       | open a page: `0` Home, `1` Feeds, `2` Queue, `3` Linkblog, `4` Highlights, `5` Discover, `6` Manage Sources, `7` Settings, `8` Look back |
-| `g`              | open a list of your places and feeds, as `/` does where there's no search to open                                                        |
-| `[` / `]`        | the feed above or below in the sidebar                                                                                                   |
-| `e` in Look back | write a note                                                                                                                             |
-
-`p`, `-`, `[` and `]` along your Desk, and `f` for full screen are only in the new design. So are the keys on Home, the Shelf and Highlights.

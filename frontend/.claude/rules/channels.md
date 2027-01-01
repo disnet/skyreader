@@ -1,21 +1,20 @@
 ---
 paths:
   - 'src/lib/stores/{filteredViews,feedView,searchChannels,channelAutoUpdate}.svelte.ts'
-  - 'src/lib/utils/{channelLogic,channelName,channelSync,savesChannel,searchChannels,sourceFilter,dragReorder,followsChannel}.ts'
-  - 'src/lib/hooks/useListDrag.svelte.ts'
+  - 'src/lib/utils/{channelLogic,channelName,channelSync,savesChannel,searchChannels,sourceFilter,followsChannel}.ts'
   - 'src/lib/components/FilteredViewModal.svelte'
   - 'src/lib/components/feed/{ChannelEditor,SourcePicker,SearchChannelStatus,SearchQueryPreview,MobileFeedSwitcher}.svelte'
   - 'src/lib/components/sources/**'
   - 'src/lib/components/feed/FeedPage.svelte'
-  - 'src/lib/components/Sidebar.svelte'
+  - 'src/lib/components/feed/{FeedTabs,SourcesPanel}.svelte'
 ---
 
 # Channels and saved searches
 
 ## Channels and Library sources
 
-Every channel lists under the sidebar's one **Channels** section (and the phone switcher's and the
-dropdown's), whatever it reads from. A feed-mode channel can also take in the Library through
+Every channel is a tab over Feeds (`FeedTabs`), and under **Channels** in the sheet a phone's page name opens,
+whatever it reads from. A feed-mode channel can also take in the Library through
 `FilteredView.librarySources` (`'saves'` every save, `'shelf'` books, PDFs and what's in collections), picked under "From
 your Library" in `SourcePicker`; a new channel defaults to both (not a seeded one).
 `feedView`'s `libraryItems` merges those saves into `combinedAll` as `{type: 'saved'}` rows dated
@@ -33,14 +32,7 @@ fold isn't pushed; the server keeps the old config until the next edit, so an ol
 Saved channel and a stale copy can't outrank a newer edit.
 
 Channels list in `position` order everywhere (`channelSync.ts`'s `sortByPosition`, ties by
-`createdAt`). The sidebar reorders them, and the Library's collections, the same way: a mouse or pen
-drag on a row, **Move up** / **Move down** in a long-press menu (the touch path, since a drag would
-fight the drawer's scroll; a channel's ⋯ and right-click menus too, while a collection, being a
-link, keeps the browser's), or Alt+↑ / Alt+↓ on a focused row. The drag is `hooks/useListDrag.svelte.ts`: the row lifts and follows the
-pointer, the rows it passes slide aside by a transform, and it settles into the gap before the order
-commits, so the list keeps its DOM order for the whole gesture (`utils/dragReorder.ts` has the
-geometry). Collections' order is `PUT /api/shelf/collections` (`shelfStore.reorderCollections`,
-optimistic and online like the rest of their writes).
+`createdAt`). **Move left** / **Move right** in the menu of the open tab reorder them.
 `filteredViewsStore.reorder` renumbers, stamps the channels whose position changed newer (so other
 devices pull the new positions), and sends every position to `PUT /api/channels/order`, which moves
 rows without touching name or config. The channel upserts set a position only on create, so an edit

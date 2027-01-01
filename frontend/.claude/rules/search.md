@@ -15,8 +15,8 @@ Search (Supporter, `utils/search.ts`'s `canUseSearch`: the plan flag _and_ `user
 the backend's operator switch) queries the reader's server-side index — see
 `docs/plans/FULL_TEXT_SEARCH.md`. It is an **overlay, not a route**: `SearchOverlay` is mounted by
 `AppShell` while `searchStore.isOpen`, which is `page.state.searchOpen` on a shallow history entry
-(`searchStore.open()`), so Back closes it and the page underneath never unmounts. `/`, the sidebar,
-`PlacesBar`, both view switchers and a phone's search button (`MobileBottomBar`) open it;
+(`searchStore.open()`), so Back closes it and the page underneath never unmounts. `/`,
+`PlacesBar` and a phone's search button (`MobileBottomBar`) open it;
 the old `/search` route just lands on the default view and opens it with `?q=`/`?kind=`. While it's up,
 `keyboardStore.suspend()` stands the page's shortcuts down. A hit opens in the overlay's own reader
 stack (`useReaderStack({ searchOverlay: true })`, `?read=` as usual; page stacks ignore the param
@@ -28,10 +28,10 @@ feature would only reach an open session via Settings.
 
 Without full search, and for everyone offline (`searchStore.onDevice`), the overlay looks through this
 device's saves and highlights instead (`services/deviceSearch.ts`, which answers in the server's
-shape). In the new design its button is there on every plan. Without full search `/` is still Saved
-search on `/saved`, and in the old design the switcher elsewhere (as `g` is).
+shape). Its button is there on every plan. Without full search `/` is still Saved
+search on `/saved`.
 
-On a phone in the new design the field stands at the foot in the bar's place (`atFoot`), so its sizes
+On a phone the field stands at the foot in the bar's place (`atFoot`), so its sizes
 match `MobileBottomBar`'s, and the Shelf's front and its highlights have no find field of their own.
 Before typing, `LookAround` shows recent searches (kept on the device per account, gone with
 `clearAllData`) and the views with no place in the bar. **A new view goes in that list, not in the

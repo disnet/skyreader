@@ -34,9 +34,7 @@ To be there too, choose **Show me too** under the list, or **Show you're reading
 
 ### Finding one
 
-The **Public collections** page has the ones that people you follow on Bluesky show they're reading, and a few to start with. You can also paste a link there. To open it, choose **Public collections** in the row of collections at the top of your Shelf; once you have collections, it's under **All**, at the end of that row.
-
-In [the new design](/getting-started/#try-the-new-design), those of people you follow are also at the foot of your Shelf, where **More public collections** opens the page. **Open one from a link**, beside **New collection**, does too.
+The **Public collections** page has the ones that people you follow on Bluesky show they're reading, and a few to start with. You can also paste a link there. To open it, choose **Open one from a link**, beside **New collection** on your Shelf. When people you follow are reading some, those are at the foot of your Shelf too, where **More public collections** opens the page.
 
 ![The Public collections page: a box to paste a link, and collections people you follow are reading](../../../assets/screenshots/read-along.png)
 

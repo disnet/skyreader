@@ -256,12 +256,12 @@ semantic signals. The point of the restraint is that when color appears, it mean
 ### Primary
 
 - **Skyreader Blue** (`#0066cc`): The single interaction color. Primary buttons, links, active
-  navigation, focus rings, unread badges, and the sidebar's selected state. This is the **only**
+  navigation, focus rings, unread badges, and the selected source. This is the **only**
   blue in the interface. See The One Blue Rule.
 - **Pressed Blue** (`#0052a3`): The hover and active state for primary buttons and pressed controls.
   Only ever a state shift of the primary, never a standalone fill.
 - **Wash Blue** (`rgba(0, 102, 204, 0.1)`, shipped as `--color-sidebar-active`): The primary at low
-  intensity, for selected sidebar rows, active chips, and highlighted feed rows. Selection reads as
+  intensity, for selected rows, active chips, and highlighted feed rows. Selection reads as
   a tint, not a heavy fill.
 - **Lifted Blue** (`#4da6ff`) and **Lifted Pressed** (`#3399ff`): The dark-theme substitutions for
   the primary pair, with **Night Wash** (`rgba(77, 166, 255, 0.15)`) as the matching tint. See The
@@ -303,7 +303,7 @@ semantic signals. The point of the restraint is that when color appears, it mean
 ### Neutral
 
 - **Surface** (`#ffffff` light, `#1a1a1a` night): The base reading background. The article sits here.
-- **Sunken** (`#f5f5f5` light, `#2a2a2a` night): Secondary surface for sidebars, secondary buttons,
+- **Sunken** (`#f5f5f5` light, `#2a2a2a` night): Secondary surface for secondary buttons,
   inline code, and recessed panels. Tonal layering, not shadow, separates it from Surface.
 - **Ink** (`#333333` light, `#e0e0e0` night): Primary body and heading text.
 - **Muted Ink** (`#666666` light, `#999999` night): Metadata, timestamps, secondary labels, read
@@ -323,8 +323,7 @@ semantic signals. The point of the restraint is that when color appears, it mean
 **The One Blue Rule.** There is exactly one interaction blue: `#0066cc` (`--color-primary`). The
 values `#2563eb` (21 uses), `#0085ff` (19 uses), and `#3b82f6` (4 uses) currently present across
 twelve components are **drift, not palette**, and are scheduled for consolidation into
-`--color-primary`. The `#0085ff` cluster (the add-source panels in `add/` have since been moved to One Blue)
-survives in `SidebarAddFeed`; `#3b82f6` survives as a stale fallback in `Sidebar.svelte`. Never introduce a new
+`--color-primary`. Never introduce a new
 blue. If a surface needs a blue, it is this blue or a documented tint of it.
 
 **The Lifted-Primary Rule.** The primary is the one non-neutral token that changes value by theme.
@@ -409,7 +408,7 @@ the user should see is the one _they_ chose for the article body.
 **The No-Shout Rule.** Chrome headings top out at `--text-2xl` (1.25rem). There is no hero display
 type in the app shell. `--text-3xl` (24px) and `--text-4xl` (28px) exist and are legitimate, but
 only on three surfaces: the reader's article title, empty-state and welcome heroes, and roomy public
-pages. If a step above 20px appears in a sidebar, toolbar, list row, or modal, it is a mistake.
+pages. If a step above 20px appears in a toolbar, list row, or modal, it is a mistake.
 
 **The Marginalia Hand (the one exception to One Voice).** Notes the reader writes, and other
 readers' notes beside them, are set in **Kalam** (`--font-hand`), a legible pen hand, self-hosted
@@ -427,22 +426,15 @@ the app's scale.
 
 ## Layout
 
-**The shell.** A 320px sidebar (`--sidebar-width`, drag-resizable, with `body.sidebar-resizing`
-suppressing transitions during the drag) holds sources and channels; the content column fills the
-rest. Reading surfaces open as opaque full-screen overlays _above_ the sidebar rather than beside
-it, which is why the reader's chrome frames the viewport instead of tracking the column.
-
-**The desktop shell.** With `newDesign.active`
-(`frontend/src/lib/stores/newDesign.svelte.ts`) the framed shell has no full sidebar: the reader's
-places are a pill at the top (`PlacesBar`), centred on a tinted ground (`--ground`, the phone
-reader's own), and only Feeds keeps a rail, for its sources and channels. On the ground, quiet text
-is `--ground-dim`, surfaces are `--ground-card`, the open rail row is one of those rather than a
-blue wash, and what lies on it (the pill, the Desk's pages, Home's tiles, a site in Feeds, a save in
-the Queue, a collection's pile) may cast `--shadow-ground`. A long list is a page of its own, on the
-shell's card. Below the shell line it's the same ground and cards (`newDesign.on`): the places are a pill at the foot, with an
+**The shell.** There is no sidebar. The reader's places are a pill at the top (`PlacesBar`), centred on a
+tinted ground (`--ground`, the phone reader's own), and the page scrolls away under it. On the ground, quiet
+text is `--ground-dim`, surfaces are `--ground-card`, and what lies on it (the pill, the Desk's pages, Home's
+tiles, a site in Feeds, a save in the Queue, a collection's pile) may cast `--shadow-ground`. A long list is a
+page of its own, on a sheet. Below the shell line it's the same ground and cards: the places are a pill at the
+foot, with an
 icon over each name, search, +, the bell and the account menu are a small pill at the top right, a page's name is
-large, and a long list is a sheet with 18px top corners. The plan and what's left are in
-`docs/plans/NEW_DESKTOP_DESIGN.md`; until the old design goes, a change has to work in both.
+large, and a long list is a sheet with 18px top corners. How it came to be is in
+`docs/plans/NEW_DESKTOP_DESIGN.md`.
 While reading, the page is a card there (18px corners, flat edge to the window's foot), its notes are
 on the ground beside it, and the rest of the Desk stands as spines in six muted cloths, one per
 source: the only place the ground carries color that isn't blue. A place opens at its left as a list
@@ -452,9 +444,8 @@ and up to 640px wide, their notes folded into the text; the bar of the one you'r
 **One structural breakpoint.** The shell line is `1000px`, or `850px` with a mouse
 (`frontend/src/lib/utils/shellMedia.js`; CSS writes `@media (--shell-framed)` /
 `(--shell-mobile)`, never the widths). A mouse-driven window between the two (a desktop PWA, a
-laptop at 150% scaling) has room for the rail and no use for a thumb bar. Above the line the sidebar
-is persistent, below it becomes an overlay drawer with `body.sidebar-open-mobile` locking page scroll,
-and a `--bottom-bar-height` (3.5rem) bottom bar appears. Safe-area insets (`--safe-area-bottom`,
+laptop at 150% scaling) has no use for a thumb bar. Above the line the places are
+across the top, below it they're in a `--bottom-bar-height` bar at the foot. Safe-area insets (`--safe-area-bottom`,
 `--safe-area-top`) are respected on both. `640px` is the secondary phone-density step for tightening
 padding and dropping optional furniture; `1100px` and `900px` trim wide reader chrome. Do not add a
 new structural breakpoint without a reason the existing three cannot carry.
@@ -483,8 +474,8 @@ worth seeing in every state.
 
 ## Elevation & Depth
 
-**Flat by default; shadow only on overlap.** Content surfaces (the feed, the article, the sidebar,
-cards, rows, the sticky reader header) are flat. They separate through 1px Divider borders and tonal
+**Flat by default; shadow only on overlap.** Content surfaces (the feed, the article,
+rows, the sticky reader header) are flat. They separate through 1px Divider borders and tonal
 layering (Surface against Sunken), never through resting shadows or blur. Shadow is reserved for
 elements that genuinely float above the page: modals, sheets, dropdowns, popovers, tooltips, and the
 pull-to-refresh affordance.
@@ -527,9 +518,7 @@ affordance without replacing it.
 - **4px** (`sm`): Micro surfaces. Unread count badges, inline code spans, small tags.
 - **6px** (`md`): Controls. Buttons, inputs, tooltips, icon-button hit targets.
 - **8px** (`lg`): Containers. Cards, popover menus, and the feed row's hover tint.
-- **12px** (`xl`): Modals (a surface that size needs the softer corner) and sidebar navigation rows. Deliberately _larger_ than a card, which is the one
-  intentional inversion in the ladder: a softer pill makes selection read as a resting state inside
-  the rail rather than as a box drawn around a link.
+- **12px** (`xl`): Modals (a surface that size needs the softer corner).
 - **16px** (`sheet`): The bottom sheet's top corners only, where the radius reads as the sheet
   lifting off the screen edge.
 - **999px** (`pill`): Chips, tags, source labels, counts, segmented controls.
@@ -587,15 +576,12 @@ bouncy motion. They are reliable and unobtrusive, and the UI never competes with
   is also shown, it is the primary-tinted 2px ring.
 - **Error:** Error-colored helper text at `--text-md` with a 4px top margin.
 
-### Navigation (Sidebar)
+### Navigation (the places)
 
-- **Style:** A 320px resizable Sunken rail of sources and channels in expandable sections. Rows are
-  `8px 12px` at 12px radius, Label type.
-- **States:** Default rows in Ink; hover takes a faint neutral tint; the **active** row uses Wash
-  Blue with primary text. Selection by tint, never by a heavy fill or a colored side stripe.
-- **Mobile:** In the old design, below the shell line the rail becomes an overlay drawer over a `rgba(0,0,0,0.5)` scrim, with
-  `body.sidebar-open-mobile` locking scroll behind it and a 3.5rem bottom bar respecting safe-area
-  insets.
+- **Style:** A pill of places on the ground (`PlacesBar`; at the foot on a phone, `MobileBottomBar`), with add,
+  the bell and the account menu at the top right (`PlacesEnd`). Channels and sources are tabs over Feeds.
+- **States:** The place you're at is marked; hover takes a faint neutral tint. In a list of sources the **active**
+  row uses Wash Blue with primary text. Selection by tint, never by a heavy fill or a colored side stripe.
 
 ### Overlays
 
@@ -647,7 +633,7 @@ The densest and most-repeated element in the product, and the reason the chrome 
 
 The most precious surface in the app.
 
-- Opens as an opaque full-screen overlay above the sidebar, centering an 800px column in the whole
+- Opens as an opaque full-screen overlay, centering an 800px column in the whole
   viewport. The sticky header is a flat, full-bleed bar with no blur and no shadow; the rule at its
   bottom is the only edge it needs.
 - Body renders with `--article-font` and `--article-font-size` at 1.8 line-height. Paged mode
