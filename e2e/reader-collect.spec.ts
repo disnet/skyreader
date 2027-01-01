@@ -127,10 +127,8 @@ test.describe('in the new design', () => {
       await expect(reader(page)).toHaveCount(0);
 
       await page.getByRole('navigation', { name: 'Places' }).getByText('Home').click();
-      await page
-        .getByRole('button', { name: /Only Read/ })
-        .first()
-        .click();
+      // The Desk's page, not the card in Feeds, which is there until Home is.
+      await page.getByRole('button', { name: 'Read “Only Read”' }).click();
       await expect(add).toBeVisible({ timeout: 15_000 });
       await expect(row(page).getByRole('button', { name: 'Save', exact: true })).toBeVisible();
       await add.click();
