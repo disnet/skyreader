@@ -8,13 +8,14 @@ import { itemLabelsStore } from '$lib/stores/itemLabels.svelte';
 import { linkPostContentStore } from '$lib/stores/linkPostContent.svelte';
 import { savesStore } from '$lib/stores/saves.svelte';
 import { socialStore } from '$lib/stores/social.svelte';
-import type { Highlight, SavedItem } from '$lib/types';
+import type { SavedItem } from '$lib/types';
 import type { DeskEntry } from '$lib/utils/desk';
-import { drawHighlights, pageAround, pageFrom } from '$lib/utils/deskPage';
+import { drawHighlights, pageAround, pageFrom, type DeskHighlight } from '$lib/utils/deskPage';
 import { getDisplayContent } from '$lib/utils/displayItem';
 import { markNoteMarkers } from '$lib/utils/footnoteNav';
 import { getDocumentEffectiveUrl, getExternalArticleLink } from '$lib/utils/linkPost';
 import { minutesToRead } from '$lib/utils/readTime';
+import { hidesEarlierMarks, readingLayers } from '$lib/utils/readings';
 import { resolveReaderItem } from '$lib/utils/readerLink';
 import { isFailedSaveBody } from '$lib/utils/saveAnywhere';
 import { sanitizeHtml } from '$lib/utils/sanitize';
@@ -22,6 +23,15 @@ import { markSavedLinks } from '$lib/utils/savedLinkMarks';
 
 /** Past this (a book, a long paper) cleaning it takes long enough to feel. */
 const TOO_LONG = 500_000;
+
+/** The piece's highlights as the reader shows them, without earlier marks it hides. */
+export function deskHighlights(key: string): DeskHighlight[] {
+  const highlights = itemLabelsStore.getHighlights(key);
+  if (highlights.length === 0) return [];
+  const { earlier } = readingLayers(itemLabelsStore.getReadings(key), highlights);
+  const shown = hidesEarlierMarks() ? highlights.filter((h) => !earlier.has(h.id)) : highlights;
+  return shown.map(({ id, selector }) => ({ id, selector, earlier: earlier.has(id) }));
+}
 
 /** What a sheet on Home's Desk shows of its piece's page. */
 export interface SheetPage {
@@ -34,7 +44,7 @@ export interface SheetPage {
 export async function deskPageText(
   item: FeedDisplayItem,
   place: number,
-  highlights: readonly Highlight[]
+  highlights: readonly DeskHighlight[]
 ): Promise<SheetPage | null> {
   const text = await textOf(item);
   if (!text) return null;

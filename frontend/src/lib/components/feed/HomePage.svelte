@@ -95,7 +95,7 @@
   import { goto } from '$app/navigation';
   import { laneOpening, type LaneCardVM } from '$lib/components/feed/homeLane';
   import { savesStore } from '$lib/stores/saves.svelte';
-  import { deskItem, deskPlaceIn } from '$lib/services/deskPageText';
+  import { deskHighlights, deskItem, deskPlaceIn } from '$lib/services/deskPageText';
   import { deskEntryForSave, deskProgress, deskStore, isPutAway } from '$lib/stores/desk.svelte';
   import { newDesign } from '$lib/stores/newDesign.svelte';
   import { fetchReaderDocument } from '$lib/utils/readerLink';
@@ -1148,7 +1148,7 @@
         meta: vm?.metaLabel ?? (progress === null ? null : `${Math.round(progress * 100)}% read`),
         place: deskPlaceIn(entry.progressKeys),
         progress,
-        highlights: itemLabelsStore.getHighlights(entry.key),
+        highlights: deskHighlights(entry.key),
         item: settled ? deskItem(entry.key) : null,
       };
     });

@@ -14,6 +14,9 @@ const SCREENFUL = 5000;
 /** What has no place on a picture of a page: it plays, loads or takes a click. */
 const LIVE = 'iframe, video, audio, object, embed, button, input, select, textarea, script, style';
 
+/** A highlight on a page on the Desk. One from an earlier reading is drawn fainter. */
+export type DeskHighlight = Drawable & { earlier?: boolean };
+
 /** On the paragraph a piece of a page is placed by (`Leaf`). */
 export const PLACE_ATTR = 'data-desk-place';
 
@@ -99,14 +102,17 @@ function countOn(page: Element, body: Element, start: Element) {
  * Draws the reader's highlights in `body`, and says where each starts: its share of
  * the way through the text, from 0 to 1. One that isn't in the text has no place.
  */
-export function drawHighlights(body: HTMLElement, highlights: readonly Drawable[]): number[] {
+export function drawHighlights(body: HTMLElement, highlights: readonly DeskHighlight[]): number[] {
   if (highlights.length === 0) return [];
   const starts: Node[] = [];
-  markAll(highlights, body, ({ id }, marks) => {
+  markAll(highlights, body, ({ id, earlier }, marks) => {
     if (marks.length === 0) return;
     dressMarks(marks, id);
-    // The open reader finds its own marks by this.
-    for (const mark of marks) delete mark.dataset.highlightId;
+    for (const mark of marks) {
+      // The open reader finds its own marks by this.
+      delete mark.dataset.highlightId;
+      if (earlier) mark.dataset.reading = 'earlier';
+    }
     starts.push(marks[0]);
   });
   const before = new Map<Node, number>();

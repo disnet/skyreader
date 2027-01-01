@@ -27,7 +27,7 @@
   import type { FeedDisplayItem } from '$lib/stores/feedView.svelte';
   import { onMount, untrack } from 'svelte';
   import { deskPageText, type SheetPage } from '$lib/services/deskPageText';
-  import type { Highlight } from '$lib/types';
+  import type { DeskHighlight } from '$lib/utils/deskPage';
   import { installMarginaliaInk } from '$lib/utils/marginaliaInk';
 
   interface Props {
@@ -38,7 +38,7 @@
     /** Which paragraph it was left at; null draws its cover. */
     place: number | null;
     progress: number | null;
-    highlights: Highlight[];
+    highlights: DeskHighlight[];
     /** The piece itself, once there's time to draw its page. */
     item: FeedDisplayItem | null;
     onOpen: () => void;
@@ -49,9 +49,7 @@
 
   onMount(installMarginaliaInk);
 
-  let madeKey = $derived(
-    JSON.stringify([pieceKey, place, ...highlights.flatMap((h) => [h.id, h.selector.exact])])
-  );
+  let madeKey = $derived(JSON.stringify([pieceKey, place, highlights]));
   // svelte-ignore state_referenced_locally -- the first frame's; the effect keeps up
   let page = $state.raw<SheetPage | null>(made.get(madeKey) ?? null);
   let missing = $state(false);

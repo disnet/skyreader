@@ -146,6 +146,13 @@ describe('drawHighlights', () => {
     expect(body.querySelector('[data-highlight-id]')).toBeNull();
   });
 
+  it('draws one from an earlier reading as the reader does', () => {
+    const body = bodyOf(para(0) + para(1));
+    drawHighlights(body, [{ ...quote('1', 'Paragraph 0'), earlier: true }, quote('2', 'graph 1')]);
+    const marks = [...body.querySelectorAll<HTMLElement>('mark.highlight')];
+    expect(marks.map((m) => m.dataset.reading)).toEqual(['earlier', undefined]);
+  });
+
   it('leaves out one the text no longer has', () => {
     const body = bodyOf(para(0));
     expect(drawHighlights(body, [quote('1', 'gone from here')])).toEqual([]);

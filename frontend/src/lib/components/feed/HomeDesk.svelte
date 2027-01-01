@@ -8,10 +8,11 @@
   import DeskTile from '$lib/components/feed/DeskTile.svelte';
   import { mobileStore } from '$lib/stores/mediaQuery.svelte';
   import { deskStore } from '$lib/stores/desk.svelte';
-  import type { Highlight, SavedItem } from '$lib/types';
+  import type { SavedItem } from '$lib/types';
   import type { FeedDisplayItem } from '$lib/stores/feedView.svelte';
   import { tick } from 'svelte';
   import type { DeskEntry } from '$lib/utils/desk';
+  import type { DeskHighlight } from '$lib/utils/deskPage';
   import { PIECE, SPINE, homeDeskLayout } from '$lib/utils/homeDesk';
 
   export interface DeskPiece extends DeskEntry {
@@ -21,7 +22,7 @@
     /** Null when it was left on a page of an original PDF, which isn't drawn. */
     place: number | null;
     progress: number | null;
-    highlights: Highlight[];
+    highlights: DeskHighlight[];
     item: FeedDisplayItem | null;
   }
 
