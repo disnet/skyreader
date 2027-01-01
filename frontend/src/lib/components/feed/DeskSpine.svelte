@@ -1,5 +1,5 @@
 <script lang="ts">
-  // One piece on the Desk closed to its spine (the new desktop design): beside the
+  // One piece on the Desk closed to its spine: beside the
   // page being read, and on Home once the row is full.
   import Icon from '$lib/components/Icon.svelte';
   import { deskStore } from '$lib/stores/desk.svelte';

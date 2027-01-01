@@ -5,7 +5,7 @@
   // membership is cheap to undo and the list is short. With several saves a
   // collection holding some of them shows mixed; ticking it files the rest,
   // unticking takes them all out. Making a collection here also files the saves.
-  // Pinned collections come first, as on the Shelf's row.
+  // Pinned collections come first, as on the Shelf.
   import Modal from '$lib/components/common/Modal.svelte';
   import Icon from '$lib/components/Icon.svelte';
   import SaveSeen from './SaveSeen.svelte';

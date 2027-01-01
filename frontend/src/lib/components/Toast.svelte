@@ -5,8 +5,7 @@
   import { page } from '$app/state';
   import { bottomBarInset } from '$lib/stores/bottomBarInset.svelte';
   import { mobileStore } from '$lib/stores/mediaQuery.svelte';
-  import { newDesign } from '$lib/stores/newDesign.svelte';
-  import type { Place } from '$lib/utils/newDesign';
+  import type { Place } from '$lib/utils/places';
   import { safeHref } from '$lib/utils/sanitize';
   import Icon from './Icon.svelte';
 
@@ -15,7 +14,7 @@
     typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const motion = (ms: number) => (reduceMotion ? 0 : ms);
 
-  // In the new design a message hangs from the bar of places, under the place
+  // A message hangs from the bar of places, under the place
   // it's about (over it on a phone, where the bar is at the bottom). With no bar
   // in sight it lies in the bottom corner, or on a phone low in the middle. Also
   // while reading, where the page's own buttons are right under the bar.
@@ -56,7 +55,7 @@
   $effect(() => {
     if (!up) return;
     const newest = toastStore.toasts.at(-1);
-    void [newest?.state, page.url, width, newDesign.on, bottomBarInset.height];
+    void [newest?.state, page.url, width, bottomBarInset.height];
     const find = () => {
       // Not read back from `bar`, or this effect would set itself off again.
       const found = findBar(newest?.place);

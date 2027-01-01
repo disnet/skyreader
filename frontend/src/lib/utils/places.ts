@@ -1,4 +1,4 @@
-// The new design (docs/plans/NEW_DESKTOP_DESIGN.md): which place of the bar a page belongs to.
+// The places of the bar, and which of them a page belongs to.
 import type { IconName } from '$lib/components/Icon.svelte';
 import { FEEDS_PATH, SAVED_PATH, SHELF_PATH } from '$lib/utils/viewNav';
 

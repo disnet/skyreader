@@ -6,10 +6,6 @@
     x: number;
     y: number;
     onEdit?: () => void;
-    onRename?: () => void;
-    /** Reorder a channel a step; left out where it can't move that way. */
-    onMoveUp?: () => void;
-    onMoveDown?: () => void;
     onDelete?: () => void;
     onClose: () => void;
     deleteLabel?: string;
@@ -17,18 +13,7 @@
     actions?: { label: string; icon: IconName; run: () => void }[];
   }
 
-  let {
-    x,
-    y,
-    onEdit,
-    onRename,
-    onMoveUp,
-    onMoveDown,
-    onDelete,
-    onClose,
-    deleteLabel = 'Delete',
-    actions = [],
-  }: Props = $props();
+  let { x, y, onEdit, onDelete, onClose, deleteLabel = 'Delete', actions = [] }: Props = $props();
 
   let menuRef: HTMLDivElement | null = $state(null);
   let adjustedX = $state(0);
@@ -73,12 +58,7 @@
     onClose();
   }
 
-  function handleRename() {
-    onRename?.();
-    onClose();
-  }
-
-  function handleMove(run: () => void) {
+  function handleAction(run: () => void) {
     run();
     onClose();
   }
@@ -96,7 +76,7 @@
   role="menu"
 >
   {#each actions as action (action.label)}
-    <button class="context-menu-item" onclick={() => handleMove(action.run)} role="menuitem">
+    <button class="context-menu-item" onclick={() => handleAction(action.run)} role="menuitem">
       <span class="context-menu-icon"><Icon name={action.icon} size={16} /></span>
       {action.label}
     </button>
@@ -105,24 +85,6 @@
     <button class="context-menu-item" onclick={handleEdit} role="menuitem">
       <span class="context-menu-icon"><Icon name="edit" size={16} /></span>
       Edit
-    </button>
-  {/if}
-  {#if onRename}
-    <button class="context-menu-item" onclick={handleRename} role="menuitem">
-      <span class="context-menu-icon"><Icon name="edit" size={16} /></span>
-      Rename
-    </button>
-  {/if}
-  {#if onMoveUp}
-    <button class="context-menu-item" onclick={() => handleMove(onMoveUp)} role="menuitem">
-      <span class="context-menu-icon"><Icon name="arrow-up" size={16} /></span>
-      Move up
-    </button>
-  {/if}
-  {#if onMoveDown}
-    <button class="context-menu-item" onclick={() => handleMove(onMoveDown)} role="menuitem">
-      <span class="context-menu-icon"><Icon name="arrow-down" size={16} /></span>
-      Move down
     </button>
   {/if}
   {#if onDelete}

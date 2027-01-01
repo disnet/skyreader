@@ -1,6 +1,6 @@
 <script lang="ts">
   // The authenticated app shell. Everything heavy (the IndexedDB data layer via
-  // appManager, the Sidebar, the feed stores, @mention polling) lives here so it
+  // appManager, the feed stores, @mention polling) lives here so it
   // can be code-split: the root layout imports this component dynamically, only
   // once the user is authenticated. A logged-out visitor never downloads any of it.
   import { browser } from '$app/environment';
@@ -12,7 +12,7 @@
   import { auth } from '$lib/stores/auth.svelte';
   import { appManager } from '$lib/stores/app.svelte';
   import { viewTitleStore } from '$lib/stores/viewTitle.svelte';
-  import { sidebarStore, RAIL_MIN_WIDTH, RAIL_MAX_WIDTH } from '$lib/stores/sidebar.svelte';
+  import { dialogsStore } from '$lib/stores/dialogs.svelte';
   import { preferences } from '$lib/stores/preferences.svelte';
   import { keyboardStore, type Shortcut } from '$lib/stores/keyboard.svelte';
   import { highlightReviewStore } from '$lib/stores/highlightReview.svelte';
@@ -21,19 +21,20 @@
   import { canUseSearch } from '$lib/utils/search';
   import { openPdfZoom } from '$lib/utils/pdfZoom';
   import { notificationsStore } from '$lib/stores/notifications.svelte';
-  import { channelPath, feedPath, FEEDS_PATH, SAVED_PATH } from '$lib/utils/viewNav';
-  import { PLACES, placeFor, type Place } from '$lib/utils/newDesign';
-  import { sourcesByFolder } from '$lib/utils/sourceFolders';
+  import { channelPath, FEEDS_PATH } from '$lib/utils/viewNav';
+  import { PLACES, placeFor, type Place } from '$lib/utils/places';
   import { besideStore } from '$lib/stores/beside.svelte';
   import { filteredViewsStore } from '$lib/stores/filteredViews.svelte';
   import { subscriptionsStore } from '$lib/stores/subscriptions.svelte';
+  import { syncAutoRuleChannels } from '$lib/stores/channelAutoUpdate.svelte';
   import { completeFollowsGrant } from '$lib/utils/followsChannel';
   import { shareComposerStore } from '$lib/stores/shareComposer.svelte';
   import { blueskyComposerStore } from '$lib/stores/blueskyComposer.svelte';
-  import Sidebar from '$lib/components/Sidebar.svelte';
+  import AddModal from '$lib/components/add/AddModal.svelte';
+  import FilteredViewModal from '$lib/components/FilteredViewModal.svelte';
   import PlacesEnd from '$lib/components/PlacesEnd.svelte';
   import PlacesBar from '$lib/components/PlacesBar.svelte';
-  import { newDesign } from '$lib/stores/newDesign.svelte';
+  import { mobileStore } from '$lib/stores/mediaQuery.svelte';
   import { noteClicked } from '$lib/utils/pageGrow';
   import { APP_SCROLL_ID, appScrollElement } from '$lib/utils/appScroll';
   import { SHELL_FRAMED_QUERY } from '$lib/utils/shellMedia.js';
@@ -97,20 +98,7 @@
     pane.scrollTop = restored ?? 0;
   });
 
-  // The toolbar strip is one element, since pages put their bars in it
-  // (shell-toolbar.ts). In the new design it goes to the top of the page itself,
-  // to scroll away with it under the bar of places.
-  let toolbarEl = $state<HTMLElement>();
-  let scrollEl = $state<HTMLElement>();
-  let railEl = $state<HTMLElement>();
-  $effect.pre(() => {
-    if (!toolbarEl || !scrollEl || !railEl) return;
-    if (newDesign.on) scrollEl.prepend(toolbarEl);
-    else railEl.before(toolbarEl);
-  });
-
-  // Going to a place: `g` and its letter in the new design, whose bar shows the letters;
-  // a number in the old one, where `g` is the switcher.
+  // Going to a place: `g` and its letter, which the bar shows.
   async function goToPlace(place: Place, href: string) {
     if (place === 'home' || !besideStore.makeRoom()) return void goto(href);
     // While reading, it opens beside the page, as it does from the bar, and has the
@@ -132,87 +120,60 @@
     const lookBack = () => highlightReviewStore.hasHighlights;
     const to = (path: string) => () => void goto(path);
 
-    const views: Pick<Shortcut, 'key' | 'shift' | 'description' | 'action' | 'condition'>[] =
-      newDesign.on
-        ? [
-            ...PLACES.map(({ place, label, href, key }) => ({
-              key,
-              description: label,
-              action: () => void goToPlace(place, href),
-            })),
-            { key: 'H', shift: true, description: 'Highlights', action: to('/highlights') },
-            {
-              key: 'r',
-              description: 'Look back',
-              action: to('/highlights/review'),
-              condition: lookBack,
-            },
-            { key: 'l', description: 'Linkblog', action: to('/linkblog'), condition: linkblog },
-            { key: 'd', description: 'Discover', action: to('/discover') },
-            { key: 'm', description: 'Manage Sources', action: to('/sources') },
-            { key: ',', description: 'Settings', action: to('/settings') },
-          ]
-        : [
-            { key: '0', description: 'Home', action: to('/home') },
-            { key: '1', description: 'Feeds', action: to(FEEDS_PATH) },
-            { key: '2', description: 'Queue', action: to(SAVED_PATH) },
-            { key: '3', description: 'Linkblog', action: to('/linkblog'), condition: linkblog },
-            { key: '4', description: 'Highlights', action: to('/highlights') },
-            { key: '5', description: 'Discover', action: to('/discover') },
-            { key: '6', description: 'Manage Sources', action: to('/sources') },
-            { key: '7', description: 'Settings', action: to('/settings') },
-            {
-              key: '8',
-              description: 'Look back at highlights',
-              action: to('/highlights/review'),
-              condition: lookBack,
-            },
-          ];
-    const afterG = newDesign.on;
+    const views: Pick<Shortcut, 'key' | 'shift' | 'description' | 'action' | 'condition'>[] = [
+      ...PLACES.map(({ place, label, href, key }) => ({
+        key,
+        description: label,
+        action: () => void goToPlace(place, href),
+      })),
+      { key: 'H', shift: true, description: 'Highlights', action: to('/highlights') },
+      {
+        key: 'r',
+        description: 'Look back',
+        action: to('/highlights/review'),
+        condition: lookBack,
+      },
+      { key: 'l', description: 'Linkblog', action: to('/linkblog'), condition: linkblog },
+      { key: 'd', description: 'Discover', action: to('/discover') },
+      { key: 'm', description: 'Manage Sources', action: to('/sources') },
+      { key: ',', description: 'Settings', action: to('/settings') },
+    ];
     for (const view of views) {
       keyboardStore.register({
         ...view,
-        afterG,
+        afterG: true,
         category: 'Views',
         condition: () => auth.isAuthenticated && (view.condition?.() ?? true),
       });
     }
     keyboardStore.register({
       key: 'g',
-      description: newDesign.on ? 'Go to a place' : 'Open switcher',
+      description: 'Go to a place',
       category: 'Navigation',
-      action: newDesign.on
-        ? keyboardStore.awaitPlace
-        : () => sidebarStore.toggleNavigationDropdown(),
+      action: keyboardStore.awaitPlace,
       // Not behind a dialog, which a list opened beside the page would leave standing.
-      condition: () =>
-        auth.isAuthenticated && !(newDesign.on && document.querySelector('.modal-backdrop')),
+      condition: () => auth.isAuthenticated && !document.querySelector('.modal-backdrop'),
     });
     return () => {
       keyboardStore.unregister('g');
-      for (const { key, shift } of views) keyboardStore.unregister(key, shift, afterG);
+      for (const { key, shift } of views) keyboardStore.unregister(key, shift, true);
     };
   });
 
-  // `[` and `]`: the tab to the left or right across the top of Feeds, or in the old
-  // design the source above or below in the sidebar.
+  // `[` and `]`: the tab to the left or right across the top of Feeds.
   function stepAlong(direction: 1 | -1) {
-    const params = $page.url.searchParams;
-    let paths: string[];
-    let at: number;
-    if (newDesign.on) {
-      const channels = filteredViewsStore.views;
-      paths = [FEEDS_PATH, ...channels.map(({ uuid }) => channelPath(uuid))];
-      at = channels.findIndex(({ uuid }) => uuid === params.get('view')) + 1;
-    } else {
-      const { folders, loose } = sourcesByFolder(subscriptionsStore.subscriptions);
-      const ids = [...folders.flatMap((f) => f.sources), ...loose].flatMap((s) => s.id ?? []);
-      paths = ids.map(feedPath);
-      at = ids.indexOf(Number(params.get('feed')));
-      if (at < 0 && direction < 0) at = 0;
-    }
-    if (paths.length > 0) void goto(paths[(at + direction + paths.length) % paths.length]);
+    const open = $page.url.searchParams.get('view');
+    const channels = filteredViewsStore.views;
+    const paths = [FEEDS_PATH, ...channels.map(({ uuid }) => channelPath(uuid))];
+    const at = channels.findIndex(({ uuid }) => uuid === open) + 1;
+    void goto(paths[(at + direction + paths.length) % paths.length]);
   }
+
+  // A channel made by a rule takes in the sources that come to match it.
+  $effect(() => {
+    void subscriptionsStore.subscriptions;
+    void syncAutoRuleChannels();
+  });
 
   // Initialize app data (cache-first hydrate + background refresh).
   // The appManager has an internal phase guard so re-entry is a no-op.
@@ -297,8 +258,7 @@
     blueskyComposerStore.resumeAfterGrant(did);
   });
 
-  const canStepAlong = () =>
-    auth.isAuthenticated && (!newDesign.on || placeFor($page.url) === 'feeds');
+  const canStepAlong = () => auth.isAuthenticated && placeFor($page.url) === 'feeds';
 
   // Register global keyboard shortcuts on mount. keyboardStore.register() keys by
   // shortcut, so re-registering on remount (e.g. logout → login) just overwrites.
@@ -335,17 +295,17 @@
       key: 'a',
       description: 'Add a source or save a link',
       category: 'Other',
-      action: () => sidebarStore.toggleAddModal(),
+      action: () => dialogsStore.toggleAddModal(),
       condition: () => auth.isAuthenticated,
     });
 
     // `/` is search. With full-text search (utils/search.ts) it opens the search
     // overlay from anywhere, focused — or refocuses it if it's already open. Without
     // it, `/` searches the saved list when the saved page is mounted, else it opens
-    // the overlay over what's on this device, or the old design's switcher. Registered once here rather than
+    // the overlay over what's on this device. Registered once here rather than
     // re-registered per page, because the store keys shortcuts by key: a second
     // '/' registration would clobber this one and take the fallbacks with it.
-    // An open page covers the saved list, so over one it's the overlay (the new design).
+    // An open page covers the saved list, so over one it's the overlay.
     // Gated on `available` (the saved page is mounted *now*) rather than on the
     // view filters, which keep their last value after that page unmounts.
     keyboardStore.register({
@@ -353,15 +313,9 @@
       description: 'Search',
       category: 'Navigation',
       action: () => {
-        if (canUseSearch(auth.user)) {
-          searchStore.open();
-        } else if (savedSearchStore.available && !(newDesign.on && keyboardStore.isListCovered)) {
-          savedSearchStore.openSearch();
-        } else if (newDesign.on) {
-          searchStore.open();
-        } else {
-          sidebarStore.toggleNavigationDropdown();
-        }
+        const overSaves = savedSearchStore.available && !keyboardStore.isListCovered;
+        if (overSaves && !canUseSearch(auth.user)) savedSearchStore.openSearch();
+        else searchStore.open();
       },
       condition: () => auth.isAuthenticated,
     });
@@ -410,7 +364,7 @@
 
   // Which card was clicked, for the page it opens to grow from.
   $effect(() => {
-    if (!newDesign.active) return;
+    if (mobileStore.isMobile) return;
     const onKey = (e: KeyboardEvent) => e.key === 'Enter' && noteClicked(e);
     document.addEventListener('click', noteClicked, true);
     document.addEventListener('keydown', onKey, true);
@@ -418,12 +372,6 @@
       document.removeEventListener('click', noteClicked, true);
       document.removeEventListener('keydown', onKey, true);
     };
-  });
-
-  // Before the theme-color effect below, which reads the ground this sets.
-  $effect(() => {
-    document.documentElement.classList.toggle('new-design', newDesign.on);
-    return () => document.documentElement.classList.remove('new-design');
   });
 
   // A phone's page names stop short of the buttons at the top right, which are
@@ -435,74 +383,9 @@
     return () => document.documentElement.style.removeProperty('--places-end-width');
   });
 
-  // ── Resizing the navigation rail ─────────────────────────────────────
-  //
-  // The rail's width is a user setting (persisted in the sidebar store), applied
-  // as --sidebar-width on the document. That's the same token the frame's grid
-  // sizes its first column from, so one variable moves the rail, the toolbar's
-  // first segment, and everything else that insets by the rail (the share
-  // composer drawer, the sources bulk bar) together.
-  //
-  // Written on the document rather than on .app-shell so the fixed-position
-  // consumers, which are not inside it, still see it. The /dev harness sets its
-  // own value on <body>, which is nearer, so it keeps winning.
-  $effect(() => {
-    if (!browser) return;
-    const width = newDesign.active ? 0 : sidebarStore.railWidth;
-    document.documentElement.style.setProperty('--sidebar-width', `${width}px`);
-    return () => document.documentElement.style.removeProperty('--sidebar-width');
-  });
-
-  function startRailResize(event: PointerEvent) {
-    if (event.button !== 0) return;
-    const handle = event.currentTarget as HTMLElement;
-    const startX = event.clientX;
-    const startWidth = sidebarStore.railWidth;
-
-    // Capture so the drag survives the pointer crossing into the card (or off
-    // the window entirely) — without it the rail would stick the moment the
-    // cursor outran it.
-    handle.setPointerCapture(event.pointerId);
-    // Suppresses the rail's own width transition and holds the resize cursor
-    // for the whole gesture, wherever the pointer is. See app.css.
-    document.documentElement.classList.add('is-rail-resizing');
-    event.preventDefault();
-
-    const move = (e: PointerEvent) => sidebarStore.setRailWidth(startWidth + e.clientX - startX);
-    const end = () => {
-      handle.removeEventListener('pointermove', move);
-      handle.removeEventListener('pointerup', end);
-      handle.removeEventListener('pointercancel', end);
-      document.documentElement.classList.remove('is-rail-resizing');
-      sidebarStore.commitRailWidth();
-    };
-
-    handle.addEventListener('pointermove', move);
-    handle.addEventListener('pointerup', end);
-    handle.addEventListener('pointercancel', end);
-  }
-
-  // The standard window-splitter keys, so the rail is reachable without a
-  // pointer. Stopped from propagating because the same arrows turn pages in the
-  // reader and step the review deck, both of which listen on the window.
-  function handleRailKeydown(event: KeyboardEvent) {
-    const step = event.shiftKey ? 48 : 16;
-    let next: number | null = null;
-    if (event.key === 'ArrowLeft') next = sidebarStore.railWidth - step;
-    else if (event.key === 'ArrowRight') next = sidebarStore.railWidth + step;
-    else if (event.key === 'Home') next = RAIL_MIN_WIDTH;
-    else if (event.key === 'End') next = RAIL_MAX_WIDTH;
-    if (next === null) return;
-    event.preventDefault();
-    event.stopPropagation();
-    sidebarStore.setRailWidth(next);
-    sidebarStore.commitRailWidth();
-  }
-
-  // Own the @mention badge-polling lifecycle, tied to this shell's lifetime. Both
-  // the desktop sidebar bell and the mobile bottom-bar bell are pure consumers; if
-  // either component owned start/stop, unmounting it (e.g. the mobile bar when the
-  // reader opens) would tear down polling for the other. start() is idempotent;
+  // Own the @mention badge-polling lifecycle, tied to this shell's lifetime. The
+  // bar's bell (PlacesEnd) is a pure consumer; if it owned start/stop, crossing
+  // the breakpoint would tear polling down. start() is idempotent;
   // stop() also clears per-account state, so it doubles as logout cleanup.
   $effect(() => {
     if (!browser || !auth.isAuthenticated) return;
@@ -528,7 +411,8 @@
     }
   });
 
-  // Flag the document for as long as this shell is mounted.
+  // Flag the document for as long as this shell is mounted. Before the theme-color
+  // effect below, which reads the ground this sets.
   //
   // The framed layout's outermost half has to live on html/body — only they can
   // stop the *document* scrolling, and only the document's background bleeds
@@ -544,12 +428,11 @@
 
   // Carry the frame's ground colour into `theme-color`.
   //
-  // Above the breakpoint the app sits on --color-canvas, not on the body's
-  // white. Safari paints its address bar — and an installed PWA's status bar —
-  // from theme-color, so app.html's white/near-black pair draws a mismatched
-  // band above a grey frame, and the ground stops at the shell instead of
-  // running full bleed. Below the breakpoint the app really is Surface edge to
-  // edge and the authored values are the right ones, so they're restored.
+  // The app sits on --color-canvas, not on the body's white. Safari paints its
+  // address bar (and an installed PWA's status bar) from theme-color, so app.html's
+  // white/near-black pair would draw a mismatched band above the ground. On a phone
+  // the page being read is Surface edge to edge, so the authored values are restored
+  // there.
   //
   // Retint the existing tags rather than appending one: a browser takes the
   // FIRST theme-color whose media matches, and app.html's light/dark pair
@@ -562,7 +445,6 @@
   $effect(() => {
     if (!browser) return;
     void preferences.colorScheme;
-    void newDesign.on;
     const framed = window.matchMedia(SHELL_FRAMED_QUERY);
     const scheme = window.matchMedia('(prefers-color-scheme: dark)');
     const tags = [...document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')];
@@ -570,9 +452,8 @@
     const restore = () => tags.forEach((tag, i) => (tag.content = authored[i]));
 
     const sync = () => {
-      // On a phone the new design is on the ground too, but not what's read on it.
       const reading = document.body.classList.contains('reader-open');
-      if (!framed.matches && (!newDesign.on || reading)) return restore();
+      if (!framed.matches && reading) return restore();
       const canvas = getComputedStyle(document.documentElement)
         .getPropertyValue('--color-canvas')
         .trim();
@@ -613,6 +494,15 @@
 <SembleConnectionDialog />
 <GlobalFileDrop />
 <SpacesChoicesDialog />
+<AddModal />
+<FilteredViewModal
+  open={dialogsStore.channelModalOpen}
+  editingViewId={dialogsStore.editingChannelId}
+  initialChannelType={dialogsStore.initialChannelType}
+  onclose={() => dialogsStore.closeChannelModal()}
+  oncreated={(id) => goto(channelPath(id))}
+  ondeleted={() => goto(FEEDS_PATH)}
+/>
 
 {#if searchStore.isOpen}
   <SearchOverlay />
@@ -655,77 +545,35 @@
     </div>
   {/if}
 
-  {#if !newDesign.on}<SyncLimitBanner />{/if}
-
-  <div class="shell-frame" class:places={newDesign.on}>
-    {#if newDesign.active}
-      <div class="shell-places"><PlacesBar /></div>
-    {:else if newDesign.on}
+  <div class="shell-frame">
+    {#if mobileStore.isMobile}
       <div class="shell-end" bind:offsetWidth={endWidth}><PlacesEnd /></div>
+    {:else}
+      <div class="shell-places"><PlacesBar /></div>
     {/if}
 
-    <!-- The toolbar strip: the current page's own control bar, on the ground
-         above the card. Pages move their bar in here with the `shellToolbar`
-         action; the slot is empty until they do. Over the rail the strip is the
-         rail's own top — the account row heads it (see .shell-rail). -->
-    <div class="shell-toolbar" id={SHELL_TOOLBAR_ID} bind:this={toolbarEl}></div>
-
-    <div class="shell-rail" bind:this={railEl}>
-      <Sidebar />
-    </div>
-
-    <!-- The rail's drag handle. It lives in the frame's column gap rather than
-         on either edge, so neither the rail nor the card owns it.
-         A focusable `separator` is the ARIA window-splitter pattern and *is*
-         interactive; the linter's table only knows the static kind. -->
-    <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-    <div
-      class="shell-resizer"
-      role="separator"
-      aria-orientation="vertical"
-      aria-label="Resize sidebar"
-      aria-valuenow={sidebarStore.railWidth}
-      aria-valuemin={RAIL_MIN_WIDTH}
-      aria-valuemax={RAIL_MAX_WIDTH}
-      tabindex="0"
-      title="Drag to resize (double-click to reset)"
-      onpointerdown={startRailResize}
-      onkeydown={handleRailKeydown}
-      ondblclick={() => sidebarStore.resetRailWidth()}
-    ></div>
-
-    <button
-      class="mobile-menu-btn"
-      onclick={() => sidebarStore.toggleMobile()}
-      aria-label="Open menu"
-    >
-      &#x2630;
-    </button>
-
-    <div class="shell-card">
-      <main id={APP_SCROLL_ID} class="shell-scroll" bind:this={scrollEl}>
-        {#if newDesign.on}<SyncLimitBanner />{/if}
-        <div class="shell-page">{@render children()}</div>
-      </main>
-    </div>
+    <main id={APP_SCROLL_ID} class="shell-scroll">
+      <!-- The toolbar strip: the current page's own control bar, on the ground over
+           the page. Pages move their bar in here with the `shellToolbar` action; the
+           slot is empty until they do. -->
+      <div class="shell-toolbar" id={SHELL_TOOLBAR_ID}></div>
+      <SyncLimitBanner />
+      <div class="shell-page">{@render children()}</div>
+    </main>
   </div>
 </div>
 
 <style>
   /* ── The shell frame ─────────────────────────────────────────────
-     In the framed layout (above 1000px, or above 850px with a mouse —
-     see lib/utils/shellMedia.js) the app is a framed workspace: a recessed ground
-     (--color-canvas) carrying a navigation rail and a toolbar strip,
-     with the content in a white card pinned to the viewport. The card
-     is the scroll container (#app-scroll), so its edges never move —
-     which is the whole point of the frame, and the reason the toolbar
-     lives out here on the ground instead of inside the card.
+     In the framed layout (above 1000px, or above 850px with a mouse, see
+     lib/utils/shellMedia.js) the app is pinned to the viewport: the bar of places
+     floats at the top of the window, and the page, with its own control bar,
+     scrolls away under it, on the ground (--color-canvas). <main> is the scroll
+     container (#app-scroll).
 
-     In the phone layout this all switches off: block flow, window
-     scroll, no frame. The mobile bottom bar and pull-to-refresh both
-     depend on the window scrolling, and an inner scroll container
-     would also stop iOS collapsing its URL bar. See appScroll.ts. */
+     In the phone layout the window scrolls: pull-to-refresh depends on it, and an
+     inner scroll container would also stop iOS collapsing its URL bar. See
+     appScroll.ts. */
   .app-shell {
     min-height: 100vh;
     display: flex;
@@ -739,32 +587,15 @@
     flex-direction: column;
   }
 
-  /* Toolbar strip and rail handle exist only in the framed layout. */
-  .shell-toolbar,
-  .shell-resizer {
-    display: none;
-  }
-
   .shell-scroll {
     flex: 1;
-    width: 100%;
-    padding: 0.5rem;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
   }
 
-  .mobile-menu-btn {
-    display: none;
-    position: fixed;
-    top: 1rem;
-    left: 1rem;
-    z-index: 45;
-    background: var(--color-bg);
-    border: 1px solid var(--color-border);
-    border-radius: 6px;
-    font-size: var(--text-2xl);
-    cursor: pointer;
-    padding: 0.5rem 0.75rem;
-    color: var(--color-text);
-    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+  .shell-toolbar {
+    --color-text-secondary: var(--ground-dim);
   }
 
   @media (--shell-framed) {
@@ -776,151 +607,13 @@
       overflow: hidden;
     }
 
-    /* One grid owns both rows: the toolbar strip and the workspace
-       beneath it share the same two columns, so the page's control bar
-       lands in exactly the column its content occupies.
-
-       The ground is painted on the document (app.css) so it bleeds under the
-       browser chrome and the safe areas; this padding is what keeps the toolbar
-       and the card out of them. The top edge takes no --shell-gap of its own —
-       the strip sits on the viewport's top edge, inset only by the status bar. */
+    /* The ground is painted on the document (app.css) so it bleeds under the
+       browser chrome and the safe areas; this padding keeps the page out of them. */
     .shell-frame {
       display: grid;
-      /* A rail widened on a big screen gives way in a narrow window (the frame
-         now runs down to 851px with a mouse), so the card keeps ~520px. */
-      grid-template-columns: min(var(--sidebar-width), calc(100vw - 540px)) minmax(0, 1fr);
-      grid-template-rows: auto minmax(0, 1fr);
-      column-gap: var(--shell-gap);
-      padding: var(--safe-area-top) calc(var(--shell-gap) + var(--safe-area-right))
-        calc(var(--shell-gap) + var(--safe-area-bottom))
-        calc(var(--shell-gap) + var(--safe-area-left));
-    }
-
-    /* Above the sidebar (z-index 50) so the page bar's navigation dropdown
-       opens over the rail; below the reading overlay (z-index 100), which
-       is meant to cover the whole frame. The card deliberately takes no
-       z-index — a stacking context here would trap that overlay. */
-    .shell-toolbar {
-      grid-area: 1 / 2;
-      display: flex;
-      flex-direction: column;
-      justify-content: flex-start;
-      min-height: var(--shell-bar-height);
-      min-width: 0;
-      position: relative;
-      z-index: 60;
-    }
-
-    /* The rail spans the toolbar row as well as the workspace row, so its own
-       first item — the account row — heads the frame where the wordmark used to,
-       level with the page's control bar beside it. Both rows are at least
-       --shell-bar-height and centre their contents, which is what keeps the two
-       on one line even when the page's bar grows a second row. */
-    .shell-rail {
-      grid-area: 1 / 1 / 3 / 2;
-      min-height: 0;
-      min-width: 0;
-    }
-
-    /* Sized to the gap but drawn wider than it, centred on it: the gap is
-       8px, which is a line to look at and not a target to hit. The overhang
-       lands on the card's scrollbar gutter and the rail's padding, so it
-       covers nothing clickable — but it does have to sit above the rail
-       (z-index 50) to receive the press, and below the toolbar (60). */
-    .shell-resizer {
-      display: block;
-      grid-area: 1 / 1 / 3 / 2;
-      justify-self: end;
-      position: relative;
-      z-index: 55;
-      width: 15px;
-      margin-right: calc(-7px - var(--shell-gap) / 2);
-      cursor: col-resize;
-      touch-action: none;
-    }
-
-    /* Nothing at rest — the gap already separates rail from card. The line
-       appears only once the handle is addressed, so the frame stays quiet.
-       Border tone is too close to the ground to read here (#e0e0e0 on #f1f1f1),
-       so it's the secondary text tone held back by opacity: visible enough to
-       be an affordance, faint enough not to become a divider. */
-    .shell-resizer::before {
-      content: '';
-      position: absolute;
-      inset-block: 0;
-      left: 50%;
-      transform: translateX(-50%);
-      width: 2px;
-      border-radius: 1px;
-      background: var(--color-text-secondary);
-      opacity: 0;
-      transition:
-        opacity 0.15s ease,
-        background-color 0.15s ease;
-    }
-
-    .shell-resizer:hover::before {
-      opacity: 0.4;
-    }
-
-    /* Being dragged, or focused by keyboard: the handle is now the thing being
-       operated, so it takes One Blue at full strength. Pointer capture holds
-       :active for the whole gesture, and the drag class covers the case where
-       it doesn't. */
-    .shell-resizer:active::before,
-    .shell-resizer:focus-visible::before,
-    :global(html.is-rail-resizing) .shell-resizer::before {
-      background: var(--color-primary);
-      opacity: 1;
-    }
-
-    /* The line is the focus indicator — a ring around a 15px strip in an 8px
-       gap would only bleed onto the rail and the card. */
-    .shell-resizer:focus-visible {
-      outline: none;
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-      .shell-resizer::before {
-        transition: none;
-      }
-    }
-
-    .shell-card {
-      grid-area: 2 / 2;
-      min-width: 0;
-      min-height: 0;
-      background: var(--color-bg);
-      border: 1px solid var(--color-border);
-      border-radius: var(--shell-radius);
-      overflow: hidden;
-    }
-
-    .shell-scroll {
-      height: 100%;
-      overflow-y: auto;
-      overscroll-behavior: contain;
-      /* Symmetric gutters keep the 800px reading column centred on the same
-         axis as the toolbar above it, classic scrollbars or not. */
-      scrollbar-gutter: stable both-edges;
-    }
-  }
-
-  .shell-page {
-    display: contents;
-  }
-
-  /* The new design: the bar of places floats at the top of the window, and the
-     page, with its own control bar, scrolls away under it. */
-  @media (--shell-framed) {
-    .shell-frame.places {
-      grid-template-rows: var(--places-bar-height) minmax(0, 1fr);
       grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: var(--places-bar-height) minmax(0, 1fr);
       padding: var(--safe-area-top) var(--safe-area-right) 0 var(--safe-area-left);
-    }
-
-    .places .shell-toolbar {
-      --color-text-secondary: var(--ground-dim);
     }
 
     /* Only what's in it takes the pointer: the page shows on either side. */
@@ -942,42 +635,40 @@
       visibility: hidden;
     }
 
-    /* No rail: what it lists is in the bar and at the top of Feeds. */
-    .places .shell-rail,
-    .places .shell-resizer {
-      display: none;
-    }
-
-    .places .shell-card {
+    /* The padding is what sticky parts of a page stop under. It deliberately takes no
+       z-index: a stacking context here would trap the reading overlay. */
+    .shell-scroll {
       grid-area: 1 / 1 / -1 / -1;
-      border: 0;
-      border-radius: 0;
-      background: none;
-    }
-
-    /* The padding is what sticky parts of a page stop under. */
-    .places .shell-scroll {
-      display: flex;
-      flex-direction: column;
+      min-height: 0;
+      height: 100%;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      /* Symmetric gutters keep the reading column centred on the same axis as the
+         bar above it, classic scrollbars or not. */
+      scrollbar-gutter: stable both-edges;
       box-sizing: border-box;
       padding: calc(var(--places-bar-height) + 0.5rem) 0.5rem
         calc(var(--shell-gap) + var(--safe-area-bottom));
       scroll-padding-top: var(--places-bar-height);
     }
 
-    .places .shell-toolbar {
+    /* Over the page, for what opens from it. */
+    .shell-toolbar {
       flex: none;
-      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      position: relative;
+      z-index: 60;
     }
 
     /* Level with a name that stands in the page itself. */
-    .places .shell-toolbar > :global(*) {
+    .shell-toolbar > :global(*) {
       margin-top: 0.5rem;
     }
 
     /* A page on a sheet of its own. */
-    .places .shell-page {
-      display: block;
+    .shell-page {
       flex: 1 0 auto;
       box-sizing: border-box;
       min-width: 0;
@@ -987,46 +678,40 @@
       background: var(--color-bg);
     }
 
-    /* One that lies on the ground itself. */
-    .places .shell-page:has(:global(.lies-on-ground)) {
-      padding: 0;
-      border: 0;
-      background: none;
-    }
-
     /* As wide as Sites' cards get, so the tabs and the switch over a page stay
        put between views. */
-    .places .shell-scroll > * {
+    .shell-scroll > * {
       width: 100%;
       max-width: 1440px;
       margin-inline: auto;
     }
 
-    .places .shell-page:has(:global(.lies-on-ground)) {
+    /* One that lies on the ground itself. */
+    .shell-page:has(:global(.lies-on-ground)) {
       max-width: none;
+      padding: 0;
+      border: 0;
+      background: none;
     }
 
-    /* A sheet is no wider than what's on it, and nor is a name over it. The strip is
-       put in the scroller by script, hence its :global: Svelte would drop the rule. */
-    .places .shell-scroll:not(:has(:global(.lies-on-ground))) > .shell-page,
-    .places
-      .shell-scroll:not(:has(:global(.lies-on-ground), :global(.feed-tabs)))
-      > :global(.shell-toolbar) {
+    /* A sheet is no wider than what's on it, and nor is a name over it. */
+    .shell-scroll:not(:has(:global(.lies-on-ground))) > .shell-page,
+    .shell-scroll:not(:has(:global(.lies-on-ground), :global(.feed-tabs))) > .shell-toolbar {
       max-width: 64rem;
     }
 
     /* The linkblog's is only its column, so its name is over its first line. */
-    .places .shell-scroll:has(:global(.own-linkblog)) > .shell-page,
-    .places .shell-scroll:has(:global(.own-linkblog)) > :global(.shell-toolbar) {
+    .shell-scroll:has(:global(.own-linkblog)) > .shell-page,
+    .shell-scroll:has(:global(.own-linkblog)) > .shell-toolbar {
       max-width: 52rem;
     }
   }
 
-  /* The same on a phone: the page scrolls with its name, on the ground or as a
-     sheet that comes up from the bottom, and the pill of places is over its foot
+  /* On a phone the page scrolls with its name, on the ground or as a sheet that
+     comes up from the bottom, and the pill of places is over its foot
      (MobileBottomBar). */
   @media (--shell-mobile) {
-    .shell-frame.places {
+    .shell-frame {
       position: relative;
       padding-top: var(--safe-area-top);
     }
@@ -1045,42 +730,22 @@
       visibility: hidden;
     }
 
-    /* No drawer: the bar and Feeds' name have what it lists. */
-    .places .shell-rail {
-      display: none;
-    }
-
-    .places .shell-card,
-    .places .shell-scroll {
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      min-width: 0;
-      padding: 0;
-    }
-
-    .places .shell-toolbar {
-      display: block;
-      --color-text-secondary: var(--ground-dim);
-    }
-
     /* A tablet's linkblog keeps to its column. */
-    .places .shell-scroll:has(:global(.own-linkblog)) > :global(.shell-toolbar) {
+    .shell-scroll:has(:global(.own-linkblog)) > .shell-toolbar {
       width: 100%;
       max-width: 800px;
       margin-inline: auto;
     }
 
-    .places .shell-page {
+    .shell-page {
       flex: 1;
-      display: block;
       min-width: 0;
       padding-top: 0.5rem;
       border-radius: 18px 18px 0 0;
       background: var(--color-bg);
     }
 
-    .places .shell-page:has(:global(.lies-on-ground)) {
+    .shell-page:has(:global(.lies-on-ground)) {
       padding-top: 0;
       border-radius: 0;
       background: none;

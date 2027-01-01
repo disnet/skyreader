@@ -3,7 +3,7 @@
   import { subscriptionsStore } from '$lib/stores/subscriptions.svelte';
   import { appManager } from '$lib/stores/app.svelte';
   import { feedStatusStore } from '$lib/stores/feedStatus.svelte';
-  import { sidebarStore } from '$lib/stores/sidebar.svelte';
+  import { dialogsStore } from '$lib/stores/dialogs.svelte';
   import { fetchSingleFeed, fetchAllDocuments } from '$lib/services/feedFetcher';
   import { articlesStore } from '$lib/stores/articles.svelte';
   import { profileService } from '$lib/services/profiles';
@@ -17,7 +17,6 @@
   import Icon from '$lib/components/Icon.svelte';
   import UnifyNotice from '$lib/components/UnifyNotice.svelte';
   import StaticPageChrome from '$lib/components/feed/StaticPageChrome.svelte';
-  import { newDesign } from '$lib/stores/newDesign.svelte';
   import EditFeedModal from '$lib/components/EditFeedModal.svelte';
   import SourceRow from '$lib/components/sources/SourceRow.svelte';
   import SourceList from '$lib/components/sources/SourceList.svelte';
@@ -786,11 +785,11 @@
   />
 {/snippet}
 
-<div class="sources-page static-page" class:lies-on-ground={newDesign.on}>
+<div class="sources-page static-page lies-on-ground">
   <SourcesToolbar
     {searchQuery}
     onSearchChange={(v) => (searchQuery = v)}
-    onAdd={() => sidebarStore.openAddFeedModal()}
+    onAdd={() => dialogsStore.openAddFeedModal()}
   />
 
   {#if !hasNoSources && (scopes.length > 2 || canSelect)}
@@ -1131,7 +1130,7 @@
     font: inherit;
     font-size: var(--text-sm);
     font-weight: var(--weight-medium);
-    color: var(--color-primary);
+    color: var(--color-text-secondary);
     background: none;
     border: none;
     border-radius: var(--radius-md, 6px);
@@ -1233,12 +1232,9 @@
   }
 
   /* Quiet on the ground, where the blue is too faint for small text. */
-  :global(html.new-design) .scope-action {
-    color: var(--color-text-secondary);
-  }
 
-  :global(html.new-design) .scope-action:hover,
-  :global(html.new-design) .scope-action[aria-pressed='true'] {
+  .scope-action:hover,
+  .scope-action[aria-pressed='true'] {
     background: var(--color-bg-secondary);
     color: var(--color-text);
   }

@@ -6,7 +6,6 @@ import { auth } from '$lib/stores/auth.svelte';
 import { feedViewStore, isSavedRowArchived, type RiverItem } from '$lib/stores/feedView.svelte';
 import { toggleSavedLink } from '$lib/utils/saveLink';
 import { toggleItemRead } from '$lib/services/toggleRead';
-import { newDesign } from '$lib/stores/newDesign.svelte';
 import { subscriptionsStore } from '$lib/stores/subscriptions.svelte';
 import { itemLabelsStore } from '$lib/stores/itemLabels.svelte';
 import { linkblogStore } from '$lib/stores/linkblog.svelte';
@@ -207,10 +206,10 @@ export function useFeedKeyboardShortcuts(params: KeyboardShortcutsParams) {
     return auth.isAuthenticated && feedViewStore.currentItems.length > 0;
   }
 
-  /** In the new design the reader's keys are for the piece being read, never the one
+  /** The reader's keys are for the piece being read, never the one
    *  selected in the list behind it. */
   function isBehindReader() {
-    return newDesign.on && keyboardStore.isListCovered;
+    return keyboardStore.isListCovered;
   }
 
   function hasSelected() {
@@ -297,8 +296,8 @@ export function useFeedKeyboardShortcuts(params: KeyboardShortcutsParams) {
       description: 'Mark read/unread',
       category: 'Article',
       action: toggleSelectedRead,
-      // In the new design it's for posts: a save is finished with `e`.
-      condition: () => hasSelected() && (!newDesign.on || getSelectedItem()?.type !== 'saved'),
+      // It's for posts: a save is finished with `e`.
+      condition: () => hasSelected() && getSelectedItem()?.type !== 'saved',
     });
 
     keyboardStore.register({
@@ -353,10 +352,7 @@ export function useFeedKeyboardShortcuts(params: KeyboardShortcutsParams) {
         toggleDone(item);
       },
       condition: () =>
-        hasSelected() &&
-        (!!feedViewStore.savedFilter ||
-          // A save among a channel's posts.
-          (newDesign.on && getSelectedItem()?.type === 'saved')),
+        hasSelected() && (!!feedViewStore.savedFilter || getSelectedItem()?.type === 'saved'),
     });
 
     // Highlight current paragraph when expanded

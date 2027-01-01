@@ -4,7 +4,6 @@ import { toggleDone } from '$lib/services/finish';
 import { deskEntryFor, deskEntryForSave, deskStore } from '$lib/stores/desk.svelte';
 import { itemUrl, saveBehind, type FeedDisplayItem } from '$lib/stores/feedView.svelte';
 import { keyboardStore } from '$lib/stores/keyboard.svelte';
-import { newDesign } from '$lib/stores/newDesign.svelte';
 import { savesStore } from '$lib/stores/saves.svelte';
 import { toastStore } from '$lib/stores/toast.svelte';
 import { savedItemDisplayKey } from '$lib/utils/dailyMagazine';
@@ -24,7 +23,7 @@ interface PieceKeys {
 const STEP = '[data-step]';
 
 /**
- * `j` and `k` through a page of cards in the new design, as in a list: the focus goes
+ * `j` and `k` through a page of cards, as in a list: the focus goes
  * from one `data-step` to the next, in the page's order, and Enter is the button's or
  * link's own. A piece's `data-step` is its reader key, for `e`, `p` and `o`; empty on
  * what isn't a piece.
@@ -166,7 +165,6 @@ export function usePieceKeys({
   onMount(() => {
     // Not behind a dialog or a menu.
     const on = () =>
-      newDesign.on &&
       !document.querySelector('[aria-modal="true"], [role="menu"]') &&
       !document.activeElement?.closest('[role="dialog"]');
     const onPiece = () => on() && key() !== null;

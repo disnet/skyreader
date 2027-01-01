@@ -129,12 +129,7 @@
   {#if surface === 'list'}
     <MobileBottomBar
       {controlsVisible}
-      currentTitle="Everything"
       onScrollToTop={() => overlayEl?.scrollTo({ top: 0, behavior: 'smooth' })}
-      onOpenFeedSwitcher={() => {}}
-      onOpenFilterSheet={() => {}}
-      onOpenNotifications={() => {}}
-      hasActiveFilters={true}
     />
   {:else}
     <ReaderBottomBar

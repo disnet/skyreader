@@ -34,7 +34,7 @@ import {
 
 /**
  * Centralized unread count computations.
- * Used by Sidebar, NavigationDropdown, and page title.
+ * Used by the tabs over Feeds, the sources panel and the page title.
  */
 function createUnreadCountsStore() {
   // Server-computed per-feed unread counts, keyed by feed URL, over the
@@ -121,7 +121,7 @@ function createUnreadCountsStore() {
     itemLabelsStore.readPositions; // Access for reactivity
 
     // Sum the per-source counts when the server supplied them, so the header
-    // total and the sidebar rows can never disagree with each other — a total
+    // total and the rows can never disagree with each other — a total
     // derived locally while the rows came from the server would be its own
     // small version of the bug this is fixing. The local path still dedupes by
     // GUID; the server path can double-count a GUID that appears in two

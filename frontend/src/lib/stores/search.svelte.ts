@@ -3,7 +3,6 @@ import { page } from '$app/state';
 import { api, ApiError, type SearchHit, type SearchKind } from '$lib/services/api';
 import { searchDevice } from '$lib/services/deviceSearch';
 import { auth } from '$lib/stores/auth.svelte';
-import { newDesign } from '$lib/stores/newDesign.svelte';
 import { syncStore } from '$lib/stores/sync.svelte';
 import { readerUrl } from '$lib/utils/readerLink';
 import { readSearches, withSearch, writeSearches } from '$lib/utils/recentSearches';
@@ -322,7 +321,6 @@ function createSearchStore() {
 
     /** This search was meant: Enter, or something found was opened. */
     remember() {
-      if (!newDesign.on) return;
       // As stored, since another tab may have searched too.
       recent = withSearch(readSearches(owner()), query);
       writeSearches(owner(), recent);

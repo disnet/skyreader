@@ -90,7 +90,7 @@ skyreader-frontend/
 ├── src/
 │   ├── lib/
 │   │   ├── components/       # UI components
-│   │   │   ├── Sidebar.svelte
+│   │   │   ├── AppShell.svelte
 │   │   │   ├── ArticleCard.svelte
 │   │   │   └── ...
 │   │   ├── stores/           # Svelte 5 rune stores

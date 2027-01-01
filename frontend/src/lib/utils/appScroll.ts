@@ -45,8 +45,7 @@ export function appScrollBy(options: ScrollToOptions): void {
 
 /**
  * The visible scroll viewport in client coordinates. Callers that position an
- * element by fraction-of-viewport need the pane's box, not the window's — the
- * pane is inset by the toolbar strip and the frame gap. In the new design the
+ * element by fraction-of-viewport need the pane's box, not the window's. The
  * bar of places floats over the pane's top, which its scroll padding says.
  */
 export function appViewportRect(): { top: number; height: number } {

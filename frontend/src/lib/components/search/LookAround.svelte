@@ -1,5 +1,5 @@
 <script lang="ts">
-  // What Search shows before anything is typed (the new design): what was looked for
+  // What Search shows before anything is typed: what was looked for
   // lately, and the parts of the app that have no place in the bar. A new view goes here.
   import Icon, { type IconName } from '$lib/components/Icon.svelte';
   import { leaveFor } from './leave';

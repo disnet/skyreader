@@ -3,10 +3,6 @@ title: Search
 description: Find what you've saved, highlighted or read, by the words in it.
 ---
 
-:::note[This page shows the new design]
-Turn it on in **Settings → Reading → Use the new design**. Without it, some things are in another place: [where to find them](/getting-started/#try-the-new-design). Searching your highlights and collections from one place without the Supporter plan is only in the new design.
-:::
-
 Search finds things by what they say: a phrase you remember from an article last spring, a word from a note you wrote in the margin. It looks through your saved articles, your highlights and your notes. With the [Supporter plan](/supporter/), it also covers everything you've read.
 
 ## Searching

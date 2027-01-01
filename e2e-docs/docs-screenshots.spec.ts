@@ -269,10 +269,7 @@ test.describe('Reading', () => {
       await prettifyAccount(authedPage);
       // By site (the fixture's reader uses the list).
       await authedPage.evaluate(() =>
-        localStorage.setItem(
-          'skyreader-preferences',
-          JSON.stringify({ feedsBySite: true, newDesign: true })
-        )
+        localStorage.setItem('skyreader-preferences', JSON.stringify({ feedsBySite: true }))
       );
       await authedPage.goto('/feeds');
       await expect(

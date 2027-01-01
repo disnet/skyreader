@@ -1,6 +1,5 @@
 <script lang="ts">
-  // The other pieces on the Desk, standing either side of the page being read (the
-  // new desktop design): a spine each, as many as there's room for. The rest are in
+  // The other pieces on the Desk, standing either side of the page being read: a spine each, as many as there's room for. The rest are in
   // the page's own Desk list. They're moved by `rowMotion`, and by dragging one along.
   import type { DeskEntry } from '$lib/utils/desk';
   import DeskSpine from './DeskSpine.svelte';

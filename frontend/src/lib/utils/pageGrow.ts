@@ -1,7 +1,7 @@
 import { prefersReducedMotion } from './motion';
 
 // The reader's page grows from the card it was opened from, and goes back to where
-// it lies when it's left (the new desktop design). A card says which piece it is
+// it lies when it's left, on desktop. A card says which piece it is
 // with `data-lies={key}`. What moves is a copy: the page itself is laid out in its
 // place from the start, so finding the reader's place measures it as it's read.
 

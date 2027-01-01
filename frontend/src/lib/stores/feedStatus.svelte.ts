@@ -20,7 +20,7 @@ import {
  * to settle a per-feed "loading": the crawler's health report is the only
  * per-feed signal, and it says either "broken" or — by omission — "not broken".
  * Seeding every subscription 'pending' at boot therefore left a spinner next to
- * every source in the sidebar that never settled.
+ * every source that never settled.
  */
 export type FeedStatusType = 'ready' | 'error' | 'circuit-open';
 export type ErrorType = 'transient' | 'permanent';

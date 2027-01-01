@@ -7,8 +7,7 @@
   let open = $state(false);
   let rootRef: HTMLDivElement | null = $state(null);
   let btnRef: HTMLButtonElement | null = $state(null);
-  // The panel uses position: fixed so it can escape the sidebar's overflow
-  // clipping. We anchor it to the bell button's viewport rect.
+  // The panel uses position: fixed so nothing it's inside clips it. We anchor it to the bell button's viewport rect.
   let panelLeft = $state(0);
   let panelTop = $state(0);
 
@@ -60,7 +59,7 @@
   onMount(() => {
     window.addEventListener('pointerdown', onWindowPointerDown);
     window.addEventListener('keydown', onKeydown);
-    // Keep the fixed panel anchored to the bell as the sidebar/window scrolls.
+    // Keep the fixed panel anchored to the bell as the window scrolls.
     window.addEventListener('scroll', onReposition, true);
     window.addEventListener('resize', onReposition);
   });

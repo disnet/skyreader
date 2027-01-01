@@ -73,7 +73,7 @@
   import { itemLabelsStore } from '$lib/stores/itemLabels.svelte';
   import { feedViewStore } from '$lib/stores/feedView.svelte';
   import { isInputFocused, keyboardStore } from '$lib/stores/keyboard.svelte';
-  import { sidebarStore } from '$lib/stores/sidebar.svelte';
+  import { dialogsStore } from '$lib/stores/dialogs.svelte';
   import { subscriptionsStore } from '$lib/stores/subscriptions.svelte';
   import { loadStoredBody, prefetchStoredBody } from '$lib/services/itemBody';
   import { useParagraphTracking } from '$lib/hooks/useParagraphTracking.svelte';
@@ -206,7 +206,7 @@
   function handleFollowSource() {
     overflowMenuOpen = false;
     if (isDocumentMode && document?.authorDid) {
-      sidebarStore.openAddFeedModalForDid(document.authorDid);
+      dialogsStore.openAddFeedModalForDid(document.authorDid);
     }
   }
 
@@ -1498,12 +1498,12 @@
   onComposeShare={composeShare}
   onEditShare={editShare}
   onToggleShareMenu={() => (shareMenuOpen = !shareMenuOpen)}
-  onOpenAuthor={(did) => sidebarStore.openAddFeedModalForDid(did)}
+  onOpenAuthor={(did) => dialogsStore.openAddFeedModalForDid(did)}
   onSaveConnection={auth.user ? toggleSavedLink : undefined}
   onCreateConnection={auth.user && itemUrl ? createConnection : undefined}
   {connectSuggestion}
   isConnectionSaved={(url) => savesStore.isSaved(url)}
-  onMentionClick={(did) => sidebarStore.openAddFeedModalForDid(did)}
+  onMentionClick={(did) => dialogsStore.openAddFeedModalForDid(did)}
   onCloseOverflow={() => (overflowMenuOpen = false)}
 />
 

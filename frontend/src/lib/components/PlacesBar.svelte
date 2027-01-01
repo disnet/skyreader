@@ -1,6 +1,6 @@
 <script lang="ts">
-  // The new design's top bar in a wide window: the reader's places in a pill, and
-  // what else the sidebar held at the right (PlacesEnd). Channels and sources are
+  // The top bar in a wide window: the reader's places in a pill, and add,
+  // notifications and the account menu at the right (PlacesEnd). Channels and sources are
   // across the top of Feeds (feed/FeedTabs). On a phone the pill is at the bottom
   // (feed/MobileBottomBar).
   import { page } from '$app/stores';
@@ -11,7 +11,7 @@
   import { keyboardStore } from '$lib/stores/keyboard.svelte';
   import { searchStore } from '$lib/stores/search.svelte';
   import { useNewInFeeds } from '$lib/hooks/useNewInFeeds.svelte';
-  import { PLACES, placeFor, type Place } from '$lib/utils/newDesign';
+  import { PLACES, placeFor, type Place } from '$lib/utils/places';
 
   let current = $derived(placeFor($page.url));
   const feeds = useNewInFeeds(

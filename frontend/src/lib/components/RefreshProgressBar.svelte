@@ -79,12 +79,7 @@
     }
   }
 
-  /* Mobile has no top chrome to hang this from, and a bottom bar's own rail
-     already carries the same sweep at the edge the thumb and eye are on. Two
-     indicators for one refresh is one too many, so this stands down — but only
-     while a bar is actually claiming the job (see the bottomRail store). A bar
-     that has slid away on scroll hands it back rather than leaving mobile with
-     no indicator at all. */
+  /* Not behind an article open on a phone, whose bar says so (the bottomRail store). */
   @media (--shell-mobile) {
     .progress-bar.standing-down {
       display: none;

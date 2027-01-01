@@ -1,4 +1,6 @@
 <script lang="ts">
+  // What Feeds has, opened from its name on a phone: all sources, the channels, and each
+  // source under its folder. The other places are in the bar (MobileBottomBar).
   import { isSavesChannel } from '$lib/utils/savesChannel';
   import { channelQuery } from '$lib/utils/searchChannels';
   import { isArchiveFeedSource } from '$lib/utils/newsletters';
@@ -7,36 +9,16 @@
   import { getFaviconUrl } from '$lib/utils/favicon';
   import { getSourceDisplay } from '$lib/utils/sourceDisplay';
   import { subscriptionsStore } from '$lib/stores/subscriptions.svelte';
-  import { itemLabelsStore } from '$lib/stores/itemLabels.svelte';
-  import { shelfStore } from '$lib/stores/shelf.svelte';
-  import { highlightReviewStore } from '$lib/stores/highlightReview.svelte';
   import { unreadCounts } from '$lib/stores/unreadCounts.svelte';
   import { filteredViewsStore } from '$lib/stores/filteredViews.svelte';
-  import { feedViewStore } from '$lib/stores/feedView.svelte';
   import { preferences } from '$lib/stores/preferences.svelte';
-  import { auth } from '$lib/stores/auth.svelte';
-  import { sidebarStore } from '$lib/stores/sidebar.svelte';
-  import { collapseList } from '$lib/utils/collapsedList';
-  import {
-    channelPath,
-    collectionPath,
-    feedPath,
-    categoryPath,
-    FEEDS_PATH,
-    SAVED_PATH,
-    SHELF_PATH,
-  } from '$lib/utils/viewNav';
+  import { channelPath, feedPath, categoryPath, FEEDS_PATH, SAVED_PATH } from '$lib/utils/viewNav';
   import { perfBegin, PERF_VIEW_SWITCH } from '$lib/utils/perfMarks';
   import Icon from '$lib/components/Icon.svelte';
-  import { canUseSearch } from '$lib/utils/search';
-  import { searchStore } from '$lib/stores/search.svelte';
   import type { Subscription } from '$lib/types';
 
   interface Props {
     onclose: () => void;
-    currentTitle: string;
-    /** Leaves out the other places, which the new design has in its bar. */
-    onlyFeeds?: boolean;
     /** Whether the hosting sheet is showing. The sheet keeps this component
      *  mounted between opens (BottomSheet `keepMounted`), so the unmount that
      *  used to clear per-open state no longer happens — this is what tells us
@@ -46,14 +28,7 @@
     onCreateChannel?: (type?: 'feed' | 'saved') => void;
   }
 
-  let {
-    onclose,
-    currentTitle,
-    onlyFeeds = false,
-    open = true,
-    onEditChannel,
-    onCreateChannel,
-  }: Props = $props();
+  let { onclose, open = true, onEditChannel, onCreateChannel }: Props = $props();
 
   let searchQuery = $state('');
 
@@ -113,29 +88,8 @@
   let showCounts = $derived(preferences.showUnreadCounts);
   let feedUnreadCounts = $derived(showCounts ? unreadCounts.feedCounts : new Map<number, number>());
   let totalUnread = $derived(showCounts ? unreadCounts.totalArticles : 0);
-  let savedCount = $derived(itemLabelsStore.savedCount);
 
-  type IconName =
-    | 'home'
-    | 'inbox'
-    | 'bookmark'
-    | 'share'
-    | 'bell'
-    | 'settings'
-    | 'filter'
-    | 'plus'
-    | 'newspaper'
-    | 'search'
-    | 'rss'
-    | 'file-text'
-    | 'folder'
-    | 'users'
-    | 'book-open'
-    | 'highlighter'
-    | 'quote'
-    | 'heart'
-    | 'layers'
-    | 'shelf';
+  type IconName = 'inbox' | 'newspaper' | 'search' | 'folder';
 
   type NavItem =
     | {
@@ -166,23 +120,7 @@
         indent?: boolean;
       }
     | {
-        type: 'utility';
-        id: string;
-        label: string;
-        count?: number;
-        icon: IconName;
-        indent?: boolean;
-      }
-    | {
         type: 'filteredView';
-        id: string;
-        label: string;
-        count?: number;
-        icon: IconName;
-        indent?: boolean;
-      }
-    | {
-        type: 'collection';
         id: string;
         label: string;
         count?: number;
@@ -192,10 +130,8 @@
 
   type SectionData = {
     section: string;
-    groupId?: 'home' | 'everything' | 'library' | 'channels' | 'other' | 'sources';
+    groupId: 'everything' | 'channels' | 'sources';
     items: NavItem[];
-    /** The Library's collections run long: a Show more / Show less row. */
-    moreCollections?: { hidden: number; showAll: boolean };
   };
 
   function sourceSortRank(sub: Subscription): number {
@@ -243,110 +179,14 @@
   let liveFilteredItems = $derived.by((): SectionData[] => {
     const query = searchQuery.toLowerCase().trim();
 
-    const homeItem: NavItem = {
-      type: 'view',
-      id: 'home',
-      label: 'Home',
-      icon: 'home',
-    };
     const everythingItem: NavItem = {
       type: 'view',
       id: 'all',
-      label: onlyFeeds ? 'All sources' : 'Feeds',
+      label: 'All sources',
       count: totalUnread,
       icon: 'inbox',
     };
-    // The Library opens the Queue; its children are the Shelf's collections
-    // and the Queue's channels, as in the sidebar.
-    const libraryItem: NavItem = {
-      type: 'view',
-      id: 'library',
-      label: 'Library',
-      count: savedCount,
-      icon: 'shelf',
-    };
-    const accountItems: NavItem[] = [
-      ...(!preferences.linkblogDisabled
-        ? [
-            {
-              type: 'utility',
-              id: 'linkblog',
-              label: 'Linkblog',
-              icon: 'share' as IconName,
-            } as NavItem,
-          ]
-        : []),
-      ...(canUseSearch(auth.user)
-        ? [
-            {
-              type: 'utility',
-              id: 'search',
-              label: 'Search',
-              icon: 'search' as IconName,
-            } as NavItem,
-          ]
-        : []),
-      {
-        type: 'utility',
-        id: 'highlights',
-        label: 'Highlights',
-        icon: 'highlighter' as IconName,
-      },
-      // Look back is its own destination; the count is today's deck, and it goes
-      // quiet once the deck is done. Hidden until there's something to look back on.
-      ...(highlightReviewStore.hasHighlights
-        ? [
-            {
-              type: 'utility',
-              id: 'highlights/review',
-              label: 'Look back',
-              count: highlightReviewStore.dueCount,
-              icon: 'quote' as IconName,
-            } as NavItem,
-          ]
-        : []),
-      {
-        type: 'utility',
-        id: 'discover',
-        label: 'Discover',
-        icon: 'users' as IconName,
-      },
-    ];
-    const otherItems: NavItem[] = [
-      ...accountItems,
-      {
-        type: 'utility',
-        id: 'sources',
-        label: 'Manage Sources',
-        icon: 'rss' as IconName,
-      },
-      {
-        type: 'utility',
-        id: 'settings',
-        label: 'Settings',
-        icon: 'settings' as IconName,
-      },
-      // Mirrors the sidebar.
-      {
-        type: 'utility',
-        id: 'feedback',
-        label: 'Feedback',
-        icon: 'message-circle' as IconName,
-      },
-      // Quiet upsell, mirroring the sidebar: gone once the user is a Supporter.
-      ...(auth.user && auth.user.tier !== 'supporter'
-        ? [
-            {
-              type: 'utility',
-              id: 'supporter',
-              label: 'Become a Supporter',
-              icon: 'heart' as IconName,
-            } as NavItem,
-          ]
-        : []),
-    ];
-
-    // Every channel, whatever it reads from, as in the sidebar's Channels section.
+    // Every channel, whatever it reads from.
     const channelItems: NavItem[] = filteredViewsStore.views.map((v) => ({
       type: 'filteredView' as const,
       id: v.uuid,
@@ -360,24 +200,6 @@
         : channelQuery(v)
           ? ('search' as const)
           : ('newspaper' as const),
-    }));
-
-    // Collections are account-only (held server-side), like the sidebar's. A
-    // long list shows its first few, as there; a search looks through them all.
-    // (The open collection is read off the URL here: `currentFilter` is
-    // declared below, and this runs as the sheet mounts.)
-    const openCollection =
-      $page.url.pathname === SHELF_PATH ? $page.url.searchParams.get('collection') : null;
-    const collections = collapseList(
-      shelfStore.collections,
-      sidebarStore.showAllCollections || !!query,
-      { pinned: (c) => Boolean(c.pinned), open: (c) => c.id === openCollection }
-    );
-    const collectionItems: NavItem[] = collections.shown.map((c) => ({
-      type: 'collection' as const,
-      id: c.id,
-      label: c.name,
-      icon: 'layers' as const,
     }));
 
     const filterItem = (item: NavItem) => {
@@ -432,11 +254,6 @@
 
     const sections: SectionData[] = [];
 
-    // Home: the default landing surface (a route, not a feed filter)
-    if (filterItem(homeItem)) {
-      sections.push({ section: '', groupId: 'home', items: [homeItem] });
-    }
-
     const everythingGroup = [everythingItem].filter(filterItem);
     if (everythingGroup.length > 0) {
       sections.push({
@@ -446,30 +263,10 @@
       });
     }
 
-    // Library group: Library + Shelf collections
-    const libraryGroup = [libraryItem, ...collectionItems].filter(filterItem);
-    if (libraryGroup.length > 0) {
-      sections.push({
-        section: '',
-        groupId: 'library',
-        items: libraryGroup,
-        moreCollections:
-          collections.collapsible && !query
-            ? { hidden: collections.hidden, showAll: sidebarStore.showAllCollections }
-            : undefined,
-      });
-    }
-
     // Channels: shown even when empty (outside a search), for its New channel row.
     const channelGroup = channelItems.filter(filterItem);
     if (channelGroup.length > 0 || !query) {
       sections.push({ section: 'Channels', groupId: 'channels', items: channelGroup });
-    }
-
-    // Other utility items
-    const filteredOther = otherItems.filter(filterItem);
-    if (filteredOther.length > 0) {
-      sections.push({ section: '', groupId: 'other', items: filteredOther });
     }
 
     // Always surface the Sources header (as a disclosure toggle) when there are
@@ -483,9 +280,7 @@
       });
     }
 
-    return onlyFeeds
-      ? sections.filter((s) => ['everything', 'channels', 'sources'].includes(s.groupId ?? ''))
-      : sections;
+    return sections;
   });
 
   // A kept-mounted sheet must not keep its largest branch reactive while it is
@@ -509,16 +304,10 @@
   // Get current filter from URL
   let currentFilter = $derived.by(() => {
     const url = $page.url;
-    if (url.pathname === '/home') return { type: 'home' };
-    if (url.pathname === SHELF_PATH) {
-      const collection = url.searchParams.get('collection');
-      return collection ? { type: 'collection', id: collection } : { type: 'library' };
-    }
     const onFeeds = url.pathname === FEEDS_PATH;
     const onSaved = url.pathname === SAVED_PATH;
     const view = url.searchParams.get('view');
     if (view && (onFeeds || onSaved)) return { type: 'filteredView', id: view };
-    if (onSaved) return { type: 'library' };
     if (!onFeeds) return { type: 'none' };
     const feed = url.searchParams.get('feed');
     const category = url.searchParams.get('category');
@@ -541,13 +330,7 @@
   function isItemActive(item: NavItem): boolean {
     if (pendingItemKey) return itemKey(item) === pendingItemKey;
     const filter = currentFilter;
-    if (item.type === 'view') {
-      if (item.id === 'home' && filter.type === 'home') return true;
-      if (item.id === 'all' && filter.type === 'all') return true;
-      if (item.id === 'library' && filter.type === 'library') return true;
-    }
-    if (item.type === 'collection' && filter.type === 'collection' && filter.id === item.id)
-      return true;
+    if (item.type === 'view' && filter.type === 'all') return true;
     if (item.type === 'feed' && filter.type === 'feed' && filter.id === item.id) return true;
     if (item.type === 'category' && filter.type === 'category' && filter.name === item.id)
       return true;
@@ -557,26 +340,13 @@
   }
 
   function selectItem(item: NavItem) {
-    // Search is an overlay over the page you're on, not somewhere to go.
-    if (item.type === 'utility' && item.id === 'search') {
-      onclose();
-      searchStore.open();
-      return;
-    }
     let url = FEEDS_PATH;
-    if (item.type === 'view') {
-      if (item.id === 'home') url = '/home';
-      else if (item.id === 'library') url = SAVED_PATH;
-    } else if (item.type === 'feed') {
+    if (item.type === 'feed') {
       url = feedPath(item.id);
     } else if (item.type === 'category') {
       url = categoryPath(item.id);
     } else if (item.type === 'filteredView') {
       url = channelPath(item.id);
-    } else if (item.type === 'collection') {
-      url = collectionPath(item.id);
-    } else if (item.type === 'utility') {
-      url = `/${item.id}`;
     }
 
     // Acknowledge the tap in this same frame, then dismiss, and only then
@@ -634,8 +404,8 @@
   </div>
 
   <div class="items-list">
-    {#each filteredItems as { section, groupId, items, moreCollections }}
-      <div class="nav-group" class:tinted={groupId === 'everything' || groupId === 'library'}>
+    {#each filteredItems as { section, groupId, items }}
+      <div class="nav-group" class:tinted={groupId === 'everything'}>
         {#if section && groupId === 'sources' && !searchQuery}
           <button
             class="section-header section-toggle"
@@ -681,9 +451,9 @@
               class:category-item={item.type === 'category'}
               onclick={() => selectItem(item)}
             >
-              {#if item.type === 'view' || item.type === 'utility' || item.type === 'filteredView' || item.type === 'category' || item.type === 'collection'}
+              {#if item.type !== 'feed'}
                 <span class="item-icon"><Icon name={item.icon} size={18} /></span>
-              {:else if item.type === 'feed'}
+              {:else}
                 {#if item.iconUrl}
                   <img
                     src={item.iconUrl}
@@ -712,18 +482,6 @@
             </button>
           {/if}
         {/each}
-        {#if moreCollections}
-          <button
-            class="nav-item show-more-btn"
-            onclick={() => sidebarStore.toggleShowAllCollections()}
-            aria-expanded={moreCollections.showAll}
-          >
-            <span class="item-icon"></span>
-            <span class="item-label">
-              {moreCollections.showAll ? 'Show less' : `Show ${moreCollections.hidden} more`}
-            </span>
-          </button>
-        {/if}
         {#if groupId === 'channels' && !searchQuery && onCreateChannel}
           <button class="nav-item new-channel-btn" onclick={() => onCreateChannel('feed')}>
             <span class="item-icon"><Icon name="plus" size={16} /></span>
@@ -946,11 +704,6 @@
     color: var(--color-primary);
   }
 
-  /* An empty icon slot, so the label lines up with the collections' names. */
-  .show-more-btn .item-icon {
-    width: 18px;
-  }
-
   .feed-icon {
     width: 18px;
     height: 18px;
@@ -1023,11 +776,6 @@
   }
 
   .new-channel-btn,
-  .show-more-btn {
-    color: var(--color-text-secondary);
-    font-size: var(--text-sm);
-  }
-
   .channel-edit-btn {
     display: flex;
     align-items: center;
@@ -1067,7 +815,6 @@
       background: rgba(255, 255, 255, 0.1);
     }
 
-    .section-add-btn:active,
     .channel-edit-btn:active {
       background: rgba(255, 255, 255, 0.1);
     }

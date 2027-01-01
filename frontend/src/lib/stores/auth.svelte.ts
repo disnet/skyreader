@@ -208,7 +208,7 @@ function createAuthStore() {
   // callback when bouncing straight back to a public page (e.g. a linkblog):
   // keeping the 'skyreader-auth' marker lets a later app visit restore the
   // session, but we must NOT set state.user here — that would mount the
-  // authenticated app chrome (sidebar + appManager.initialize) for a frame
+  // authenticated app chrome (the shell + appManager.initialize) for a frame
   // before the redirect, flashing the full app on the way out.
   function cacheUser(user: User) {
     if (browser) {

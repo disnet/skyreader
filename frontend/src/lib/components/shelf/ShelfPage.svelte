@@ -1,39 +1,29 @@
 <script lang="ts">
   // The Shelf: everything saved (see stores/shelf.svelte.ts). The Queue is the part
   // still to read, and finishing something leaves it here. `?show=` narrows to
-  // what's to read or what's done, and collections narrow it
-  // (ShelfCollectionNav; `?collection=` so a reload or a link lands on the same
-  // one). A "Continue reading" row picks up what's in progress, and the
-  // grid/list toggle is remembered per device.
+  // what's to read or what's done, and the grid/list toggle is remembered per device.
   //
-  // In the new desktop design it opens on its collections instead, as piles
-  // (ShelfPiles), and one opens into a page of its own; what's new and what's
-  // under way are on Home. With no collections yet, it's just what's on it.
+  // It opens on its collections, as piles (ShelfPiles), and one opens into a page of its
+  // own (`?collection=`, so a reload or a link lands on the same one); what's new and
+  // what's under way are on Home. With no collections yet, it's just what's on it.
   //
   // A collection shared on Semble or Margin (hooks/useSharedCollection.svelte.ts)
   // also shows who reads along with it, and what others added. `?shared=` is one by
   // its at-uri: someone else's, whether this reader is on it or only looking.
-  import { newDesign } from '$lib/stores/newDesign.svelte';
   import { tick, untrack } from 'svelte';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import ViewSwitch from '$lib/components/common/ViewSwitch.svelte';
-  import { shellToolbar } from '$lib/actions/shell-toolbar';
   import { appScrollTo, appScrollTop } from '$lib/utils/appScroll';
-  import NavigationDropdown from '$lib/components/NavigationDropdown.svelte';
   import InfiniteScrollSentinel from '$lib/components/common/InfiniteScrollSentinel.svelte';
   import EmptyState from '$lib/components/EmptyState.svelte';
   import Icon from '$lib/components/Icon.svelte';
   import ReaderPages from '$lib/components/feed/ReaderPages.svelte';
   import SavedReader from '$lib/components/feed/SavedReader.svelte';
   import MobileBottomBar from '$lib/components/feed/MobileBottomBar.svelte';
-  import MobileFeedSwitcher from '$lib/components/feed/MobileFeedSwitcher.svelte';
-  import BottomSheet from '$lib/components/common/BottomSheet.svelte';
-  import NotificationList from '$lib/components/NotificationList.svelte';
   import ShelfItem from './ShelfItem.svelte';
   import BringIn from './BringIn.svelte';
   import EverythingPublic from './EverythingPublic.svelte';
-  import ShelfCollectionNav from './ShelfCollectionNav.svelte';
   import ShelfPiles from './ShelfPiles.svelte';
   import ShelfSwitch from './ShelfSwitch.svelte';
   import NewCollection from './NewCollection.svelte';
@@ -52,16 +42,8 @@
     sharedPieces,
   } from './pile';
   import PopoverMenu from '$lib/components/PopoverMenu.svelte';
-  import LibraryIntro from '$lib/components/library/LibraryIntro.svelte';
-  import NewConnections from '$lib/components/library/NewConnections.svelte';
-  import WatchedUpdates from '$lib/components/library/WatchedUpdates.svelte';
   import SelectionBar from '$lib/components/library/SelectionBar.svelte';
   import { librarySelection } from '$lib/stores/librarySelection.svelte';
-  import HomeLane from '$lib/components/feed/HomeLane.svelte';
-  import { laneOpening, type LaneCardVM } from '$lib/components/feed/homeLane';
-  import { savedCoverUrl } from '$lib/services/api';
-  import { getFaviconUrl } from '$lib/utils/favicon';
-  import { formatTimeLeft } from '$lib/utils/readTime';
   import { shelfStore } from '$lib/stores/shelf.svelte';
   import { itemLabelsStore } from '$lib/stores/itemLabels.svelte';
   import { saveBackingStore } from '$lib/stores/saveBacking.svelte';
@@ -75,8 +57,6 @@
   import { auth } from '$lib/stores/auth.svelte';
   import { syncStore } from '$lib/stores/sync.svelte';
   import { toastStore } from '$lib/stores/toast.svelte';
-  import { sidebarStore } from '$lib/stores/sidebar.svelte';
-  import { notificationsStore } from '$lib/stores/notifications.svelte';
   import { mobileStore } from '$lib/stores/mediaQuery.svelte';
   import { useScrollDirection } from '$lib/hooks/useScrollDirection.svelte';
   import { usePieceKeys } from '$lib/hooks/usePieceKeys.svelte';
@@ -85,11 +65,8 @@
   import { savedItemLabelKeys } from '$lib/utils/savedPile';
   import { deletesCanBeUndone, deleteSavesWithUndo } from '$lib/utils/deleteSaves';
   import {
-    continueReading,
     filterShelf,
     progressFraction,
-    shelfByline,
-    shelfKind,
     shelfTitle,
     sortShelf,
     type ShelfEntry,
@@ -132,11 +109,7 @@
     }
   }
 
-  let collectionId = $derived.by(() => {
-    const id = page.url.searchParams.get('collection');
-    // The new design's own pile; elsewhere, just the Shelf.
-    return !newDesign.on && id === EVERYTHING ? null : id;
-  });
+  let collectionId = $derived(page.url.searchParams.get('collection'));
   let collection = $derived(collectionId ? shelfStore.find(collectionId) : undefined);
   let findingToRead = $derived(collectionId === READ_ALONG);
   // Someone else's, or one of their own that isn't on their Shelf.
@@ -151,16 +124,14 @@
   let othersRoom = $derived(sharedUri ? room : null);
   let others = $derived(sharedByOthers(roomsStore.rooms, shelfStore.collections));
 
-  // The new design: the piles, or one of them open.
+  // The piles, or one of them open.
   let hasPiles = $derived(
-    newDesign.on &&
-      // Kept stays a page of its own once its last piece is out.
-      (shelfStore.collections.length > 0 ||
-        others.length > 0 ||
-        shelfStore.kept.length > 0 ||
-        collectionId === KEPT ||
-        findingToRead ||
-        sharedUri !== null)
+    shelfStore.collections.length > 0 ||
+      others.length > 0 ||
+      shelfStore.kept.length > 0 ||
+      collectionId === KEPT ||
+      findingToRead ||
+      sharedUri !== null
   );
   let front = $derived(hasPiles && !openId);
   let keptOpen = $derived(collectionId === KEPT);
@@ -175,8 +146,9 @@
   );
   let waiting = $derived(
     Boolean(auth.user) &&
-      ((newDesign.on &&
-        (!shelfStore.ready || !roomsStore.ready || (unknown && shelfStore.loading))) ||
+      (!shelfStore.ready ||
+        !roomsStore.ready ||
+        (unknown && shelfStore.loading) ||
         (sharedUri !== null && !room && !common.failed))
   );
 
@@ -218,9 +190,9 @@
     sortChoice ?? (collection || sharedUri ? 'collection' : 'activity')
   );
 
-  // A different collection starts fresh, whatever moved the URL: the chips here,
-  // the sidebar or switcher's Library children, or Back. `prevOpenId` is a
-  // plain variable so this effect doesn't track its own edge state.
+  // A different collection starts fresh, whatever moved the URL: a pile, a link, or
+  // Back. `prevOpenId` is a plain variable so this effect doesn't track its own edge
+  // state.
   let prevOpenId: string | null | undefined;
   // A collection asked for from its pile's menu, to open with its fields showing.
   let editNext: string | null = null;
@@ -229,10 +201,8 @@
     if (prevOpenId !== undefined && id !== prevOpenId) {
       sortChoice = null;
       editing = false;
-      if (newDesign.on) {
-        query = '';
-        kind = 'all';
-      }
+      query = '';
+      kind = 'all';
       asking = null;
       showing = null;
       adding = false;
@@ -411,11 +381,6 @@
   let entries = $derived(sortShelf(shown, sort));
   let entrySaves = $derived(entries.map((e) => e.save).filter((save) => save.rkey));
   let filtering = $derived(kind !== 'all' || show !== 'all' || query.trim().length > 0);
-  let inProgress = $derived(
-    isEverything && !filtering
-      ? continueReading(allEntries.filter((e) => !shelfStore.isDone(e.save)))
-      : []
-  );
   let foundCollections = $derived.by(() => {
     const q = query.trim().toLowerCase();
     if (!front || !q) return [];
@@ -427,51 +392,6 @@
       })),
       ...others.map((r) => ({ id: r.subject, name: r.name ?? '', count: r.items.length })),
     ].filter((c) => c.name.toLowerCase().includes(q));
-  });
-
-  // Continue reading as a Home-style lane: one swipeable row of tiles instead of a
-  // stack of full-width cards pushing the Shelf itself below the fold on a phone.
-  // A book or PDF is credited to its author; an article to its site.
-  const WORDS_PER_MIN = 200;
-  let inProgressByKey = $derived(new Map(inProgress.map((e) => [e.save.rkey, e])));
-  let continueItems = $derived(
-    inProgress.map((entry): LaneCardVM => {
-      const save = entry.save;
-      const isArticle = shelfKind(save) === 'article';
-      const fraction = entry.progress ?? 0;
-      const totalMin = save.wordCount
-        ? Math.max(1, Math.round(save.wordCount / WORDS_PER_MIN))
-        : null;
-      return {
-        key: save.rkey,
-        title: shelfTitle(save),
-        domain: shelfByline(save),
-        image: savedCoverUrl(save),
-        faviconUrl: isArticle && save.url ? getFaviconUrl(save.url) : '',
-        metaLabel: totalMin
-          ? formatTimeLeft(totalMin, fraction)
-          : `${Math.round(fraction * 100)}% read`,
-        progress: fraction,
-        opening: laneOpening(save.description, shelfTitle(save)),
-      };
-    })
-  );
-
-  // New connections: saves that other
-  // people drew Semble connections off since the reader last looked, newest
-  // first, each with who connected it to what. Semble's notification feed,
-  // grouped by the thing it's about. A save leaves the lane once the reader
-  // marks its connections seen.
-  let connectedSaves = $derived.by(() => {
-    if (!isEverything || filtering) return [];
-    return savedConnectionsStore.unseenFor(savesStore.articles);
-  });
-
-  // Updates on what you're watching: saves the reader switched Watch on, with
-  // new mentions or citations since they last looked.
-  let watchedSaves = $derived.by(() => {
-    if (!isEverything || filtering) return [];
-    return savedWatchesStore.unseenFor(savesStore.articles);
   });
 
   let loadedCount = $state(PAGE_SIZE);
@@ -866,18 +786,6 @@
 
   // --- Mobile chrome, matching the other top-level pages ---
   const scrollDirection = useScrollDirection();
-  let feedSwitcherOpen = $state(false);
-  let notifSheetOpen = $state(false);
-
-  function handleCreateChannel(type: 'feed' | 'saved' = 'feed') {
-    feedSwitcherOpen = false;
-    sidebarStore.openChannelModal(null, type);
-  }
-
-  function handleEditChannel(id: number) {
-    feedSwitcherOpen = false;
-    sidebarStore.openChannelModal(id);
-  }
 
   const KIND_OPTIONS: { value: ShelfKindFilter; label: string }[] = [
     { value: 'all', label: 'All' },
@@ -896,7 +804,7 @@
     { value: 'title', label: 'Title' },
     { value: 'author', label: 'Author' },
   ]);
-  // The new design's one menu for both.
+  // One menu for both.
   let sortMenu = $derived([
     ...sortOptions.map((option) => ({
       label: option.label,
@@ -938,13 +846,6 @@
   {/if}
 {/snippet}
 
-<!-- The old design's, which has no bar to hold it. -->
-{#snippet headMenu(name: string)}
-  {#if !newDesign.on && pageMenu.length > 0}
-    <PopoverMenu items={pageMenu.filter((i) => i.label !== 'Select')} label="More for {name}" />
-  {/if}
-{/snippet}
-
 {#snippet share(id: string)}
   <button class="text-btn" onclick={() => ask(id, 'anyone')} disabled={!shelfStore.canWrite}>
     <Icon name="users" size={14} />
@@ -978,7 +879,7 @@
   </label>
 {/snippet}
 
-<!-- The new design's one row: where you are, and what changes how it's shown. -->
+<!-- One row: where you are, and what changes how it's shown. -->
 {#snippet bar()}
   <div class="bar">
     {#if front}
@@ -1058,73 +959,11 @@
   </div>
 {/snippet}
 
-{#snippet select()}
-  {#if canSelect && allEntries.length > 0}
-    <button
-      class="select-btn"
-      aria-pressed={selecting}
-      onclick={() => (selecting ? librarySelection.end() : librarySelection.start())}
-      >{selecting ? 'Cancel' : 'Select'}</button
-    >
-  {/if}
-{/snippet}
-
-<div class="shelf-page" class:lies-on-ground={newDesign.on}>
-  {#if !newDesign.on}
-    <header class="shelf-header" use:shellToolbar>
-      <div class="header-inner">
-        <NavigationDropdown currentTitle="Shelf" />
-        <div class="view-toggle" role="group" aria-label="Layout">
-          <button
-            class="icon-btn"
-            class:active={view === 'grid'}
-            aria-pressed={view === 'grid'}
-            aria-label="Covers"
-            onclick={() => setView('grid')}
-          >
-            <Icon name="grid" size={16} />
-          </button>
-          <button
-            class="icon-btn"
-            class:active={view === 'list'}
-            aria-pressed={view === 'list'}
-            aria-label="List"
-            onclick={() => setView('list')}
-          >
-            <Icon name="list" size={16} />
-          </button>
-        </div>
-      </div>
-    </header>
-  {/if}
-
+<div class="shelf-page lies-on-ground">
   <div class="shelf-body" class:selecting>
-    <!-- Select sits where the Queue's does: on the Library switch's row. -->
-    {#if newDesign.on}
-      {@render bar()}
-    {:else}
-      <div class="library-intro-row">
-        <LibraryIntro mode="shelf" />
-        {@render select()}
-      </div>
-    {/if}
+    {@render bar()}
 
-    {#if !newDesign.on}
-      <ShelfCollectionNav
-        collectionId={openId}
-        onSelect={selectCollection}
-        onImport={() => (bringing = true)}
-      />
-    {/if}
-
-    {#if !newDesign.on}
-      {#if !openId}
-        <div class="everything-head">
-          {@render everythingTitle()}
-          <EverythingPublic />
-        </div>
-      {/if}
-    {:else if (isEverything || keptOpen) && !waiting}
+    {#if (isEverything || keptOpen) && !waiting}
       <div class="everything-head">
         {#if keptOpen}
           {#if hasPiles}<h1 tabindex="-1">Kept</h1>{/if}
@@ -1143,8 +982,6 @@
       </div>
     {/if}
 
-    {#if keptOpen && !newDesign.on}<div class="about-kept">{@render aboutKept()}</div>{/if}
-
     {#if findingToRead && !waiting}
       <ReadAlong onOpen={(uri) => selectCollection(uri)} />
     {/if}
@@ -1153,7 +990,6 @@
       <section class="collection-head">
         <div class="collection-title-row">
           <h1 class="collection-title" tabindex="-1">{othersRoom.name ?? 'Untitled'}</h1>
-          {@render headMenu(othersRoom.name ?? 'Untitled')}
         </div>
         {#if othersRoom.description}
           <p class="collection-desc">{othersRoom.description}</p>
@@ -1206,19 +1042,6 @@
             <h1 class="collection-title" tabindex="-1">{collection.name}</h1>
             {@render chip(collection.id)}
             {#if !collection.link}{@render share(collection.id)}{/if}
-            {#if ownUri}
-              {@render headMenu(collection.name)}
-            {:else if !newDesign.on}
-              <button
-                class="text-btn"
-                onclick={startEdit}
-                disabled={!shelfStore.canWrite}
-                aria-label="Edit collection"
-              >
-                <Icon name="edit" size={14} />
-                Edit
-              </button>
-            {/if}
           </div>
           {#if collection.description}
             <p class="collection-desc">{collection.description}</p>
@@ -1281,74 +1104,6 @@
           selectCollection(id);
         }}
       />
-    {/if}
-
-    <!-- The lanes step aside in select mode: a tap there would open, not select. -->
-    {#if continueItems.length > 0 && !selecting && !newDesign.on}
-      <HomeLane
-        title="Continue reading"
-        icon="clock"
-        items={continueItems}
-        onOpen={(vm) => {
-          const entry = inProgressByKey.get(vm.key);
-          if (entry) open(entry.save);
-        }}
-        onHover={(vm) => void savesStore.prefetchContent(vm.key)}
-      />
-    {/if}
-
-    {#if connectedSaves.length > 0 && !selecting && !newDesign.on}
-      <NewConnections
-        entries={connectedSaves}
-        onOpen={open}
-        onHover={(save) => void savesStore.prefetchContent(save.rkey)}
-        onMarkSeen={(save) => savedConnectionsStore.markSeen(save.rkey)}
-        onClearAll={() => savedConnectionsStore.markAllSeen()}
-      />
-    {/if}
-
-    {#if watchedSaves.length > 0 && !selecting && !newDesign.on}
-      <WatchedUpdates
-        entries={watchedSaves}
-        onOpen={open}
-        onHover={(save) => void savesStore.prefetchContent(save.rkey)}
-        onMarkSeen={(save) => savedWatchesStore.markSeen(save.rkey)}
-        onClearAll={() => savedWatchesStore.markAllSeen()}
-      />
-    {/if}
-
-    {#if allEntries.length > 0 && !newDesign.on}
-      <div class="controls-wrap">
-        <div class="controls">
-          <input
-            class="search"
-            type="search"
-            placeholder="Title or author"
-            bind:value={query}
-            aria-label="Filter the Shelf"
-          />
-          <div class="kinds" role="group" aria-label="Kind">
-            {#each KIND_OPTIONS as option (option.value)}
-              <button
-                class="kind-btn"
-                class:active={kind === option.value}
-                aria-pressed={kind === option.value}
-                onclick={() => (kind = option.value)}>{option.label}</button
-              >
-            {/each}
-          </div>
-          <select
-            class="sort"
-            aria-label="Sort"
-            value={sort}
-            onchange={(e) => (sortChoice = e.currentTarget.value as ShelfSort)}
-          >
-            {#each sortOptions as option (option.value)}
-              <option value={option.value}>{option.label}</option>
-            {/each}
-          </select>
-        </div>
-      </div>
     {/if}
 
     {#if allEntries.length > 0 && !front && !waiting}
@@ -1424,9 +1179,6 @@
         />
       {/if}
     {:else}
-      {#if !newDesign.on && !collection && !selecting && (inProgress.length > 0 || connectedSaves.length > 0)}
-        <h2 class="section-label">Everything</h2>
-      {/if}
       <div class={view === 'grid' ? 'grid' : 'list'}>
         {#each displayed as entry, index (pieceKey(entry.save))}
           {@const borrowed = Boolean(entry.shared) && isBorrowed(entry)}
@@ -1471,43 +1223,8 @@
   {#if mobileStore.isMobile && !readerItem}
     <MobileBottomBar
       controlsVisible={scrollDirection.controlsVisible}
-      currentTitle="Shelf"
       onScrollToTop={() => appScrollTo({ top: 0, behavior: 'smooth' })}
-      onOpenFeedSwitcher={() => (feedSwitcherOpen = true)}
-      onOpenNotifications={() => {
-        notifSheetOpen = true;
-        void notificationsStore.load();
-      }}
-      onOpenFilterSheet={() => {}}
-      hasActiveFilters={false}
-      hideFilterButton={true}
     />
-
-    <BottomSheet
-      open={feedSwitcherOpen}
-      onclose={() => (feedSwitcherOpen = false)}
-      title="Switch Feed"
-      keepMounted
-    >
-      <MobileFeedSwitcher
-        open={feedSwitcherOpen}
-        onclose={() => (feedSwitcherOpen = false)}
-        currentTitle="Shelf"
-        onEditChannel={handleEditChannel}
-        onCreateChannel={handleCreateChannel}
-      />
-    </BottomSheet>
-
-    <BottomSheet
-      open={notifSheetOpen}
-      onclose={() => {
-        notifSheetOpen = false;
-        void notificationsStore.markAllSeen();
-      }}
-      title="Notifications"
-    >
-      <NotificationList onItemClick={() => (notifSheetOpen = false)} />
-    </BottomSheet>
   {/if}
 </div>
 
@@ -1554,78 +1271,24 @@
     width: 100%;
   }
 
-  .shelf-header {
-    background: transparent;
-  }
-
   @media (--shell-mobile) {
-    .shelf-header {
-      display: none;
-    }
-
     .shelf-page {
-      padding-top: 0.5rem;
       padding-bottom: calc(var(--bottom-bar-height) + var(--safe-area-bottom) + 1rem);
     }
   }
 
-  .header-inner {
-    min-height: var(--shell-bar-height);
-    padding: 0.25rem var(--shell-bar-inset);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-  }
-
-  .view-toggle {
-    display: inline-flex;
-    gap: 0.125rem;
-  }
-
-  .icon-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 36px;
-    height: 36px;
-    border: none;
-    border-radius: 6px;
-    background: none;
-    color: var(--color-text-secondary);
-    cursor: pointer;
-  }
-
-  .icon-btn:hover {
-    color: var(--color-text);
-    background: var(--color-bg-secondary);
-  }
-
-  .icon-btn.active {
-    color: var(--color-primary);
-    background: var(--color-sidebar-active);
-  }
-
-  /* Same column as the Queue's .feed-page-body.library (1040px, 0.5rem top on
+  /* Same column as the Queue's .feed-page-body.library (1240px, 0.5rem top on
      desktop, 1rem inset), so the Queue | Shelf switch stays put when you flip. */
   .shelf-body {
-    max-width: 1040px;
+    max-width: 1240px;
     margin: 0 auto;
-    padding: 0 1rem 2rem;
+    padding: 0 1rem 4rem;
   }
 
   @media (--shell-framed) {
     .shelf-body {
       padding-top: 0.5rem;
     }
-  }
-
-  :global(html.new-design) .shelf-body {
-    max-width: 1240px;
-  }
-
-  :global(html.new-design) .shelf-body {
-    padding-bottom: 4rem;
   }
 
   .bar {
@@ -1658,10 +1321,6 @@
   /* The name, or the way back, has the first row with the buttons at the end of it
      (PlacesEnd); the rest is under it. */
   @media (--shell-mobile) {
-    :global(html.new-design) .shelf-page {
-      padding-top: 0;
-    }
-
     .bar {
       flex-wrap: wrap;
       gap: 0.5rem;
@@ -1866,20 +1525,23 @@
   }
 
   /* Cards as wide as the Queue's. */
-  :global(html.new-design) .grid {
+  .grid {
+    display: grid;
     grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
     gap: 1rem;
   }
 
   @media (--shell-mobile) {
-    :global(html.new-design) .grid {
+    .grid {
       grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
       gap: 0.75rem;
     }
   }
 
   /* Its rows lie on a sheet of their own. */
-  :global(html.new-design) .list {
+  .list {
+    display: flex;
+    flex-direction: column;
     padding: 0.375rem 0.5rem;
     border-radius: 14px;
     background: var(--color-bg);
@@ -1919,10 +1581,6 @@
     color: var(--color-text-secondary);
   }
 
-  .about-kept {
-    margin-bottom: 0.75rem;
-  }
-
   .collection-desc {
     margin: 0.375rem 0 0;
     font-size: var(--text-md);
@@ -1944,20 +1602,13 @@
   }
 
   .edit-name,
-  .edit-desc,
-  .search {
+  .edit-desc {
     padding: 0.45rem 0.625rem;
     border: 1px solid var(--color-border);
     border-radius: 6px;
     background: var(--color-bg);
     color: var(--color-text);
     font: inherit;
-    font-size: var(--text-md);
-  }
-
-  .sort {
-    padding-top: 0.45rem;
-    padding-bottom: 0.45rem;
     font-size: var(--text-md);
   }
 
@@ -1971,8 +1622,7 @@
   }
 
   .edit-name:focus,
-  .edit-desc:focus,
-  .search:focus {
+  .edit-desc:focus {
     outline: none;
     border-color: var(--color-primary);
   }
@@ -2040,58 +1690,6 @@
     color: var(--color-text-secondary);
   }
 
-  /* --- Controls --- */
-  /* One row when there's room (search | kinds | sort). When narrow, search and
-     sort share the first row and the kinds span the second as a full-width
-     segmented control, so the sort never strands on a line of its own. */
-  .controls-wrap {
-    container-type: inline-size;
-    margin-bottom: 1rem;
-  }
-
-  .controls {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    align-items: center;
-    gap: 0.5rem;
-  }
-
-  .search {
-    min-width: 0;
-  }
-
-  .kinds {
-    display: inline-flex;
-    border: 1px solid var(--color-border);
-    border-radius: 6px;
-    overflow: hidden;
-  }
-
-  .kind-btn {
-    padding: 0.4rem 0.625rem;
-    border: none;
-    background: none;
-    color: var(--color-text-secondary);
-    font-size: var(--text-sm);
-    cursor: pointer;
-  }
-
-  .kind-btn + .kind-btn {
-    border-left: 1px solid var(--color-border);
-  }
-
-  .kind-btn.active {
-    color: var(--color-primary);
-    background: var(--color-sidebar-active);
-  }
-
-  .library-intro-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
-  }
-
   /* Quiet text, matching the Queue's controls beside the same switch. */
   .select-btn {
     margin-left: auto;
@@ -2112,26 +1710,6 @@
   .select-btn:focus-visible {
     outline: 2px solid var(--color-primary);
     outline-offset: 1px;
-  }
-
-  .select-btn[aria-pressed='true'] {
-    color: var(--color-primary);
-  }
-
-  @container (max-width: 36rem) {
-    .controls {
-      grid-template-columns: minmax(0, 1fr) auto;
-    }
-
-    .kinds {
-      grid-column: 1 / -1;
-      order: 1;
-      display: flex;
-    }
-
-    .kind-btn {
-      flex: 1;
-    }
   }
 
   .shows {
@@ -2176,33 +1754,13 @@
   }
 
   /* --- Items --- */
-  .grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-    gap: 1.25rem 1rem;
-  }
-
-  .list {
-    display: flex;
-    flex-direction: column;
-  }
-
   /* Room under the last item so the selection bar never sits on it. */
   .shelf-body.selecting {
     padding-bottom: 5rem;
   }
 
-  @media (max-width: 480px) {
-    .grid {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 1rem 0.75rem;
-    }
-  }
-
   /* iOS Safari zooms the viewport when a focused input is smaller than 16px. */
   @media (hover: none) and (pointer: coarse) {
-    .search,
-    .sort,
     .edit-name,
     .edit-desc {
       font-size: 1rem;

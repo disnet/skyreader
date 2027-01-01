@@ -3,7 +3,7 @@ import { browser } from '$app/environment';
 export interface Shortcut {
   key: string;
   shift?: boolean;
-  /** Pressed after `g` (the new design's way to a place). */
+  /** Pressed after `g` (the way to a place). */
   afterG?: boolean;
   description: string;
   category: string;

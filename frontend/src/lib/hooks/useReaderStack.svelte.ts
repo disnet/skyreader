@@ -41,7 +41,7 @@ import { viewTitleStore } from '$lib/stores/viewTitle.svelte';
 import { feedViewStore, type FeedDisplayItem } from '$lib/stores/feedView.svelte';
 import { fetchCollectionDoc } from '$lib/utils/collectionPiece';
 import { deskStore } from '$lib/stores/desk.svelte';
-import { newDesign } from '$lib/stores/newDesign.svelte';
+import { mobileStore } from '$lib/stores/mediaQuery.svelte';
 import { registerPageReaderStack } from '$lib/utils/openInReader';
 import { openFollowLink } from '$lib/utils/followLinks';
 import { getItemTitle } from '$lib/utils/displayItem';
@@ -56,7 +56,7 @@ import { appScrollTo, appScrollTop } from '$lib/utils/appScroll';
 
 /** One level of the stack: a piece, open or opened over. */
 export interface ReaderLevel {
-  /** Which reader shows it. In the new desktop design each level has its own, so
+  /** Which reader shows it. On desktop each level has its own, so
    *  two can be on screen; elsewhere one reader goes from piece to piece. */
   id: number;
   item: FeedDisplayItem;
@@ -91,7 +91,7 @@ export function useReaderStack(
   function level(item: FeedDisplayItem, linked = false): ReaderLevel {
     const top = levels.at(-1);
     chosen = 0;
-    return { id: top && !newDesign.active ? top.id : ++levelIds, item, linked };
+    return { id: top && mobileStore.isMobile ? top.id : ++levelIds, item, linked };
   }
 
   /** What's left once history is back at `depth`. */

@@ -8,16 +8,10 @@
   // time. Deliberately not a durable issue like the daily magazine: a session is
   // a few minutes, so the deck is derived at open and repeat-avoidance rides the
   // per-highlight `lastReviewedAt` stamp, which syncs with the highlight itself.
-  import NavigationDropdown from '$lib/components/NavigationDropdown.svelte';
   import Icon from '$lib/components/Icon.svelte';
   import MobileBottomBar from '$lib/components/feed/MobileBottomBar.svelte';
   import PageTitle from '$lib/components/common/PageTitle.svelte';
-  import { newDesign } from '$lib/stores/newDesign.svelte';
-  import { shellToolbar } from '$lib/actions/shell-toolbar';
-  import MobileFeedSwitcher from '$lib/components/feed/MobileFeedSwitcher.svelte';
-  import { perfBegin, PERF_SHEET_OPEN } from '$lib/utils/perfMarks';
   import BottomSheet from '$lib/components/common/BottomSheet.svelte';
-  import NotificationList from '$lib/components/NotificationList.svelte';
   import ReaderPages from '$lib/components/feed/ReaderPages.svelte';
   import SavedReader from '$lib/components/feed/SavedReader.svelte';
   import HighlightSettings from '$lib/components/settings/HighlightSettings.svelte';
@@ -31,8 +25,6 @@
   import { socialStore } from '$lib/stores/social.svelte';
   import { savesStore } from '$lib/stores/saves.svelte';
   import { viewTitleStore } from '$lib/stores/viewTitle.svelte';
-  import { notificationsStore } from '$lib/stores/notifications.svelte';
-  import { sidebarStore } from '$lib/stores/sidebar.svelte';
   import { mobileStore } from '$lib/stores/mediaQuery.svelte';
   import { subscriptionsStore } from '$lib/stores/subscriptions.svelte';
   import { preferences } from '$lib/stores/preferences.svelte';
@@ -907,10 +899,10 @@
       return;
     }
     // Every surface this component can put over the deck suppresses the deck's
-    // own shortcuts — the mobile sheets included, or an arrow key would advance
-    // and stamp a card the reader can't even see.
+    // own shortcuts, or an arrow key would advance and stamp a card the reader
+    // can't even see.
     if (readerItem || noteAnchor || shareAnchor || removePrompt || intentOpen) return;
-    if (feedSwitcherOpen || notifSheetOpen || !current) return;
+    if (!current) return;
     const target = event.target as HTMLElement | null;
     if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) {
       return;
@@ -933,7 +925,7 @@
     } else if (event.key === 'o') {
       event.preventDefault();
       openSource();
-    } else if (event.key === (newDesign.on ? 'n' : 'e')) {
+    } else if (event.key === 'n') {
       event.preventDefault();
       interacted = true;
       const button = document.querySelector<HTMLElement>('[data-review-note]');
@@ -979,24 +971,6 @@
   // the opposite of what the control promised.
   function handleSettingsImport() {
     if (deckUntouched({ index, interacted })) dealDeck();
-  }
-
-  // --- Mobile chrome. The installed PWA has no browser back button, so the
-  // bottom bar's switcher is the only way off this page down here. The deck
-  // doesn't scroll, so the bar stays put rather than riding scroll direction.
-  let feedSwitcherOpen = $state(false);
-  let notifSheetOpen = $state(false);
-
-  // Channel create/edit routes through the always-mounted sidebar modal, the
-  // same way the highlights list does it.
-  function handleCreateChannel(type: 'feed' | 'saved' = 'feed') {
-    feedSwitcherOpen = false;
-    sidebarStore.openChannelModal(null, type);
-  }
-
-  function handleEditChannel(id: number) {
-    feedSwitcherOpen = false;
-    sidebarStore.openChannelModal(id);
   }
 </script>
 
@@ -1109,13 +1083,6 @@
   {/if}
 {/snippet}
 
-{#snippet reviewBar()}
-  <div class="header-inner">
-    <div class="header-nav"><NavigationDropdown currentTitle="Look back" /></div>
-    {@render deckControls()}
-  </div>
-{/snippet}
-
 {#snippet deckControls()}
   <div class="header-actions">
     {#if current}
@@ -1144,22 +1111,10 @@
   </div>
 {/snippet}
 
-<div class="review-page" class:lies-on-ground={newDesign.on}>
-  <!-- Above the shell breakpoint the bar moves into the toolbar strip, like
-       every other page's; below it, it stays on the page, because the mobile
-       bottom bar has nowhere to put the deck's progress or its settings. (In the
-       new design it's beside the page's name on both.) The
-       two are rendered one at a time rather than moved back and forth, so only
-       one copy of the controls is ever live. -->
-  {#if newDesign.on}
-    <div class="title-row">
-      <PageTitle title="Look back">{@render deckControls()}</PageTitle>
-    </div>
-  {:else if mobileStore.isMobile}
-    <header class="review-header">{@render reviewBar()}</header>
-  {:else}
-    <header class="review-header in-shell" use:shellToolbar>{@render reviewBar()}</header>
-  {/if}
+<div class="review-page lies-on-ground">
+  <div class="title-row">
+    <PageTitle title="Look back">{@render deckControls()}</PageTitle>
+  </div>
 
   <div class="review-body">
     {#if settingsOpen}
@@ -1177,7 +1132,6 @@
       <div class="deck">
         <article
           class="deck-card"
-          class:lifted={gesture !== 'none'}
           class:above-scrim={intentOpen}
           class:owns-vertical={!pageScrollable}
           bind:this={cardEl}
@@ -1197,7 +1151,7 @@
 
         {#if showUnder && nextEntry}
           <article
-            class="deck-card behind under lifted"
+            class="deck-card behind under"
             inert
             style:transform={underTransform}
             style:opacity={underOpacity}
@@ -1209,7 +1163,7 @@
 
         {#if showOver && prevEntry}
           <article
-            class="deck-card behind over lifted"
+            class="deck-card behind over"
             inert
             style:transform={overTransform}
             style:transition={cardTransition}
@@ -1224,7 +1178,7 @@
         <Icon name="arrow-right" size={16} />
       </button>
 
-      <p class="hint">→ or space next · ← back · o open · {newDesign.on ? 'n' : 'e'} note</p>
+      <p class="hint">→ or space next · ← back · o open · n note</p>
       <p class="swipe-hint">
         Swipe across for the next one{pageScrollable ? '.' : ', up to stop showing one.'}
       </p>
@@ -1270,46 +1224,8 @@
   {#if mobileStore.isMobile && !readerItem}
     <MobileBottomBar
       controlsVisible={true}
-      currentTitle="Look back"
       onScrollToTop={() => appScrollTo({ top: 0, behavior: 'smooth' })}
-      onOpenFeedSwitcher={() => {
-        perfBegin(PERF_SHEET_OPEN);
-        feedSwitcherOpen = true;
-      }}
-      onOpenNotifications={() => {
-        notifSheetOpen = true;
-        void notificationsStore.load();
-      }}
-      onOpenFilterSheet={() => {}}
-      hasActiveFilters={false}
-      hideFilterButton={true}
     />
-
-    <BottomSheet
-      open={feedSwitcherOpen}
-      onclose={() => (feedSwitcherOpen = false)}
-      title="Switch Feed"
-      keepMounted
-    >
-      <MobileFeedSwitcher
-        open={feedSwitcherOpen}
-        onclose={() => (feedSwitcherOpen = false)}
-        currentTitle="Look back"
-        onEditChannel={handleEditChannel}
-        onCreateChannel={handleCreateChannel}
-      />
-    </BottomSheet>
-
-    <BottomSheet
-      open={notifSheetOpen}
-      onclose={() => {
-        notifSheetOpen = false;
-        void notificationsStore.markAllSeen();
-      }}
-      title="Notifications"
-    >
-      <NotificationList onItemClick={() => (notifSheetOpen = false)} />
-    </BottomSheet>
   {/if}
 </div>
 
@@ -1384,62 +1300,6 @@
     overflow-x: clip;
   }
 
-  /* Flat header matching the highlights page: no border at rest, no shadow. */
-  /* On the page, below the shell breakpoint: a sticky bar on the card's own
-     surface. */
-  .review-header:not(.in-shell) {
-    position: sticky;
-    top: 0;
-    z-index: 10;
-    background: var(--color-bg);
-  }
-
-  /* In the shell's toolbar strip (see FeedPageHeader): it rides the ground
-     colour above the card, which supplies the separation the surface used to,
-     and the card's own overflow clips a lifted deck card — so no surface, no
-     sticky, and no background bridge. Full card width, title on the left edge
-     and the deck's controls on the right; the gear centres a 16px glyph in a
-     36px box, and pulling that padding back out lands it on the same inset as
-     the title. */
-  .review-header.in-shell {
-    background: transparent;
-  }
-
-  .review-header.in-shell .header-inner {
-    max-width: none;
-    margin: 0;
-    min-height: var(--shell-bar-height);
-    padding: 0.25rem var(--shell-bar-inset);
-  }
-
-  .review-header.in-shell .header-actions {
-    margin-right: -0.625rem;
-  }
-
-  /* A card lifted out of the deck goes up and under the header, and the shell
-     leaves a strip of page above it for the card to show through. The header
-     carries its own background up over that strip rather than the page getting
-     clipped to hide it. */
-  .review-header:not(.in-shell)::before {
-    content: '';
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 100%;
-    height: 2rem;
-    background: var(--color-bg);
-  }
-
-  .header-inner {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-    max-width: 680px;
-    margin: 0 auto;
-    padding: 0.75rem 1rem;
-  }
-
   .header-actions {
     display: flex;
     align-items: center;
@@ -1511,7 +1371,10 @@
     margin-bottom: 1.5rem;
     padding: 1rem 1.25rem;
     border: 1px solid var(--color-border);
-    border-radius: 8px;
+    border-radius: 14px;
+    border-color: transparent;
+    background: var(--color-bg);
+    box-shadow: var(--shadow-ground);
   }
 
   .review-body {
@@ -1521,13 +1384,6 @@
   }
 
   @media (--shell-mobile) {
-    /* The bottom bar owns navigation down here, so the header keeps only what
-       the bar can't carry: where you are in the deck, and the settings for it.
-       Those two take the full width rather than huddling on one side. */
-    .header-nav {
-      display: none;
-    }
-
     .header-actions {
       flex: 1;
     }
@@ -1563,30 +1419,14 @@
     z-index: 1;
     display: flex;
     flex-direction: column;
-    padding-top: clamp(0.5rem, 3vh, 1.5rem);
-    padding-inline: 1rem;
-    margin-inline: -1rem;
+    min-height: 21rem;
+    box-sizing: border-box;
+    padding: 1.75rem 1.75rem 0.375rem;
+    border-radius: 14px;
     background: var(--color-bg);
+    box-shadow: var(--shadow-ground);
     touch-action: pan-y;
     will-change: transform;
-  }
-
-  /* Flat by default, like the rest of the app — and a real object the moment it
-     moves. This is the one state where the passage is genuinely floating over
-     the page, which is what a shadow is for. */
-  .deck-card.lifted {
-    border-radius: 12px;
-    box-shadow:
-      0 1px 2px rgb(0 0 0 / 8%),
-      0 18px 40px -14px rgb(0 0 0 / 28%);
-  }
-
-  @media (prefers-color-scheme: dark) {
-    .deck-card.lifted {
-      box-shadow:
-        0 1px 2px rgb(0 0 0 / 30%),
-        0 18px 40px -12px rgb(0 0 0 / 60%);
-    }
   }
 
   /* The card now stacks (it has to, to sit over the one behind it), which puts
@@ -1998,30 +1838,11 @@
     margin: 0 auto;
     padding: 0.5rem 0 0;
   }
-
-  :global(html.new-design) {
-    .deck-card {
-      min-height: 21rem;
-      box-sizing: border-box;
-      margin-inline: 0;
-      padding: 1.75rem 1.75rem 0.375rem;
-      border-radius: 14px;
-      box-shadow: var(--shadow-ground);
-    }
-
-    .words {
-      display: flex;
-      flex: 1;
-      flex-direction: column;
-      justify-content: center;
-    }
-
-    .settings-panel {
-      border-color: transparent;
-      border-radius: 14px;
-      background: var(--color-bg);
-      box-shadow: var(--shadow-ground);
-    }
+  .words {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    justify-content: center;
   }
 
   @media (--shell-mobile) {
@@ -2034,7 +1855,7 @@
       justify-content: center;
     }
 
-    :global(html.new-design) .deck-card {
+    .deck-card {
       min-height: 24rem;
       padding-inline: 1.375rem;
     }

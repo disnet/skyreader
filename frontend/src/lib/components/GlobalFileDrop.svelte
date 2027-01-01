@@ -6,7 +6,7 @@
   import { goto } from '$app/navigation';
   import { auth } from '$lib/stores/auth.svelte';
   import { savesStore } from '$lib/stores/saves.svelte';
-  import { sidebarStore } from '$lib/stores/sidebar.svelte';
+  import { dialogsStore } from '$lib/stores/dialogs.svelte';
   import { toastStore } from '$lib/stores/toast.svelte';
   import { FileUploadError, ScopeUpgradeError } from '$lib/services/api';
   import { permissionToast } from '$lib/services/permissions';
@@ -78,7 +78,7 @@
     try {
       const saved = await savesStore.uploadFile(file, checked.kind);
       toastStore.update(id, 'success', 'Saved');
-      sidebarStore.closeAddModal();
+      dialogsStore.closeAddModal();
       await goto(SAVED_PATH);
       savesStore.pendingOpenKey = saved.uri || saved.rkey;
     } catch (err) {
@@ -107,7 +107,7 @@
 />
 
 <!-- The Add dialog draws its own target while it's open. -->
-{#if dragging && sidebarStore.addModalView !== 'file'}
+{#if dragging && dialogsStore.addModalView !== 'file'}
   <div class="drop-overlay" aria-hidden="true">
     <div class="drop-card">
       {#if canUpload}

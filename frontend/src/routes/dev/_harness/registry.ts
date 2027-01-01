@@ -61,13 +61,6 @@ export const harnesses: HarnessEntry[] = [
     ],
   },
   {
-    slug: 'sidebar',
-    title: 'Sidebar',
-    description:
-      'Sidebar chrome: collapsible nav sections, view/channel rows, the right-click context menu, and the resize handle.',
-    components: ['NavSection', 'ViewItem', 'ContextMenu', 'ResizeHandle'],
-  },
-  {
     slug: 'reader',
     title: 'Mobile bottom chrome',
     description:
