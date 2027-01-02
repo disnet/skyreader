@@ -51,7 +51,8 @@ final class UpkeepTests: XCTestCase {
     XCTAssertEqual(model.library.inbox.map(\.rkey), ["c"])
     XCTAssertEqual(model.desk.pieces, ["c"])
     await model.sync()
-    XCTAssertEqual(server.batches.map(\.count), [2])
+    // With the two that were pinned.
+    XCTAssertEqual(server.batches.map(\.count), [4])
     XCTAssertTrue(server.save("b")!.isArchived)
     model.perform(.archive(save: "", false), toAll: ["a", "b"])
     model.perform(.delete(save: ""), toAll: ["b", "c"])

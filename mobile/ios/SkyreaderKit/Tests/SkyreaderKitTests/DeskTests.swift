@@ -69,9 +69,25 @@ final class DeskTests: XCTestCase {
     // Taken out of the Library elsewhere.
     desk.take("k")
     desk.lay("g")
-    desk.settle(
-      isArchived: { $0 != "g" ? false : nil }, saved: { _ in nil }, isComing: { _ in false })
+    XCTAssertEqual(desk.settle(pinned: ["z"], isArchived: { $0 != "g" ? false : nil }), [])
     XCTAssertEqual(lie(desk), ["z"])
+  }
+
+  func testOnlyWhatMovedGetsANewPlace() {
+    func places(_ pieces: (String, Double?)...) -> [Double] {
+      Desk.places(for: pieces.map { .init(rkey: $0.0, place: $0.1) })
+    }
+    XCTAssertEqual(places(), [])
+    XCTAssertEqual(places(("a", nil), ("b", nil)), [0, 1])
+    XCTAssertEqual(places(("a", 1), ("b", 2), ("c", 3)), [1, 2, 3])
+    XCTAssertEqual(places(("n", nil), ("a", 1)), [0, 1], "first")
+    XCTAssertEqual(places(("m", nil), ("n", nil), ("a", 1)), [-1, 0, 1])
+    XCTAssertEqual(places(("a", 1), ("n", nil)), [1, 2], "last")
+    XCTAssertEqual(places(("a", 1), ("m", nil), ("n", nil), ("b", 4)), [1, 2, 3, 4])
+    XCTAssertEqual(places(("a", 1), ("c", 3), ("b", 2)), [1, 3, 4], "one of them moved")
+    XCTAssertEqual(places(("c", 3), ("a", 1), ("b", 2)), [0, 1, 2], "the other two stay")
+    XCTAssertEqual(places(("a", 1), ("b", 1)), [1, 1], "two alike stand by rkey")
+    XCTAssertEqual(places(("a", 1), ("n", nil), ("b", 1)), [0, 1, 2], "no room between them")
   }
 
   func testGoingOnKeepsOneUnlessItWasUnpinned() {
@@ -136,5 +152,135 @@ final class DeskTests: XCTestCase {
     server.remove("a")
     await again.sync()
     XCTAssertEqual(again.desk.pieces, ["b"])
+  }
+
+  // MARK: On the reader's other devices
+
+  private let server = FakeServer()
+
+  /// A phone, or as good as: the web app goes by the same rules.
+  private func device(_ store: LibraryStore? = nil) async throws -> LibraryModel {
+    let client = SkyreaderClient(
+      baseURL: URL(string: "https://api.test")!, sessionID: "s", transport: server, wait: { _ in })
+    let model = LibraryModel(client: client, store: try store ?? LibraryStore(path: nil))
+    try await model.load()
+    return model
+  }
+
+  /// With `a` to `e` in the library.
+  private func twoDevices() async throws -> (LibraryModel, LibraryModel) {
+    server.set(.sample("a"), .sample("b"), .sample("c"), .sample("d"), .sample("e"))
+    let (one, other) = (try await device(), try await device())
+    await one.sync()
+    await other.sync()
+    return (one, other)
+  }
+
+  func testWhatIsPinnedIsOnAllDevices() async throws {
+    let (phone, other) = try await twoDevices()
+    for rkey in ["a", "b", "c"] { phone.changeDesk { $0.put(rkey) } }
+    phone.changeDesk { $0.lay("d", after: "a") }
+    await phone.sync()
+    other.changeDesk { $0.lay("e") }
+    await other.sync()
+    XCTAssertEqual(lie(phone.desk), ["a", "~d", "b", "c"])
+    XCTAssertEqual(lie(other.desk), ["~e", "a", "b", "c"], "the loose ones are their own")
+
+    // Moved, offline too: only that one is sent.
+    server.isOffline = true
+    other.changeDesk { $0.put("c", after: "a") }
+    await other.sync()
+    server.isOffline = false
+    let sent = server.batches.count
+    await other.sync()
+    XCTAssertEqual(server.batches.dropFirst(sent).flatMap { $0 }.map(\.change).count, 1)
+    await phone.sync()
+    XCTAssertEqual(lie(phone.desk), ["a", "~d", "c", "b"])
+
+    // Unpinned here, and pinned there while it lies loose here.
+    phone.changeDesk { $0.loosen("b") }
+    await phone.sync()
+    await other.sync()
+    XCTAssertEqual(lie(phone.desk), ["a", "c", "~b"])
+    XCTAssertEqual(lie(other.desk), ["~e", "a", "c"])
+    other.changeDesk { $0.put("b", at: 0) }
+    await other.sync()
+    await phone.sync()
+    XCTAssertEqual(lie(phone.desk), ["b", "a", "c"])
+    XCTAssertEqual(lie(other.desk), ["b", "~e", "a", "c"])
+
+    // Done takes it off everywhere, and undoing that puts it back.
+    phone.perform(.archive(save: "a", true))
+    await phone.sync()
+    await other.sync()
+    XCTAssertEqual(lie(other.desk), ["b", "~e", "c"])
+    phone.perform(.archive(save: "a", false))
+    phone.changeDesk { $0.putBack("a", at: 1, loose: false) }
+    await phone.sync()
+    await other.sync()
+    XCTAssertEqual(lie(phone.desk), ["b", "a", "c"])
+    XCTAssertEqual(other.desk.pieces.filter { $0 != "e" }, ["b", "a", "c"])
+    XCTAssertEqual(phone.unsentCount, 0)
+  }
+
+  func testOnePinnedFromTheArchiveStaysElsewhereToo() async throws {
+    let (phone, other) = try await twoDevices()
+    phone.perform(.archive(save: "a", true))
+    phone.changeDesk { $0.put("a") }
+    await phone.sync()
+    await other.sync()
+    XCTAssertEqual(lie(other.desk), ["a"])
+    other.changeDesk { $0.loosen("a") }
+    await other.sync()
+    await phone.sync()
+    XCTAssertEqual(lie(other.desk), ["~a"])
+    XCTAssertEqual(lie(phone.desk), [])
+  }
+
+  func testTheOpenOneStaysWhenItIsTakenOffElsewhere() async throws {
+    let (phone, other) = try await twoDevices()
+    phone.changeDesk {
+      $0.put("a")
+      $0.put("b")
+      $0.lay("c")
+    }
+    phone.openPiece = "a"
+    await phone.sync()
+    await other.sync()
+    other.changeDesk { $0.take("a") }
+    other.changeDesk { $0.take("b") }
+    await other.sync()
+    await phone.sync()
+    XCTAssertEqual(lie(phone.desk), ["~a"])
+    phone.changeDesk { $0.goOn(from: "a") }
+    XCTAssertEqual(lie(phone.desk), ["~a"], "going on doesn't pin it again")
+    phone.changeDesk { $0.lay("d") }
+    XCTAssertEqual(lie(phone.desk), ["~d"])
+    await phone.sync()
+    await other.sync()
+    XCTAssertEqual(lie(other.desk), [])
+  }
+
+  func testTwoDesksArePutTogetherTheFirstTime() async throws {
+    let (_, other) = try await twoDevices()
+    for rkey in ["a", "b", "c"] { other.changeDesk { $0.put(rkey) } }
+    other.changeDesk { $0.take("c") }
+    await other.sync()
+
+    // From before they were kept together.
+    let store = try LibraryStore(path: nil)
+    let old = #"{"pieces": ["d", "c", "e", "b"], "loose": "d", "staying": [], "awaited": []}"#
+    try store.keep(try JSONDecoder().decode(Desk.self, from: Data(old.utf8)))
+    let phone = try await device(store)
+    XCTAssertEqual(lie(phone.desk), ["~d", "c", "e", "b"])
+    await phone.sync()
+    // What it has of its own is sent then.
+    await phone.sync()
+    XCTAssertEqual(lie(phone.desk), ["~d", "a", "b", "e"], "the other took one off since")
+    await other.sync()
+    XCTAssertEqual(lie(other.desk), ["a", "b", "e"])
+    let again = try await device(store)
+    XCTAssertEqual(lie(again.desk), ["~d", "a", "b", "e"])
+    XCTAssertEqual(again.unsentCount, 0)
   }
 }

@@ -1,8 +1,8 @@
 import Foundation
 
-/// What a reader has open, to go between. Kept on the phone alone, by the web app's rules
-/// (`frontend/src/lib/utils/desk.ts`): what's opened lies there loose, and the next takes its
-/// place, unless it was kept.
+/// What a reader has open, to go between, by the web app's rules (`frontend/src/lib/utils/desk.ts`):
+/// what's opened lies there loose, and the next takes its place, unless it was kept. Those kept are
+/// on all the reader's devices (`Save.deskPlace`), and the loose one on this phone alone.
 public struct Desk: Codable, Equatable, Sendable {
   /// Their rkeys, from left to right.
   public private(set) var pieces: [String] = []
@@ -16,8 +16,14 @@ public struct Desk: Codable, Equatable, Sendable {
   private var staying: Set<String> = []
   /// Links to go on it once their pages have been saved, as they're in the text.
   public private(set) var awaited: [String] = []
+  /// It has been put together with the one on the reader's other devices. Nil from before there
+  /// was one there.
+  private(set) var isJoined: Bool?
 
   public init() {}
+
+  /// Those that stay, from left to right.
+  var kept: [String] { pieces.filter { $0 != loose } }
 
   /// The open save among them. It comes first while it isn't there.
   public func around(_ open: String) -> [String] {
@@ -88,15 +94,37 @@ public struct Desk: Codable, Equatable, Sendable {
     if !awaited.contains(link) { awaited.append(link) }
   }
 
-  /// Takes in what became of the saves on it, and the pages to come.
+  /// Lays it as the reader's devices have it: `pinned`, in order, are those kept on them all.
+  /// One taken off elsewhere goes, unless it's the one they have `open`: that's loose then, and
+  /// going on from it doesn't pin it again. So do those that are gone, and a loose one that was
+  /// archived. Answers, the first time, with those only this phone has.
   mutating func settle(
-    isArchived: (String) -> Bool?, saved: (String) -> String?, isComing: (String) -> Bool
-  ) {
+    pinned: [String], open: String? = nil, isArchived: (String) -> Bool?
+  ) -> [String] {
+    let shared = Set(pinned)
+    staying.formUnion(pinned.filter { isArchived($0) == true })
     pieces.removeAll { rkey in
+      guard !shared.contains(rkey) else { return false }
       guard let isArchived = isArchived(rkey) else { return true }
       return isArchived && !staying.contains(rkey)
     }
-    if let loose, !pieces.contains(loose) { self.loose = nil }
+    if let loose, shared.contains(loose) || !pieces.contains(loose) { self.loose = nil }
+    var own = kept.filter { !shared.contains($0) }
+    if isJoined == true {
+      if let open, own.contains(open) { loosen(open) }
+      own = []
+    }
+    isJoined = true
+    // The loose one stays beside what it was beside.
+    let other = pieces.prefix { $0 != loose }.last(where: shared.contains)
+    pieces = pinned
+    if let loose { pieces.insert(loose, at: other.flatMap(pieces.firstIndex).map { $0 + 1 } ?? 0) }
+    staying.formIntersection(pieces + own)
+    return own
+  }
+
+  /// Puts the links' pages on it that have been saved by now.
+  mutating func receive(saved: (String) -> String?, isComing: (String) -> Bool) {
     for link in awaited {
       if let rkey = saved(link) {
         awaited.removeAll { $0 == link }
@@ -105,6 +133,69 @@ public struct Desk: Codable, Equatable, Sendable {
         awaited.removeAll { $0 == link }
       }
     }
+  }
+
+  /// A piece and its place (`Save.deskPlace`), if it has one. Two at the same place stand by
+  /// rkey, on every device.
+  struct Placed {
+    var rkey: String
+    var place: Double?
+
+    func isBefore(_ other: Placed) -> Bool {
+      (place ?? 0, rkey) < (other.place ?? 0, other.rkey)
+    }
+  }
+
+  /// The places that put `pieces` in the order they're given in: the ones they have, but for as
+  /// few as possible, which go between those around them. The web app's `deskPlaces`.
+  static func places(for pieces: [Placed]) -> [Double] {
+    // The longest run already in order stays. For each piece, the longest that ends with it.
+    var runs: [(length: Int, before: Int?)] = []
+    var last: Int?
+    for (index, piece) in pieces.enumerated() {
+      var run: (length: Int, before: Int?) = (piece.place == nil ? 0 : 1, nil)
+      if piece.place != nil {
+        for earlier in 0..<index
+        where pieces[earlier].place != nil && pieces[earlier].isBefore(piece)
+          && runs[earlier].length >= run.length
+        {
+          run = (runs[earlier].length + 1, earlier)
+        }
+        if last.map({ run.length > runs[$0].length }) ?? true { last = index }
+      }
+      runs.append(run)
+    }
+    var places: [Double?] = pieces.map { _ in nil }
+    while let index = last {
+      places[index] = pieces[index].place
+      last = runs[index].before
+    }
+
+    var start = 0
+    while start < places.count {
+      guard places[start] == nil else {
+        start += 1
+        continue
+      }
+      let end = places[start...].firstIndex { $0 != nil } ?? places.count
+      let left = start > 0 ? places[start - 1] : nil
+      let right = end < places.count ? places[end] : nil
+      let count = Double(end - start)
+      var step = 1.0
+      if let left, let right { step = (right - left) / (count + 1) }
+      var place = left ?? right.map { $0 - count - 1 } ?? -1
+      for index in start..<end {
+        let next = place + step
+        // No room left between two: start the count afresh.
+        if next <= place || right.map({ next >= $0 }) == true {
+          return pieces.indices.map(Double.init)
+        }
+        places[index] = next
+        place = next
+      }
+      start = end
+    }
+    return places.compactMap { $0 }
   }
 }
 
@@ -118,6 +209,7 @@ extension LibraryModel {
     var desk = desk
     change(&desk)
     desk.keepArchived { library.saves[$0]?.isArchived == true && !self.desk.pieces.contains($0) }
+    if desk.isJoined == true { share(desk, was: self.desk) }
     keep(desk)
   }
 
@@ -131,12 +223,42 @@ extension LibraryModel {
     return true
   }
 
+  /// Takes in what the reader's other devices did, once the whole library is here.
   func settleDesk() {
     var desk = desk
-    desk.settle(
-      isArchived: { library.saves[$0]?.isArchived }, saved: { save(of: $0)?.rkey },
-      isComing: isWaiting)
+    let pinned = library.saves.values.filter { $0.deskPlace != nil }
+      .map { Desk.Placed(rkey: $0.rkey, place: $0.deskPlace) }
+      .sorted { $0.isBefore($1) }.map(\.rkey)
+    let own = desk.settle(
+      pinned: pinned, open: openPiece, isArchived: { library.saves[$0]?.isArchived })
+    var joined = desk
+    for rkey in own { joined.put(rkey) }
+    // As if long ago, so that whatever was done on the others wins.
+    share(joined, was: desk, at: 1)
+    desk = joined
+    desk.receive(saved: { save(of: $0)?.rkey }, isComing: isWaiting)
+    share(desk, was: joined)
     keep(desk)
+  }
+
+  /// Tells the reader's other devices what was pinned, moved and taken off. Only the pieces that
+  /// moved get a new place.
+  private func share(_ desk: Desk, was: Desk, at time: Milliseconds? = nil) {
+    let before = was.kept
+    let now = desk.kept
+    guard before != now else { return }
+    let off = before.filter { !now.contains($0) && library.saves[$0]?.deskPlace != nil }
+    let pieces = now.compactMap { rkey -> Desk.Placed? in
+      guard let save = library.saves[rkey] else { return nil }
+      // Taken off elsewhere, which the Desk here hasn't heard of yet.
+      if save.deskPlace == nil, before.contains(rkey) { return nil }
+      return Desk.Placed(rkey: rkey, place: save.deskPlace)
+    }
+    let changes =
+      off.map { Change.desk(save: $0, place: nil) }
+      + zip(pieces, Desk.places(for: pieces)).filter { $0.place != $1 }
+      .map { .desk(save: $0.rkey, place: $1) }
+    if !changes.isEmpty { enact(changes, at: time) }
   }
 
   private func keep(_ desk: Desk) {

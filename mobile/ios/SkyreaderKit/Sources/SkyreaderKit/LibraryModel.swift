@@ -35,6 +35,8 @@ public final class LibraryModel {
   /// Files the server had trouble with, to be tried again when the app is next opened.
   @ObservationIgnored var heldFiles: Set<String> = []
   public internal(set) var desk = Desk()
+  /// The save the reader has open, which stays so when it's taken off the Desk on another device.
+  @ObservationIgnored public var openPiece: String?
   /// The copy on the phone has been read, so an empty library is one.
   public private(set) var isLoaded = false
   public private(set) var isSyncing = false
@@ -105,6 +107,7 @@ public final class LibraryModel {
     notePostsComing()
     hasSynced = kept.isWhole
     isLoaded = true
+    if hasSynced { settleDesk() }
   }
 
   /// The saves whose texts, and pictures, are kept ready.
@@ -118,8 +121,11 @@ public final class LibraryModel {
   public func perform(_ changes: [Change]) -> Int { changes.count - enact(changes).count }
 
   /// Answers with what it came to. `isHeld` keeps it from the server for now (`held`).
-  func enact(_ changes: [Change], isHeld: Bool = false) -> [Action] {
-    let now = Date().milliseconds
+  @discardableResult
+  func enact(
+    _ changes: [Change], isHeld: Bool = false, at time: Milliseconds? = nil
+  ) -> [Action] {
+    let now = time ?? Date().milliseconds
     // Never before what it changes, though another device's clock, or the server's, is ahead.
     let actions = library.apply(changes) { max(now, $0) }
     guard !actions.isEmpty else { return [] }
@@ -440,7 +446,6 @@ public final class LibraryModel {
       show()
     }
     hasSynced = true
-    settleDesk()
     try store.dropOrphans()
     textVersions = textVersions.filter { kept.library.saves[$0.key] != nil }
     if !answered.isEmpty {
@@ -448,6 +453,7 @@ public final class LibraryModel {
       kept.queue.removeAll { answered.contains($0.action.id) }
       show()
     }
+    settleDesk()
     // Only here: a library that came in part would lose the rest's.
     try store.dropPictures(notIn: Set(toRead.map(\.rkey)).union(heldDeletes))
   }
