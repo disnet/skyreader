@@ -165,7 +165,7 @@ Pin something on your laptop and it's on your phone's Desk too, in the same plac
 
 - **Only what's pinned is shared.** The piece that isn't pinned yet, and which ones you've minimized, are each device's own.
 - **If each device already had its own Desk**, they're put together the first time, with this device's own pieces at the end.
-- **Your Desk is private.** Saving is too, unless you've [made your saves public](/guide/saving-and-highlights/#who-can-see-your-saves). Then pressing **Pin** on a post you haven't saved makes that save public, and Skyreader tells you. Going on from one article to another never does: the one you left isn't saved, and stays on that device's Desk only.
+- **Your Desk is private.** Saving is too, unless you've [made your saves public](/guide/saving-and-highlights/#who-can-see-your-saves). Then pressing **Pin** on a post you haven't saved makes that save public, and Skyreader tells you. Going on from one to another, minimizing it or moving it never does: a post pinned that way isn't saved, and stays on that device's Desk only.
 
 #### The Desk on a phone
 

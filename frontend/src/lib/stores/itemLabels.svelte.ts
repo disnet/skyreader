@@ -712,11 +712,12 @@ function createItemLabelsStore() {
     const isFull = !managedLabelsCursorHasValue;
     // Confirmed while this is in flight, a change may be missing from the answer.
     const sentBefore = [...(await syncQueue.pendingHighlightChanges()), ...sendingHighlights];
-    const deskBefore = await unsentDesk();
+    const askedAt = Date.now();
+    const deskBefore = await unsentDesk(askedAt);
     const { labels: fetched, nextSince } = await api.getAllLabels(
       isFull ? { labels } : { since: managedLabelsCursor, labels }
     );
-    const ownDesk = new Map([...deskBefore, ...(await unsentDesk())]);
+    const ownDesk = new Map([...deskBefore, ...(await unsentDesk(askedAt))]);
 
     // Walk the fetched rows: apply tombstones as removals and group live rows by
     // type. (A full snapshot never contains tombstones — the backend filters
@@ -1528,13 +1529,21 @@ function createItemLabelsStore() {
   let deskReady = $state(false);
   const onPulledFns: (() => void)[] = [];
 
-  // The last change to each key that's still on its way, and when it was made.
-  const sendingDesk = new Map<string, number>();
+  // The last change to each key made in this tab: when the reader made it, and when the
+  // server (or the queue) had it, null while it's on its way.
+  const deskChanges = new Map<string, { at: number; done: number | null }>();
+  let lastDeskChange = 0;
+  let deskQueued = Promise.resolve();
   let deskWrites = Promise.resolve();
 
-  /** When the reader last changed what the server hasn't confirmed, by key. */
-  async function unsentDesk(): Promise<Map<string, number>> {
-    return new Map([...(await syncQueue.pendingDesk()), ...sendingDesk]);
+  /**
+   * When the reader last changed what an answer asked for at `since` may not know of, by key.
+   */
+  async function unsentDesk(since: number): Promise<Map<string, number>> {
+    const changes = await syncQueue.pendingDesk();
+    for (const [key, { at, done }] of deskChanges)
+      if (done === null || done >= since) changes.set(key, at);
+    return changes;
   }
 
   const labelSetAt = (raw: LabelRowDTO) => raw.clientUpdatedAt ?? raw.updatedAt * 1000;
@@ -1551,9 +1560,10 @@ function createItemLabelsStore() {
     };
   }
 
-  /** Every `desk` label here. */
+  /** Every `desk` label here. Tracks what's done with too, which decides what they mean. */
   function deskLabels(): { itemKey: string; place: number; updatedAt: number }[] {
     labelSignals.track('desk');
+    labelSignals.track('archived');
     return [...labelMap.values()]
       .filter((lbl) => lbl.label === 'desk')
       .map((lbl) => ({
@@ -1585,51 +1595,34 @@ function createItemLabelsStore() {
 
   /** Pin what's filed under `itemKey` at `place`, or take it off (null), on every device. */
   function setDeskPlace(itemKey: string, place: number | null) {
-    const now = Date.now();
-    void noteDeskPlace(itemKey, place, now).catch((e) =>
+    // Later than what it changes, whatever this device's clock says, and no two alike.
+    const known = getLabel(itemKey, 'desk')?.updatedAt ?? 0;
+    const at = (lastDeskChange = Math.max(Date.now(), lastDeskChange + 1, known + 1));
+    void noteDeskPlace(itemKey, place, at).catch((e) =>
       console.error('Failed to save the Desk locally:', e)
     );
-    sendingDesk.set(itemKey, now);
+    const change: { at: number; done: number | null } = { at, done: null };
+    deskChanges.set(itemKey, change);
+    const queued = (deskQueued = deskQueued
+      .then(() => syncQueue.queueDesk(itemKey, place, at))
+      .catch((e) => console.error('Failed to queue a Desk change:', e)));
     // One after another, so a pin and its removal a moment later arrive in order.
     deskWrites = deskWrites.then(async () => {
+      await queued;
       // Changed again since: that change says it all.
-      const overtaken = () => sendingDesk.get(itemKey) !== now;
-      if (overtaken()) return;
-      try {
-        await sendDeskPlace(itemKey, place, now, overtaken);
-      } catch (e) {
-        console.error('Failed to queue a Desk change:', e);
+      if (deskChanges.get(itemKey) !== change) return;
+      if (canReachBackend()) {
+        try {
+          const label = { itemKey, itemType: 'saved' as const, label: 'desk', updatedAt: at };
+          if (place === null) await api.deleteLabel(itemKey, 'desk', at);
+          else await api.addLabel({ ...label, props: { place } });
+          await syncQueue.clearDesk(itemKey, at);
+        } catch (e) {
+          console.error('Failed to sync the Desk; it stays in the queue:', e);
+        }
       }
-      if (!overtaken()) sendingDesk.delete(itemKey);
+      change.done = Date.now();
     });
-  }
-
-  async function sendDeskPlace(
-    itemKey: string,
-    place: number | null,
-    updatedAt: number,
-    overtaken: () => boolean
-  ) {
-    const label = { itemKey, itemType: 'saved' as const, label: 'desk' };
-    const props = place === null ? {} : { place };
-    if (canReachBackend()) {
-      try {
-        if (place === null) await api.deleteLabel(itemKey, 'desk', updatedAt);
-        else await api.addLabel({ ...label, props, updatedAt });
-        return;
-      } catch (e) {
-        console.error('Failed to sync the Desk, queueing for retry:', e);
-        if (overtaken()) return;
-      }
-    }
-    const key = `${itemKey}\0desk`;
-    // The queue drops a create its delete catches up with, but this may be a move of one
-    // the server has.
-    if (place === null) await syncQueue.cancelPending('label', key);
-    await syncQueue.enqueue(place === null ? 'delete' : 'create', 'label', key, {
-      ...label,
-      props,
-    } satisfies LabelPayload);
   }
 
   /** What another tab did and has sent: only this one's memory needs it. */
@@ -1654,10 +1647,18 @@ function createItemLabelsStore() {
   /**
    * This device's first look at the Desk the others share: adds `own`, what's pinned
    * here, after what's there, each as if done at its `at`, long ago, so that one taken
-   * off elsewhere stays off. True once the labels here are the server's.
+   * off elsewhere stays off. True once the labels here are the server's. In line with
+   * other changes: one made meanwhile is sent after.
    */
-  async function joinDesk(own: readonly { itemKey: string; at: number }[]): Promise<boolean> {
+  function joinDesk(own: () => { itemKey: string; at: number }[]): Promise<boolean> {
+    const joined = deskWrites.then(() => fetchAndJoinDesk(own));
+    deskWrites = joined.then(() => {});
+    return joined;
+  }
+
+  async function fetchAndJoinDesk(own: () => { itemKey: string; at: number }[]): Promise<boolean> {
     if (deskReady || !canReachBackend()) return false;
+    const askedAt = Date.now();
     const fetchAll = async () =>
       (await api.getAllLabels({ labels: ['desk'] })).labels.flatMap((raw) => {
         const lbl = raw.label === 'desk' && deskLabelFrom(raw);
@@ -1667,7 +1668,7 @@ function createItemLabelsStore() {
       let there = await fetchAll();
       const has = new Set(there.map((lbl) => lbl.itemKey));
       const last = Math.max(-1, ...there.map((lbl) => lbl.props.place as number));
-      const add = own.filter((o) => !has.has(o.itemKey));
+      const add = own().filter((o) => !has.has(o.itemKey));
       if (add.length > 0) {
         await api.bulkAddLabels(
           add.map(({ itemKey, at }, i) => ({
@@ -1680,7 +1681,7 @@ function createItemLabelsStore() {
         );
         there = await fetchAll();
       }
-      const unsent = await unsentDesk();
+      const unsent = await unsentDesk(askedAt);
       there = there.filter((lbl) => !unsent.has(lbl.itemKey));
       const now = new Set([...there.map((lbl) => lbl.itemKey), ...unsent.keys()]);
       const gone = deskLabels().filter((lbl) => !now.has(lbl.itemKey));

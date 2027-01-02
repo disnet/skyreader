@@ -183,6 +183,9 @@ function isBulkSavedDelete(entry: SyncQueueEntry): boolean {
 class SyncQueue {
   private processing = false;
   private rerunRequested = false;
+  /** A queued save has reached the server, which filed it under `uri`. */
+  onSaveSent: ((rkey: string, uri: string) => void) | null = null;
+
   private onPendingCountChange: ((count: number) => void) | null = null;
 
   setOnPendingCountChange(callback: (count: number) => void) {
@@ -982,6 +985,7 @@ class SyncQueue {
         // The server has it now: without a uri the row reads as never sent, and
         // would outlive a delete on another device (saves store's load()).
         await db.saved.update(payload.rkey, { uri: created.uri }).catch(() => {});
+        this.onSaveSent?.(payload.rkey, created.uri);
         // The save landed, so this entry is done whatever the edit does: a
         // failed edit mustn't replay the create, so it waits as an update of
         // its own (keyed by rkey, apart from this create's entry). The server
@@ -1185,6 +1189,40 @@ class SyncQueue {
         .filter((e) => e.key.endsWith('\0hidden') && e.status !== 'held' && e.status !== 'failed')
         .map((e) => [e.key.slice(0, -'\0hidden'.length), e.operation !== 'delete'])
     );
+  }
+
+  /**
+   * Queue a change to the Desk as made `at`, in place of an earlier one to the same
+   * piece. Before it's sent, so closing the tab can't lose it.
+   */
+  async queueDesk(itemKey: string, place: number | null, at: number): Promise<void> {
+    const key = `${itemKey}\0desk`;
+    const payload: LabelPayload = {
+      ...{ itemKey, itemType: 'saved', label: 'desk' },
+      props: place === null ? {} : { place },
+    };
+    await db.transaction('rw', db.syncQueue, async () => {
+      const earlier = await this.liveEntry('label', key);
+      if (earlier) await db.syncQueue.delete(earlier.id!);
+      await db.syncQueue.add({
+        operation: place === null ? 'delete' : 'create',
+        collection: 'label',
+        key,
+        payload: JSON.stringify(payload),
+        timestamp: at,
+        retryCount: 0,
+        status: 'pending',
+      });
+    });
+    await this.notifyPendingCount();
+  }
+
+  /** The server has the change made `at`. */
+  async clearDesk(itemKey: string, at: number): Promise<void> {
+    const entry = await this.liveEntry('label', `${itemKey}\0desk`);
+    if (entry?.timestamp !== at) return;
+    await db.syncQueue.delete(entry.id!);
+    await this.notifyPendingCount();
   }
 
   /** Changes to the Desk the server hasn't heard of: when each was queued, by item key. */

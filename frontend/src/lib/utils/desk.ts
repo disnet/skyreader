@@ -187,9 +187,12 @@ export function noteOpened(state: DeskState, entry: DeskEntry): DeskState {
 
 /** `next` with each piece's pin as it was: rows are made anew when a piece is opened or moved. */
 export function carryPins(next: DeskEntry[], before: readonly DeskEntry[]): DeskEntry[] {
+  const theirs = new Set(next.flatMap((e) => (e.pin ? [e.pin.key] : [])));
   return next.map((e) => {
     if (e.pin) return e;
-    const pin = before.find((b) => b.pin && samePiece(b, e))?.pin;
+    // Another save of the same page is the same piece too: its pin is its own.
+    const were = before.filter((b) => b.pin && !theirs.has(b.pin.key) && samePiece(b, e));
+    const pin = (were.find((b) => b.key === e.key) ?? were[0])?.pin;
     return pin ? { ...e, pin } : e;
   });
 }
@@ -244,6 +247,8 @@ export function byPlace(
 
 /** A piece on the reader's Desk, as their devices agree on it. */
 export interface DeskPin {
+  /** Its save. */
+  id: string;
   key: string;
   place: number;
   /** Done with since it was pinned: it isn't put here, though one here stays until it's tidied. */
@@ -257,28 +262,33 @@ export interface DeskPin {
 /**
  * The Desk with what the reader's other devices did: `pins`, in order, are what's pinned.
  * One taken off elsewhere goes, unless it's the piece `open` in the reader: that one is
- * loose. The loose piece, and those only this device has, stay beside what they were beside.
+ * loose, and going on from it doesn't pin it again. The loose piece, and those only this
+ * device has, stay beside what they were beside. `saveOf` names the save behind a row.
  */
-export function takePins(state: DeskState, pins: readonly DeskPin[], open?: string): DeskState {
+export function takePins(
+  state: DeskState,
+  pins: readonly DeskPin[],
+  saveOf: (entry: DeskEntry) => string | undefined,
+  open?: string
+): DeskState {
+  const saves = new Map(state.entries.map((e) => [e, saveOf(e)]));
   const pinned: DeskEntry[] = [];
-  const taken = new Set<DeskEntry>();
-  for (const { key, place, done, fromArchive, entry } of pins) {
-    const made = entry?.();
+  const taken = new Map<DeskEntry, DeskEntry>();
+  for (const { id, key, place, done, fromArchive, entry } of pins) {
     const here = state.entries.find(
-      (e) =>
-        !taken.has(e) && (e.pin?.key === key || e.key === key || (!!made && samePiece(e, made)))
+      (e) => !taken.has(e) && (saves.get(e) === id || e.pin?.key === key)
     );
     if (done && (!here || here.loose)) continue;
-    const row = here ?? made;
+    const row = here ?? entry?.();
     if (!row) continue;
-    if (here) taken.add(here);
     const wanted = done || fromArchive === undefined ? row.fromArchive : fromArchive || undefined;
     const same = here?.pin?.key === key && here.pin.place === place && !here.loose;
-    pinned.push(
+    const lies =
       same && here.fromArchive === wanted
         ? here
-        : { ...asKept(row), pin: { key, place }, fromArchive: wanted }
-    );
+        : { ...asKept(row), pin: { key, place }, fromArchive: wanted };
+    pinned.push(lies);
+    if (here) taken.set(here, lies);
   }
 
   const entries = [...pinned];
@@ -287,13 +297,13 @@ export function takePins(state: DeskState, pins: readonly DeskPin[], open?: stri
   for (const e of state.entries) {
     let row = e;
     if (taken.has(e)) {
-      beside = pinned.find((p) => samePiece(p, e));
+      beside = taken.get(e);
       continue;
     }
     if (e.pin) {
       if (!open || !pieceKeys(e).includes(open)) continue;
       const { pin: _, ...rest } = e;
-      row = opened = { ...rest, loose: true };
+      row = opened = { ...rest, loose: true, unpinned: true };
     }
     entries.splice(beside ? entries.indexOf(beside) + 1 : 0, 0, row);
     beside = row;

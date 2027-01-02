@@ -33,6 +33,7 @@ import {
 import { auth } from './auth.svelte';
 import { itemLabelsStore } from './itemLabels.svelte';
 import { savesStore } from './saves.svelte';
+import { syncStore } from './sync.svelte';
 import { toastStore } from './toast.svelte';
 
 /**
@@ -132,6 +133,12 @@ function doneAt(save: SavedItem): number | null {
   return times.length ? Math.max(...times) : null;
 }
 
+/**
+ * The server dates a save's being done with by when it heard, which is a little later
+ * than the reader did it.
+ */
+const HEARD_MS = 60_000;
+
 /** When this device's own pins were made, as far as the others go: whatever they did wins. */
 const LONG_AGO = 1;
 
@@ -188,7 +195,7 @@ function createDeskStore() {
     if (entries.length < desk.entries.length) commit({ ...desk, entries });
   });
 
-  /** `asked`: false when a piece is only kept by the reader going on from it. */
+  /** `asked`: false when the reader didn't say to keep a piece, but went on from it, say. */
   function commit(next: DeskState, asked = true) {
     if (next === desk) return;
     const before = desk.entries;
@@ -248,22 +255,23 @@ function createDeskStore() {
     });
   }
 
-  function unpin(entry: DeskEntry) {
-    const save = saveFinder().of(entry);
-    const names = save ? namesOf(save) : [];
-    const labelled = names.filter(
-      (name) => joining?.has(name) || itemLabelsStore.deskPlace(name) !== undefined
-    );
-    for (const key of new Set([...(entry.pin ? [entry.pin.key] : []), ...labelled]))
+  /** Taken off while this device's pins are being sent: they have no pin to go by yet. */
+  function unpinJoining(entries: readonly DeskEntry[]) {
+    const still = new Set(shareable(entries).map((piece) => piece.key));
+    for (const key of joining ?? []) {
+      if (still.has(key)) continue;
       itemLabelsStore.setDeskPlace(key, null);
+      joining?.delete(key);
+    }
   }
 
   /** Tell the other devices what changed from `before`. Returns the entries with their pins. */
   function sendPins(entries: DeskEntry[], before: readonly DeskEntry[]): DeskEntry[] {
-    for (const entry of before) {
-      const shared = entry.pin || (joining && !entry.loose);
-      if (shared && !entries.some((e) => !e.loose && samePiece(e, entry))) unpin(entry);
-    }
+    // By the pin: two saves of one page look like one piece, but each has its own.
+    const kept = new Set(entries.filter((e) => !e.loose).map((e) => e.pin?.key));
+    for (const { pin } of before)
+      if (pin && !kept.has(pin.key)) itemLabelsStore.setDeskPlace(pin.key, null);
+    if (joining) unpinJoining(entries);
     const pins = new Map<DeskEntry, DeskEntry['pin']>();
     for (const entry of entries) if (entry.loose && entry.pin) pins.set(entry, undefined);
     if (itemLabelsStore.deskReady) {
@@ -288,9 +296,11 @@ function createDeskStore() {
     const labels = itemLabelsStore.deskLabels();
     if (labels.length === 0 && desk.entries.every((e) => e.loose)) return;
     const saves = saveFinder();
-    const pins = new Map<string, DeskPin & { id: string; at: number }>();
+    const pins = new Map<string, DeskPin & { at: number }>();
+    const unknown: string[] = [];
     for (const { itemKey: key, place, updatedAt: at } of labels) {
       const save = saves.byName(key);
+      if (!save) unknown.push(key);
       const id = save?.rkey ?? key;
       if ((pins.get(id)?.at ?? -1) > at) continue;
       const archived = save ? doneAt(save) : null;
@@ -300,22 +310,38 @@ function createDeskStore() {
       pins.set(id, { key, place, id, at, done, fromArchive, entry });
     }
     const open = new URLSearchParams(location.search).get(READ_PARAM) ?? undefined;
-    const next = takePins(desk, [...pins.values()].sort(byPlace), open);
+    const next = takePins(desk, [...pins.values()].sort(byPlace), (e) => saves.of(e)?.rkey, open);
     const entries = sendPins(next.entries, next.entries);
     if (next !== desk || entries !== next.entries) write({ ...next, entries });
+    fetchSaves(unknown);
+  }
+
+  // Pinned elsewhere, with a save this device hasn't heard of. Asked for once each: it may
+  // be gone.
+  const askedFor = new Set<string>();
+  function fetchSaves(labels: string[]) {
+    if (!syncStore.isOnline || savesStore.loading) return;
+    const ask = labels.filter((key) => !askedFor.has(key));
+    for (const key of ask) askedFor.add(key);
+    if (ask.length > 0) void savesStore.load();
   }
 
   /** The first time, this device's Desk is put together with the others'. */
   async function join() {
     if (!owner || itemLabelsStore.deskReady || joining) return;
     const from = owner;
-    const own = shareable(desk.entries).map(({ entry, save, key }) => {
-      // One pinned from the Archive was pinned after it was done with.
-      const at = entry.fromArchive ? (doneAt(save) ?? 0) + 1 : LONG_AGO;
-      return { entry, itemKey: key, at };
-    });
-    joining = new Set(own.map((o) => o.itemKey));
-    const joined = await itemLabelsStore.joinDesk(own);
+    let own: { entry: DeskEntry; itemKey: string; at: number }[] = [];
+    const ownNow = () => {
+      own = shareable(desk.entries).map(({ entry, save, key }) => {
+        // One pinned from the Archive was pinned after it was done with.
+        const at = entry.fromArchive ? (doneAt(save) ?? 0) + HEARD_MS : LONG_AGO;
+        return { entry, itemKey: key, at };
+      });
+      joining = new Set(own.map((o) => o.itemKey));
+      return own;
+    };
+    joining = new Set();
+    const joined = await itemLabelsStore.joinDesk(ownNow);
     joining = null;
     if (!joined || owner !== from) return;
     // They've all been sent, so one without a label was taken off elsewhere.
@@ -358,7 +384,7 @@ function createDeskStore() {
     toastStore.update(toastStore.add('', 'home'), 'success', text, {
       label: 'Undo',
       run: () => {
-        if (owner === from) commit(putBack(desk, gone, before));
+        if (owner === from) commit(putBack(desk, gone, before), false);
       },
     });
   }
@@ -392,8 +418,11 @@ function createDeskStore() {
       if (there?.loose && !(there.unpinned && lying(entry))) keep(from, false);
       link = { of: entry, from };
     },
-    /** Keep a piece until it's taken off, putting it here if it isn't. */
-    keep: (entry: DeskEntry) => keep(entry),
+    /**
+     * Keep a piece until it's taken off, putting it here if it isn't. `asked`: false when
+     * the reader didn't press Pin, but minimized it, say.
+     */
+    keep,
     /**
      * Let the next piece opened take this one's place. `unpinned` when the reader asked
      * for that: going on from it then doesn't keep it.
@@ -436,7 +465,7 @@ function createDeskStore() {
     },
     /**
      * Put a piece at a given place, or move it there. It stays. `asked`: false when the
-     * reader only went on from it.
+     * reader didn't ask to keep it, but went on from it, say.
      */
     place(entry: DeskEntry, at: number, asked = true) {
       commit(placeOnDesk(desk, asPut(entry), at), asked);

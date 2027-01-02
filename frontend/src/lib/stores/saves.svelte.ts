@@ -598,6 +598,12 @@ function createSavesStore() {
   }
 
   // Told of what the reader takes out of their Library (the Desk lets go of it).
+  syncQueue.onSaveSent = (rkey, uri) => {
+    if (!articles.some((a) => a.rkey === rkey && a.uri === '')) return;
+    articles = articles.map((a) => (a.rkey === rkey ? { ...a, uri } : a));
+    rebuildMaps();
+  };
+
   const onRemovedFns: ((saves: SavedItem[]) => void)[] = [];
   function tellRemoved(saves: SavedItem[]) {
     if (saves.length) for (const fn of onRemovedFns) fn(saves);

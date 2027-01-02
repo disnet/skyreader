@@ -202,6 +202,7 @@ describe('the Desk on several devices', () => {
     pin: { key, place },
   });
   const pin = (key: string, place: number, more: Partial<DeskPin> = {}): DeskPin => ({
+    id: key,
     key,
     place,
     done: false,
@@ -210,6 +211,8 @@ describe('the Desk on several devices', () => {
     ...more,
   });
   const keys = (state: DeskState) => state.entries.map((e) => e.key);
+  const take = (state: DeskState, pins: DeskPin[], open?: string) =>
+    takePins(state, pins, (e) => e.key, open);
   const desk = (...entries: DeskEntry[]): DeskState => ({ entries, recent: [] });
 
   it('moves as few places as it can', () => {
@@ -241,7 +244,7 @@ describe('the Desk on several devices', () => {
 
   it('takes in what was pinned, moved and taken off elsewhere', () => {
     const here = desk(pinned('a', 0), pinned('b', 1), pinned('c', 2));
-    const next = takePins(here, [pin('c', -1), pin('a', 0), pin('new', 5)]);
+    const next = take(here, [pin('c', -1), pin('a', 0), pin('new', 5)]);
     expect(keys(next)).toEqual(['c', 'a', 'new']);
     expect(next.entries[1]).toBe(here.entries[0]);
     expect(next.entries[2].pin).toEqual({ key: 'new', place: 5 });
@@ -249,23 +252,23 @@ describe('the Desk on several devices', () => {
 
   it('is the same Desk when nothing changed', () => {
     const here = desk({ ...entry('loose'), loose: true }, pinned('a', 0), pinned('b', 1));
-    expect(takePins(here, [pin('a', 0), pin('b', 1)])).toBe(here);
+    expect(take(here, [pin('a', 0), pin('b', 1)])).toBe(here);
   });
 
   it('leaves the loose piece, and one only this device has, beside what they were beside', () => {
     const loose = { ...entry('loose'), loose: true };
     const here = desk(loose, pinned('a', 0), entry('mine'), pinned('b', 1));
-    expect(keys(takePins(here, [pin('b', -1), pin('a', 0)]))).toEqual(['loose', 'b', 'a', 'mine']);
+    expect(keys(take(here, [pin('b', -1), pin('a', 0)]))).toEqual(['loose', 'b', 'a', 'mine']);
   });
 
   it('leaves the open piece loose when it is taken off elsewhere', () => {
     const here = desk({ ...entry('loose'), loose: true }, pinned('a', 0), pinned('b', 1));
-    const next = takePins(here, [pin('b', 1)], 'a');
-    expect(next.entries).toEqual([{ ...entry('a'), loose: true }, here.entries[2]]);
+    const next = take(here, [pin('b', 1)], 'a');
+    expect(next.entries).toEqual([{ ...entry('a'), loose: true, unpinned: true }, here.entries[2]]);
   });
 
   it('keeps the loose piece once it is pinned elsewhere', () => {
-    const next = takePins(desk({ ...entry('a'), loose: true }), [pin('a', 3)]);
+    const next = take(desk({ ...entry('a'), loose: true }), [pin('a', 3)]);
     expect(next.entries[0].loose).toBeUndefined();
     expect(next.entries[0].pin).toEqual({ key: 'a', place: 3 });
   });
@@ -273,12 +276,12 @@ describe('the Desk on several devices', () => {
   it('waits for a save that is not here yet, and keeps one here whose save is not in', () => {
     const fromArchive = { ...pinned('a', 0), fromArchive: true };
     const unknown = { entry: undefined, fromArchive: undefined };
-    const next = takePins(desk(fromArchive), [pin('a', 0, unknown), pin('later', 1, unknown)]);
+    const next = take(desk(fromArchive), [pin('a', 0, unknown), pin('later', 1, unknown)]);
     expect(next.entries).toEqual([fromArchive]);
   });
 
   it('puts nothing here that is done with, unless it was pinned since', () => {
-    const next = takePins(desk(pinned('here', 0)), [
+    const next = take(desk(pinned('here', 0)), [
       pin('here', 0, { done: true }),
       pin('done', 1, { done: true }),
       pin('again', 2, { fromArchive: true }),
@@ -292,5 +295,14 @@ describe('the Desk on several devices', () => {
       pinned('a', 4),
       entry('b'),
     ]);
+  });
+
+  it('tells two saves of one page apart', () => {
+    const page = 'https://p/x';
+    const a = { ...entry('a'), progressKeys: ['a', page], pin: { key: 'a', place: 1 } };
+    const b = { ...entry('b'), progressKeys: ['b', page] };
+    const next = takePins(desk(a), [pin('b', 0, { entry: () => b }), pin('a', 1)], (e) => e.key);
+    expect(keys(next)).toEqual(['b', 'a']);
+    expect(carryPins([b, { ...a, pin: undefined }], [a])[1].pin).toEqual(a.pin);
   });
 });

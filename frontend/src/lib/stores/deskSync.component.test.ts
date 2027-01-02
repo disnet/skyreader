@@ -8,12 +8,12 @@ type Row = { place: number | null; at: number; seq: number };
 const m = vi.hoisted(() => ({
   online: true,
   saves: [] as unknown[],
-  bump: () => {},
   removed: [] as ((saves: unknown[]) => void)[],
   meta: new Map<string, unknown>(),
   rows: new Map<string, { place: number | null; at: number; seq: number }>(),
   queued: new Map<string, { op: string; at: number }>(),
   savePinned: vi.fn(async () => {}),
+  load: vi.fn(async () => {}),
   seq: 0,
 }));
 
@@ -59,9 +59,11 @@ vi.mock('$lib/services/sync-queue', () => ({
     pendingHighlightChanges: async () => [],
     pendingDesk: async () =>
       new Map([...m.queued].map(([key, { at }]) => [key.split('\0')[0], at])),
-    cancelPending: async (_: string, key: string) => void m.queued.delete(key),
-    enqueue: async (op: string, _: string, key: string) =>
-      void m.queued.set(key, { op, at: Date.now() }),
+    queueDesk: async (key: string, place: number | null, at: number) =>
+      void m.queued.set(`${key}\0desk`, { op: place === null ? 'delete' : 'create', at }),
+    clearDesk: async (key: string, at: number) => {
+      if (m.queued.get(`${key}\0desk`)?.at === at) m.queued.delete(`${key}\0desk`);
+    },
   },
 }));
 const table = () => ({
@@ -95,6 +97,8 @@ vi.mock('./saves.svelte', () => ({
     },
     find: (key: string) =>
       (m.saves as SavedItem[]).find((s) => s.itemGuid === key || s.url === key),
+    loading: false,
+    load: m.load,
     onRemoved: (fn: (saves: unknown[]) => void) => m.removed.push(fn),
   },
 }));
@@ -262,8 +266,7 @@ describe('the Desk, synced', () => {
       [`${b.uri}\0desk`, 'create'],
     ]);
     // Moved elsewhere before it was taken off here.
-    write(a.uri, 9, Date.now() - 1);
-    m.rows.get(a.uri)!.at = 1;
+    m.rows.set(a.uri, { place: 9, at: 1, seq: ++m.seq });
     m.online = true;
     await pull();
     expect(titles()).toEqual(['b']);
@@ -317,6 +320,135 @@ describe('the Desk, synced', () => {
   });
 });
 
+describe('the Desk, when things happen at once', () => {
+  it('sends the last of two changes made in the same moment', async () => {
+    const { deskStore, pin, pull } = await open();
+    await pull();
+    vi.spyOn(Date, 'now').mockReturnValue(1_900_000_000_000);
+    // As Undo after Done does with a piece that lay loose.
+    deskStore.place(pin(a), 0);
+    deskStore.loosen(pin(a));
+    await settle();
+    vi.restoreAllMocks();
+    expect(server()).toEqual({});
+  });
+
+  it('a removal takes the place of a pin still waiting to be sent', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { deskStore, pin, pull } = await open();
+    await pull();
+    api.addLabel.mockRejectedValueOnce(new Error('down'));
+    deskStore.add(pin(a));
+    await settle();
+    expect(m.queued.size).toBe(1);
+    deskStore.remove(pin(a).key);
+    await settle();
+    expect(m.queued.size).toBe(0);
+  });
+
+  it('wins over what it changes though its clock is behind', async () => {
+    const { deskStore, pin, pull } = await open();
+    const later = Date.now() + 300_000;
+    write(a.uri, 0, later);
+    await pull();
+    deskStore.remove(pin(a).key);
+    await settle();
+    expect(server()).toEqual({});
+  });
+
+  it('keeps a change made while an older answer was on its way', async () => {
+    const { deskStore, pin, pull, titles } = await open();
+    await pull();
+    write(a.uri, 0, 5_000);
+    let answer = (_: unknown) => {};
+    const stale = { labels: [dto([a.uri, m.rows.get(a.uri)!])], nextSince: 0 };
+    await pull();
+    api.getAllLabels.mockImplementationOnce(() => new Promise((done) => (answer = done as never)));
+    const pulled = pull();
+    await settle();
+    deskStore.remove(pin(a).key);
+    await settle();
+    answer(stale);
+    await pulled;
+    expect(titles()).toEqual([]);
+  });
+
+  it('keeps one off that was taken off while this device joined', async () => {
+    const { deskStore, pin, pull, titles } = await open([a, b]);
+    for (const during of ['getAllLabels', 'bulkAddLabels'] as const) {
+      const real = api[during].getMockImplementation()! as unknown as (
+        ...args: never[]
+      ) => Promise<never>;
+      const key = pin(during === 'getAllLabels' ? a : b).key;
+      let calls = 0;
+      // The pull's own request comes first.
+      api[during].mockImplementation((async (...args: never[]) => {
+        const done = await real(...args);
+        if (++calls === (during === 'getAllLabels' ? 2 : 1)) deskStore.remove(key);
+        return done;
+      }) as never);
+    }
+    await pull();
+    await settle();
+    await pull();
+    expect(titles()).toEqual([]);
+    expect(server()).toEqual({});
+  });
+
+  it('asks once for a save that was pinned elsewhere and is not here yet', async () => {
+    const { pull, titles } = await open();
+    await pull();
+    write('at://me/new', 0, Date.now());
+    await pull();
+    write(a.uri, 1, Date.now());
+    await pull();
+    expect(titles()).toEqual(['a']);
+    expect(m.load).toHaveBeenCalledOnce();
+  });
+
+  it('puts one that was done with back when it is in the Queue again', async () => {
+    const { pull, titles, itemLabelsStore } = await open([], { synced: true });
+    await itemLabelsStore.archiveItem(a.uri, 'saved');
+    write(a.uri, 0, 5_000);
+    await pull();
+    expect(titles()).toEqual([]);
+    await itemLabelsStore.unarchiveItem(a.uri, 'saved');
+    await settle();
+    expect(titles()).toEqual(['a']);
+  });
+
+  it('takes off one of two saves of the same page', async () => {
+    const twin = save('twin', { url: a.url });
+    m.saves = [a, twin];
+    write(a.uri, 0, 5_000);
+    write(twin.uri, 1, 5_000);
+    const { deskStore, pin, pull, titles } = await open();
+    await pull();
+    expect(titles()).toEqual(['a', 'twin']);
+    deskStore.remove(pin(a).key);
+    await settle();
+    expect(titles()).toEqual(['twin']);
+    expect(server()).toEqual({ [twin.uri]: 1 });
+  });
+
+  it('follows another tab of the same browser', async () => {
+    const { deskStore, pin, pull, titles } = await open();
+    await pull();
+    deskStore.add(pin(a));
+    deskStore.add(pin(b));
+    await settle();
+    const sent = api.addLabel.mock.calls.length + api.deleteLabel.mock.calls.length;
+    const stored = JSON.parse(localStorage.getItem(DESK)!);
+    const row = { ...pin(c), pin: { key: c.uri, place: 5 } };
+    stored.entries = [stored.entries[1], row];
+    localStorage.setItem(DESK, JSON.stringify(stored));
+    window.dispatchEvent(new StorageEvent('storage', { key: DESK }));
+    await settle();
+    expect(titles()).toEqual(['a', 'c']);
+    expect(api.addLabel.mock.calls.length + api.deleteLabel.mock.calls.length).toBe(sent);
+  });
+});
+
 describe('pinning a post that isn’t saved', () => {
   const post = { key: 'post-1', title: 'post', source: '', progressKeys: ['post-1'] };
 
@@ -333,6 +465,18 @@ describe('pinning a post that isn’t saved', () => {
       false,
       expect.any(Function)
     );
+  });
+
+  it('does not count Undo as asking to keep it', async () => {
+    const { deskStore, pin, pull } = await open();
+    await pull();
+    deskStore.add(pin(a));
+    deskStore.lay(post);
+    deskStore.loosen(pin(a), true);
+    const { toastStore } = await import('./toast.svelte');
+    vi.mocked(toastStore.update).mock.lastCall![3]!.run!();
+    await settle();
+    expect(m.savePinned.mock.calls.map((call) => (call as unknown[])[1])).toEqual([false]);
   });
 
   it('does not when Undo puts it back loose', async () => {

@@ -2486,7 +2486,7 @@
   /** Close the page to its spine: it stays on the Desk, where it is. */
   function foldPage() {
     if (!folds) return;
-    deskStore.keep(deskCurrent);
+    deskStore.keep(deskCurrent, false);
     flushPlace();
     // What floats over the page would stay behind.
     highlightsHook.closePopover();

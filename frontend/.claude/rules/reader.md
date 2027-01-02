@@ -137,8 +137,10 @@ elsewhere. Rules:
 
 - The label goes under the save's guid, else its uri, else its rkey, as on the server, never its address.
   A save the server hasn't got yet (`uri` is `''`) waits.
-- Loose pieces are never sent. Pinning a post saves it (`services/deskSave.ts`), but going on from one
-  doesn't while saves are public.
+- Loose pieces are never sent. Pinning a post saves it (`services/deskSave.ts`), but only the Pin itself
+  (`asked`) does unless saves are known to be private: going on, minimizing, moving and Undo don't publish.
+- A change is queued before it's sent (`queueDesk`), dated when the reader made it, and replaces an
+  earlier one to the same piece.
 - Done on the web doesn't clear the label itself; taking the piece off (`tidy`) does. Until then a label
   older than `archived` isn't put on a Desk.
 - The first time, a device adds its own pins with a time long past (`join`), so a removal elsewhere wins.

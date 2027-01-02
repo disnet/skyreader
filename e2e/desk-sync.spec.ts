@@ -32,8 +32,10 @@ async function hadOnDesk(page: Page, user: TestUser, ...pieces: { key: string; t
   const entries = pieces.map(({ key, title }) => ({
     ...{ key, title, source: `${title.toLowerCase()}.example`, progressKeys: [key] },
   }));
-  await page.evaluate(
-    ([key, stored]) => localStorage.setItem(key, stored),
+  await page.addInitScript(
+    ([key, stored]) => {
+      if (!localStorage.getItem(key)) localStorage.setItem(key, stored);
+    },
     [`skyreader-desk:${user.did}`, JSON.stringify({ entries, recent: [] })]
   );
 }
@@ -43,10 +45,8 @@ async function anotherDevice(browser: Browser, page: Page): Promise<Page> {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   await context.addCookies(await page.context().cookies());
   const session = await page.evaluate(() => localStorage.getItem('skyreader-auth')!);
-  const other = await context.newPage();
-  await other.goto('/');
-  await other.evaluate((auth) => localStorage.setItem('skyreader-auth', auth), session);
-  return other;
+  await context.addInitScript((auth) => localStorage.setItem('skyreader-auth', auth), session);
+  return context.newPage();
 }
 
 const desk = (page: Page) => page.getByRole('region', { name: 'Your Desk' });
