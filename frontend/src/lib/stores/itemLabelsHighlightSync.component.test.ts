@@ -6,7 +6,11 @@ import type { Highlight, HighlightChange } from '$lib/types';
 const changeHighlights = vi.fn(async (_changes: HighlightChange[], _online: boolean) => {});
 let queued: HighlightChange[] = [];
 vi.mock('$lib/services/sync-queue', () => ({
-  syncQueue: { changeHighlights, pendingHighlightChanges: async () => queued },
+  syncQueue: {
+    changeHighlights,
+    pendingHighlightChanges: async () => queued,
+    pendingDesk: async () => new Map(),
+  },
 }));
 
 const api = {

@@ -55,7 +55,7 @@ export function setDone(
     void setSavedRowArchived(item, !done);
     if (!done || !place || deskStore.has(place.entry.key)) return;
     const { entry, at } = place;
-    deskStore.place(entry, at);
+    deskStore.place(entry, at, false);
     // As it was, unless another is loose by now.
     if (entry.loose && !deskStore.entries.some((e) => e.loose))
       deskStore.loosen(entry, entry.unpinned);

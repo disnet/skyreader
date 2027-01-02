@@ -64,7 +64,7 @@ describe('setDone', () => {
     m.entries = [{ key: 'other' }];
     action().run();
     expect(m.setArchived).toHaveBeenLastCalledWith(item, false);
-    expect(m.place).toHaveBeenCalledWith({ key: 'at://r1' }, 1);
+    expect(m.place).toHaveBeenCalledWith({ key: 'at://r1' }, 1, false);
   });
 
   it('puts nothing back once the piece is deleted', () => {

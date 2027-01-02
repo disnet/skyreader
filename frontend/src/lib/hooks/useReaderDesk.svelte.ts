@@ -89,7 +89,7 @@ export function useReaderDesk(options: ReaderDeskOptions) {
   function join(key: string) {
     const open = options.current();
     if (onDesk >= 0) deskStore.goOn(open, key);
-    else if (!isArchived(open)) deskStore.place(open, 0);
+    else if (!isArchived(open)) deskStore.place(open, 0, false);
   }
 
   // Before the page is drawn as the new piece: its card is in the middle now, so

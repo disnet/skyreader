@@ -418,7 +418,7 @@
     if (back || !moved) return;
     deskStore.arrange(kept);
     // An open page may be one that can't lie on the Desk, or was taken off it.
-    if (deskStore.holds(moved)) deskStore.keep(moved);
+    if (deskStore.holds(moved)) deskStore.keep(moved, false);
   }
 
   /** Make a change to where things stand, and have them go there from where they are. */
@@ -436,7 +436,7 @@
     if (at < 0 || at + by < 0 || at + by > others.length) return;
     putAt(piece, others, at + by);
     deskStore.arrange(kept);
-    deskStore.keep(piece);
+    deskStore.keep(piece, false);
     said = `“${piece.title}” is ${row.findIndex((e) => samePiece(e, piece)) + 1} of ${row.length}`;
     // Moving it in the page takes the focus off it.
     void tick().then(() =>
@@ -456,7 +456,7 @@
     enter(level);
     const page = handles.get(level.id);
     // Taken off while it was closed to its spine, and opened again.
-    if (folded && page && !deskStore.holds(page.entry)) deskStore.keep(page.entry);
+    if (folded && page && !deskStore.holds(page.entry)) deskStore.keep(page.entry, false);
     foldedAt = null;
     page?.focus();
   }

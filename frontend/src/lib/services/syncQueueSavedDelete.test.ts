@@ -191,3 +191,32 @@ describe('sync queue: bulk saved deletes', () => {
     expect(rows).toHaveLength(0);
   });
 });
+
+describe('changes to the Desk in the queue', () => {
+  beforeEach(() => void (rows = []));
+
+  it('one replaces the one before it, as of when the reader made it', async () => {
+    await syncQueue.queueDesk('at://a', 2, 1_000);
+    await syncQueue.queueDesk('at://a', null, 2_000);
+    await syncQueue.queueDesk('at://b', 1, 1_500);
+    expect(rows.map((r) => [r.key, r.operation, r.timestamp])).toEqual([
+      ['at://a\0desk', 'delete', 2_000],
+      ['at://b\0desk', 'create', 1_500],
+    ]);
+    expect(await syncQueue.pendingDesk()).toEqual(
+      new Map([
+        ['at://a', 2_000],
+        ['at://b', 1_500],
+      ])
+    );
+  });
+
+  it('only the change the server confirmed leaves it', async () => {
+    await syncQueue.queueDesk('at://a', 2, 1_000);
+    await syncQueue.queueDesk('at://a', 3, 2_000);
+    await syncQueue.clearDesk('at://a', 1_000);
+    expect(rows).toHaveLength(1);
+    await syncQueue.clearDesk('at://a', 2_000);
+    expect(rows).toHaveLength(0);
+  });
+});
