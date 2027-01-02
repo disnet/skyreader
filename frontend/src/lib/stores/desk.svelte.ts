@@ -435,7 +435,7 @@ function createDeskStore() {
       commit(loosenOnDesk(desk, entry, unpinned));
       // There's one loose place, and the reader only touched this piece.
       if (unpinned && madeWay)
-        offerBack([madeWay], before, `Unpinned. “${madeWay.title}” made way for it.`);
+        offerBack([madeWay], before, `Made way for this: “${madeWay.title}”`);
     },
     /**
      * The reader goes on from `entry` to `key`, which keeps it. Going back to the

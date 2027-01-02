@@ -157,6 +157,15 @@ beforeEach(() => {
 });
 
 describe('the Desk, synced', () => {
+  it('unpins several at once, leaving the loose one', async () => {
+    const { deskStore, pin, titles } = await open();
+    for (const save of [a, b, c]) deskStore.add(pin(save));
+    deskStore.loosen(pin(b), true);
+    deskStore.clear(deskStore.entries.map((e) => e.key));
+    expect(titles()).toEqual([b.title]);
+    expect(deskStore.isLoose(pin(b))).toBe(true);
+  });
+
   it('sends a pin, a move and a removal, each as one change', async () => {
     const { deskStore, pin, pull } = await open();
     await pull();

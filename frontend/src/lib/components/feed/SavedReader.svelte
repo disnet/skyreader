@@ -892,8 +892,11 @@
     if (left && isArchivedPiece(left.entry) && !left.fromArchive) takeOffDesk(left.entry);
   }
   function toggleKept() {
-    if (onDesk && !loose) deskStore.loosen(deskCurrent, true);
-    else deskStore.keep(deskCurrent);
+    if (onDesk && !loose) {
+      if (canLie) deskStore.loosen(deskCurrent, true);
+      // The welcome tour, say: pinned or not there at all.
+      else takeOffDesk(deskCurrent);
+    } else deskStore.keep(deskCurrent);
   }
   /** It may be there as its save, under another key. */
   function takeOffDesk(entry: DeskEntry) {
@@ -3804,7 +3807,9 @@
               title="Pinned pieces (` for the last piece)"
             >
               <Icon name="layers" size={16} />
-              <span class="action-label">Pinned{pinnedCount > 0 ? ` · ${pinnedCount}` : ''}</span>
+              <span class="action-label"
+                >Pinned pieces{pinnedCount > 0 ? ` · ${pinnedCount}` : ''}</span
+              >
             </button>
           {/if}
         </div>

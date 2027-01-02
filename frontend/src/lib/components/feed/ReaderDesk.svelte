@@ -1,7 +1,7 @@
 <script lang="ts">
   import Icon from '$lib/components/Icon.svelte';
   import { deskProgress, deskStore } from '$lib/stores/desk.svelte';
-  import type { DeskEntry } from '$lib/utils/desk';
+  import { samePiece, type DeskEntry } from '$lib/utils/desk';
 
   // The Desk's list, shared by the desktop panel under the bar's Desk button and
   // the phone's sheet: the pieces on the Desk, the one open before this (when it
@@ -25,13 +25,13 @@
     onpin: () => void;
   } = $props();
 
-  let onDesk = $derived(deskStore.has(current.key));
+  let onDesk = $derived(deskStore.holds(current));
   let loose = $derived(deskStore.isLoose(current));
   let previous = $derived(deskStore.previous(current.key));
   let previousOffDesk = $derived(previous && !deskStore.has(previous.key) ? previous : null);
 
   function status(entry: DeskEntry): string {
-    if (entry.key === current.key) return entry.loose ? 'Reading now · Not pinned' : 'Reading now';
+    if (samePiece(entry, current)) return entry.loose ? 'Reading now · Not pinned' : 'Reading now';
     const fraction = deskProgress(entry);
     const where = fraction === null ? 'Not started' : `${Math.round(fraction * 100)}%`;
     return [entry.source, where, entry.loose && 'Not pinned'].filter(Boolean).join(' · ');
@@ -47,7 +47,7 @@
   {#if deskStore.entries.length > 0}
     <ul class="desk-list">
       {#each deskStore.entries as entry (entry.key)}
-        {@const isCurrent = entry.key === current.key}
+        {@const isCurrent = samePiece(entry, current)}
         <li class="desk-row">
           <button
             type="button"

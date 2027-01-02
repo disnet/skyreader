@@ -9,21 +9,21 @@ Most of the public things live in your **PDS**: the part of your Atmosphere acco
 
 ## At a glance
 
-| What                      | Where it lives                                                               | Visibility                                 |
-| ------------------------- | ---------------------------------------------------------------------------- | ------------------------------------------ |
-| Read state                | Skyreader's servers + your devices                                           | Private                                    |
-| Subscriptions             | Skyreader's servers (+ your PDS: public if you opt in, else a private space) | Private; public if you make it public      |
-| Saved articles            | Skyreader's servers + your devices (+ a private space on your PDS)           | Private; public if you make them public    |
-| PDFs and EPUBs            | Skyreader's servers (+ your private space, unless you turn it off)           | Private, even when your saves are public   |
-| What you've pinned        | Skyreader's servers (what's pinned) + your devices                           | Private                                    |
-| Newsletters               | Skyreader's servers                                                          | Private                                    |
-| Search and saved searches | Skyreader's servers                                                          | Private                                    |
-| Highlights and notes      | Skyreader's servers + your devices (+ a private space on your PDS)           | Private; a highlight you publish is public |
-| Shared links (linkblog)   | Your PDS                                                                     | Always public                              |
-| Recommends                | Your PDS                                                                     | Always public                              |
-| Shared collections        | Your PDS (sharing, showing you're reading); Skyreader's servers (the rest)   | Public; what's on your Shelf is private    |
-| Links from your follows   | Skyreader's servers, for a week                                              | Private                                    |
-| Bluesky likes/bookmarks   | Skyreader's servers (the links in them)                                      | Private                                    |
+| What                                              | Where it lives                                                               | Visibility                                 |
+| ------------------------------------------------- | ---------------------------------------------------------------------------- | ------------------------------------------ |
+| Read state                                        | Skyreader's servers + your devices                                           | Private                                    |
+| Subscriptions                                     | Skyreader's servers (+ your PDS: public if you opt in, else a private space) | Private; public if you make it public      |
+| Saved articles                                    | Skyreader's servers + your devices (+ a private space on your PDS)           | Private; public if you make them public    |
+| PDFs and EPUBs                                    | Skyreader's servers (+ your private space, unless you turn it off)           | Private, even when your saves are public   |
+| What you've pinned, and the last piece you opened | Skyreader's servers (what's pinned) + your devices                           | Private                                    |
+| Newsletters                                       | Skyreader's servers                                                          | Private                                    |
+| Search and saved searches                         | Skyreader's servers                                                          | Private                                    |
+| Highlights and notes                              | Skyreader's servers + your devices (+ a private space on your PDS)           | Private; a highlight you publish is public |
+| Shared links (linkblog)                           | Your PDS                                                                     | Always public                              |
+| Recommends                                        | Your PDS                                                                     | Always public                              |
+| Shared collections                                | Your PDS (sharing, showing you're reading); Skyreader's servers (the rest)   | Public; what's on your Shelf is private    |
+| Links from your follows                           | Skyreader's servers, for a week                                              | Private                                    |
+| Bluesky likes/bookmarks                           | Skyreader's servers (the links in them)                                      | Private                                    |
 
 ## Your private space
 

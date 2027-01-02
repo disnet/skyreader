@@ -94,7 +94,7 @@ These act on the article you're reading, wherever you opened it from.
 | `Shift -`             | smaller text, or zoom out                                                                               |
 | `Shift 0`             | reset the text size, or fit a PDF to the width                                                          |
 | `Shift ←` / `Shift →` | on an article standing beside the page, move it left or right                                           |
-| `Esc`                 | go back from the article; it stays on Home                                                              |
+| `Esc`                 | go back from the article                                                                                |
 
 While the article is folded down to its [highlights](/guide/saving-and-highlights/#all-of-an-articles-highlights):
 
