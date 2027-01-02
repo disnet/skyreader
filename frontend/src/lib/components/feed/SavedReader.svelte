@@ -3514,7 +3514,8 @@
   />
 {/snippet}
 
-<!-- Where it's filed, and the way to file it. -->
+<!-- Where it's filed, and the way to file it. Only the folder in the bar: the names would
+     take the title's room. -->
 {#snippet collectButton(inBar: boolean)}
   <button
     type="button"
@@ -3523,7 +3524,7 @@
     class:filed={collectedIn}
     aria-haspopup="dialog"
     aria-expanded={Boolean(collectAnchorEl)}
-    aria-label={collectedIn ? `In ${collectedIn}` : undefined}
+    aria-label={collectedIn ? `In ${collectedIn}` : 'Add to a collection'}
     title={collectedIn ? `In ${collectedIn} (l)` : 'Add to a collection (l)'}
     onclick={(e) => toggleCollect(e.currentTarget)}
     {@attach (el) => {
@@ -3535,8 +3536,8 @@
       };
     }}
   >
-    <Icon name={collectedIn ? 'folder' : 'folder-plus'} size={14} />
-    <span>{collectedIn || 'Add to a collection'}</span>
+    <Icon name={collectedIn ? 'folder' : 'folder-plus'} size={inBar ? 16 : 14} />
+    {#if !inBar}<span>{collectedIn || 'Add to a collection'}</span>{/if}
   </button>
 {/snippet}
 
@@ -3695,9 +3696,9 @@
         {:else}
           {@render barTitle()}
         {/if}
-        {#if saysCollections && titleVisible}{@render collectButton(true)}{/if}
 
         <div class="reader-actions-right">
+          {#if saysCollections && titleVisible}{@render collectButton(true)}{/if}
           {#if canDesk && canLie}
             {@const kept = onDesk && !loose}
             <button
@@ -5331,9 +5332,8 @@
   }
 
   .collect.in-bar {
-    flex: 0 1 auto;
-    max-width: 40%;
     margin: 0;
+    padding: 0.4rem 0.6rem;
   }
 
   .collect:hover,
@@ -5645,7 +5645,8 @@
       display: none;
     }
 
-    .action-btn {
+    .action-btn,
+    .collect.in-bar {
       padding: 0.4rem;
     }
   }

@@ -122,8 +122,8 @@ notes use the `gloss` layout.
 `SavedReader`'s bar is a short row in the wide layout (`short`): back, close, the
 list of contents and highlights, full screen, `mainAction`, and ⋯ (`menuItems`, drawn by `ShareMenu`
 with submenus). A new action goes in ⋯, or at the end of the piece (`ReaderEnd`), not in the row.
-Which collections the piece is in ends the line under its title (`collectButton`), and stands beside the title in the row
-once that has scrolled away. It opens `shelf/QuickCollect`, as `l` does. Looking saves nothing; the first tick
+Which collections the piece is in ends the line under its title (`collectButton`), and is a folder alone in the row
+once that has scrolled away, its names in the tooltip, so the title keeps the room. It opens `shelf/QuickCollect`, as `l` does. Looking saves nothing; the first tick
 saves the piece. Pinned collections come first, then "Used last", which is read from when each collection was last added to, so nothing keeps it.
 Full screen belongs to `ReaderPages` (`at.full`, `at.setFull`): `body.reader-full` hides the places
 bar, and the page stands alone in the middle (`fullLayout`). It's never the browser's own full screen, and
