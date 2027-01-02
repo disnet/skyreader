@@ -74,7 +74,10 @@ test.describe('in the new design', () => {
     await reader(page)
       .getByText('Paragraph 30 of')
       .evaluate((el) => el.scrollIntoView({ block: 'center' }));
-    await row(page).getByRole('button', { name: 'In Course' }).click();
+    const folder = row(page).getByRole('button', { name: 'In Course' });
+    // A folder alone, so the title has the room.
+    await expect(folder).toHaveText('');
+    await folder.click();
     await expect(picker(page).getByRole('option', { name: /Course/ })).toHaveAttribute(
       'aria-selected',
       'true'
