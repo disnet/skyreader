@@ -48,8 +48,8 @@
       <button
         type="button"
         class="off"
-        aria-label={`Take “${piece.title}” off the Desk`}
-        title="Take off the Desk"
+        aria-label={`Close “${piece.title}”`}
+        title="Close"
         onclick={() => takeOff(piece.key, n)}
       >
         <Icon name="x" size={14} />
@@ -57,7 +57,7 @@
     </li>
   {/each}
 </ul>
-<button type="button" class="clear" onclick={clear}> Clear these </button>
+<button type="button" class="clear" onclick={clear}> Close these </button>
 
 <style>
   ul {

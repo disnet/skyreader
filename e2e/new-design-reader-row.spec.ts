@@ -112,8 +112,8 @@ test.describe('the short row over a page', () => {
     await page.keyboard.press('Escape');
     await more(page).click();
     await expect(page.getByRole('menuitem', { name: /^Tag/ })).toContainText('quiet');
-    await page.getByRole('menuitem', { name: /^Desk/ }).click();
-    const desk = page.getByRole('dialog', { name: 'Desk' });
+    await page.getByRole('menuitem', { name: /^What's open/ }).click();
+    const desk = page.getByRole('dialog', { name: "What's open" });
     await expect(desk).toBeInViewport({ ratio: 1 });
     await page.keyboard.press('Escape');
     await expect(desk).toHaveCount(0);

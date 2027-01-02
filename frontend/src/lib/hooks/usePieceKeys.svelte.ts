@@ -149,11 +149,7 @@ export function usePieceKeys({
     const pinned = deskStore.holds(entry) && !deskStore.isLoose(entry);
     if (pinned) deskStore.loosen(entry, true);
     else deskStore.keep(entry);
-    toastStore.update(
-      toastStore.add('', 'home'),
-      'success',
-      pinned ? 'Unpinned from your Desk' : 'Pinned to your Desk'
-    );
+    toastStore.update(toastStore.add('', 'home'), 'success', pinned ? 'Unpinned' : 'Pinned');
   }
 
   function openOriginal(key: string) {
@@ -194,7 +190,7 @@ export function usePieceKeys({
     keyboardStore.register({
       ...base,
       key: 'p',
-      description: 'Pin to the Desk, or unpin',
+      description: 'Pin it, or unpin it',
       once: true,
       action: () => void act(pin),
       condition: onPiece,

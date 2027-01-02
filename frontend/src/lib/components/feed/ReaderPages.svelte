@@ -729,8 +729,8 @@
     {#if around.rest.length > 0}
       <div class="end" class:resizing style:left={`${restLeft}px`} style:width={`${spineAt}px`}>
         <DeskTile
-          label={`${around.rest.length} more on your Desk`}
-          dialog="More on your Desk"
+          label={`${around.rest.length} more open`}
+          dialog="Also open"
           shift={shiftFor(restLeft)}
         >
           <span class="count">{around.rest.length} more</span>

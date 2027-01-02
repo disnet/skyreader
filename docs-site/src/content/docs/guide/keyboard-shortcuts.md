@@ -56,13 +56,13 @@ In Feeds as a list, there are more:
 
 `j` and `k` go through everything on the page in order, starting from the part you can see. The other keys act on the item you've moved to.
 
-| Key       | Does                                                                          |
-| --------- | ----------------------------------------------------------------------------- |
-| `j` / `k` | next or previous article, collection or highlight                             |
-| `Enter`   | open it (a highlight opens its article there)                                 |
-| `e`       | on Home or the Shelf: done with a saved article, or put it back in the Queue  |
-| `p`       | on Home or the Shelf: pin a saved article or a post to your Desk, or unpin it |
-| `o`       | on Home or the Shelf: open the original in a new tab                          |
+| Key       | Does                                                                         |
+| --------- | ---------------------------------------------------------------------------- |
+| `j` / `k` | next or previous article, collection or highlight                            |
+| `Enter`   | open it (a highlight opens its article there)                                |
+| `e`       | on Home or the Shelf: done with a saved article, or put it back in the Queue |
+| `p`       | on Home or the Shelf: pin a saved article or a post, or unpin it             |
+| `o`       | on Home or the Shelf: open the original in a new tab                         |
 
 In a window as narrow as a phone, these don't work in Highlights.
 
@@ -74,10 +74,10 @@ These act on the article you're reading, wherever you opened it from.
 | --------------------- | ------------------------------------------------------------------------------------------------------- |
 | `j` / `k`             | next or previous paragraph (in page view, next or previous page)                                        |
 | `↓` / `↑`             | next or previous paragraph                                                                              |
-| `[` / `]`             | the article to the left or right on your Desk                                                           |
+| `[` / `]`             | the article to the left or right of this one                                                            |
 | `` ` ``               | flip to the article you had open before this one                                                        |
-| `p`                   | pin the article to your Desk, or unpin it                                                               |
-| `-`                   | minimize it, which pins it to your Desk                                                                 |
+| `p`                   | pin the article, or unpin it                                                                            |
+| `-`                   | minimize it, which pins it                                                                              |
 | `f`                   | full screen, or back (not in page view)                                                                 |
 | `s`                   | save it, if it isn't saved. Press again to unsave it                                                    |
 | `e`                   | done with a save, or put it back in the Queue (not when you opened it from Feeds, search or Highlights) |
@@ -93,8 +93,8 @@ These act on the article you're reading, wherever you opened it from.
 | `Shift +`             | larger text, or zoom in on a PDF's original pages                                                       |
 | `Shift -`             | smaller text, or zoom out                                                                               |
 | `Shift 0`             | reset the text size, or fit a PDF to the width                                                          |
-| `Shift ←` / `Shift →` | on an article standing beside the page, move it along your Desk                                         |
-| `Esc`                 | go back from the article; it stays on your Desk                                                         |
+| `Shift ←` / `Shift →` | on an article standing beside the page, move it left or right                                           |
+| `Esc`                 | go back from the article; it stays open                                                                 |
 
 While the article is folded down to its [highlights](/guide/saving-and-highlights/#all-of-an-articles-highlights):
 

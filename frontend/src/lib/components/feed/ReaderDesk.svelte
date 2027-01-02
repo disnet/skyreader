@@ -37,7 +37,7 @@
 
 <div class="desk">
   <div class="desk-head">
-    {#if showTitle}<span class="desk-title">Desk</span>{/if}
+    {#if showTitle}<span class="desk-title">What's open</span>{/if}
     <span class="desk-sub">What you're reading now. Each opens where you left off.</span>
   </div>
 
@@ -45,6 +45,8 @@
     <ul class="desk-list">
       {#each deskStore.entries as entry (entry.key)}
         {@const isCurrent = entry.key === current.key}
+        <!-- The one being read stays in front when it's taken off, so this isn't called closing.
+             So does one side by side with it. -->
         <li class="desk-row">
           <button
             type="button"
@@ -60,8 +62,8 @@
           <button
             type="button"
             class="desk-remove"
-            aria-label={`Take “${entry.title}” off the Desk`}
-            title="Take off the Desk"
+            aria-label={`Don't keep “${entry.title}” open`}
+            title="Don't keep open"
             onclick={() => deskStore.remove(entry.key)}
           >
             <Icon name="x" size={14} />
@@ -91,8 +93,8 @@
     class="desk-toggle"
     onclick={() => (onDesk && !loose ? deskStore.remove(current.key) : deskStore.keep(current))}
   >
-    <Icon name={loose ? 'pin' : onDesk ? 'minus' : 'plus'} size={14} />
-    {loose ? 'Pin this to the Desk' : onDesk ? 'Take this off the Desk' : 'Put this on the Desk'}
+    <Icon name={onDesk && !loose ? 'minus' : 'pin'} size={14} />
+    {onDesk && !loose ? "Don't keep this open" : 'Pin this'}
   </button>
 </div>
 

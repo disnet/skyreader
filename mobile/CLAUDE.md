@@ -149,7 +149,7 @@ The article is a web page inside the app; everything around it is native.
   `PublicActs` in the app) are done while the reader looks on, or fail and say so. The panel under
   Share says that anyone can see them. A permission belongs to a session, so one that's missing means
   signing in again with `features` (`Session.allow`), and the new session takes the old one's place.
-- **Beside the page is the Desk** (`Desk` in the kit, `DeskCards`), by the web app's rules. What's opened lies there loose (`loose`), drawn at a slight angle, and the next one
+- **Beside the page is the Desk** (`Desk` in the kit, `DeskCards`; readers never see the name, only "open", "Pin" and "Close"), by the web app's rules. What's opened lies there loose (`loose`), drawn at a slight angle, and the next one
   opened takes its place. Going on from it to another keeps it, and so does Pin on Home, on the
   small page or under More. One the reader unpinned isn't kept by moving along the Desk from it (`Desk.goOn`), only by opening a new page from a link in it. Not going back from a link's page to the one the link was in, and not a
   highlight only looked at. One screen shows them all in turn, each with a `ReaderController` of its

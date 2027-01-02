@@ -113,6 +113,9 @@ page would have no reader stack to receive it and would sit there inert.
 
 ## The Desk
 
+A name for the code only. Readers see what it does: pieces are **open**, **Pin** keeps one open, and **Close** takes
+one off. A page on screen stays there when it's taken off, so wherever it may be, it's "Don't keep open".
+
 The pieces a reader has open, flipped between from inside the reader
 (`stores/desk.svelte.ts`, pure list logic in `utils/desk.ts`, UI in `feed/ReaderDesk.svelte`).
 In `localStorage['skyreader-desk:<did>']`, and what's pinned on all the reader's devices ("Syncing the

@@ -76,7 +76,7 @@ struct HomeDesk: View {
         .floats(in: .circle)
         .frame(width: 44, height: 44).contentShape(.rect)
     }
-    .accessibilityLabel("Take “\(save.displayTitle)” off your Desk")
+    .accessibilityLabel("Close “\(save.displayTitle)”")
     .accessibilityIdentifier("home-take-off")
     .padding(3)
     .transition(.opacity)
@@ -204,18 +204,18 @@ struct HomeActions: View {
 
   var body: some View {
     if model.desk.loose == save.rkey {
-      Button("Pin to your Desk", systemImage: "pin") {
+      Button("Pin", systemImage: "pin") {
         model.changeDesk { $0.keep(save.rkey) }
       }
     }
     if model.desk.pieces.contains(save.rkey) {
-      Button("Take off your Desk", systemImage: "rectangle.stack.badge.minus") {
+      Button("Don’t keep open", systemImage: "pin.slash") {
         prompts.takeOffDesk(save, in: model)
       }
     } else {
-      Button("Put on your Desk", systemImage: "rectangle.stack.badge.plus") {
+      Button("Pin", systemImage: "pin") {
         put(at: 0)
-        prompts.done = Done("On your Desk") { model.changeDesk { $0.take(save.rkey) } }
+        prompts.done = Done("Pinned") { model.changeDesk { $0.take(save.rkey) } }
       }
     }
     Button(
@@ -236,7 +236,7 @@ extension LibraryPrompts {
     guard let place = model.desk.pieces.firstIndex(of: save.rkey) else { return }
     let isLoose = model.desk.loose == save.rkey
     model.changeDesk { $0.take(save.rkey) }
-    done = Done("Off your Desk") {
+    done = Done("Closed") {
       model.changeDesk { $0.putBack(save.rkey, at: place, loose: isLoose) }
     }
   }

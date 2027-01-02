@@ -151,7 +151,7 @@
         src="/landing/app-desktop-light.jpg"
         width="2880"
         height="1968"
-        alt="Skyreader's Home: articles lying open on the Desk, each at the place it was left, and passages highlighted weeks ago below them."
+        alt="Skyreader's Home: a few articles lying open, each at the place it was left, and passages highlighted weeks ago below them."
         fetchpriority="high"
       />
     </picture>
