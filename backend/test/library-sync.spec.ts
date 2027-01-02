@@ -340,6 +340,24 @@ describe('one save under several names', () => {
     });
   });
 
+  it('takes the newest place on the Desk, and none for what was done since', async () => {
+    await save('a', { item_guid: 'guid' });
+    await label(uriOf('a'), 'desk', { place: 1 }, 10);
+    const copy = new Copy();
+    await copy.sync();
+    expect(copy.saves.get('a')!.deskPlace).toBe(1);
+    await label('guid', 'desk', { place: 0 }, 20);
+    await copy.sync();
+    expect(copy.saves.get('a')!.deskPlace).toBe(0);
+    // By an app that doesn't know of the label, so leaves it there.
+    await label('guid', 'archived', { archivedAt: 30 }, 30);
+    await copy.sync();
+    expect(copy.saves.get('a')!.deskPlace).toBeNull();
+    await label('guid', 'desk', { place: 2 }, 40);
+    await copy.sync();
+    expect(copy.saves.get('a')!.deskPlace).toBe(2);
+  });
+
   it('goes by its card when the library is kept in a collection elsewhere', async () => {
     const backing: SaveBacking = { provider: 'semble', collectionUri: 'at://me/collection/1' };
     await save('a', { record_uri: null, title: null, url_normalized: 'https://example.com/a' });

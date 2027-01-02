@@ -3,7 +3,7 @@ import Foundation
 /// What each action does to the phone's copy, as the server will do it to the reader's
 /// library (`backend/src/services/library-actions.ts`). Both run `shared/library/cases`.
 ///
-/// The later time wins for the archive, the Shelf, reminders, places and each field of a
+/// The later time wins for the archive, the Shelf, the Desk, reminders, places and each field of a
 /// highlight; tags and readings add up; for the rest the last to arrive wins.
 
 enum Clock: Hashable, Sendable {
@@ -11,6 +11,7 @@ enum Clock: Hashable, Sendable {
   case shelve(String)
   /// Set only while it's off.
   case unshelved(String)
+  case desk(String)
   case resurface(String)
   case filed(save: String, collection: String)
   case highlightRemoved(save: String, id: String)
@@ -70,11 +71,20 @@ extension Library {
       return change(rkey) { save, clocks in
         guard Self.isLatest(at, over: save.archivedAt, .archive(rkey), &clocks) else { return true }
         save.archivedAt = archived ? at : nil
+        // Off the Desk too, unless it was pinned since.
+        if archived, Self.isLatest(at, .desk(rkey), &clocks) { save.deskPlace = nil }
         return true
       }
     case .shelve(let rkey, let shelved): return shelve(rkey, shelved, at)
     case .tag(let rkey, let tag, let on):
       return change(rkey) { save, _ in Self.setTag(tag, on, &save.tags) }
+    case .desk(let rkey, let place):
+      return change(rkey) { save, clocks in
+        // Done since, which takes it off.
+        if save.archivedAt ?? 0 > at { return true }
+        if Self.isLatest(at, .desk(rkey), &clocks) { save.deskPlace = place }
+        return true
+      }
     case .resurface(let rkey, let time):
       return change(rkey) { save, clocks in
         if Self.isLatest(at, .resurface(rkey), &clocks) { save.resurfaceAt = time }
@@ -133,8 +143,10 @@ extension Library {
   func lastTime(of change: Change) -> Milliseconds {
     switch change {
     case .archive(let rkey, _):
-      max(saves[rkey]?.archivedAt ?? 0, clocks[.archive(rkey)] ?? 0)
+      max(
+        saves[rkey]?.archivedAt ?? 0, clocks[.archive(rkey)] ?? 0, clocks[.desk(rkey)] ?? 0)
     case .shelve(let rkey, _): clocks[.shelve(rkey)] ?? 0
+    case .desk(let rkey, _): max(saves[rkey]?.archivedAt ?? 0, clocks[.desk(rkey)] ?? 0)
     case .progress(let rkey, _, _): saves[rkey]?.progress?.lastReadAt ?? 0
     case .pdfPlace(let rkey, _): saves[rkey]?.pdfPlace?["lastReadAt"]?.number ?? 0
     default: 0

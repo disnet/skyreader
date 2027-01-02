@@ -51,6 +51,11 @@ final class LibraryCasesTests: XCTestCase {
     XCTAssertEqual(page.cursor, "1.2")
   }
 
+  func testAPinGoesToTheSaveAPostBecomes() {
+    XCTAssertEqual(
+      Change.desk(save: "post", place: 1).moved(to: "a"), .desk(save: "a", place: 1))
+  }
+
   func testEveryCase() throws {
     let folder = shared.appendingPathComponent("cases")
     let files = try FileManager.default.contentsOfDirectory(

@@ -1,0 +1,424 @@
+[
+  {
+    "name": "pins a page to the Desk",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa"
+      }
+    ],
+    "actions": [
+      {
+        "type": "desk",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa",
+        "place": 0
+      }
+    ],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "deskPlace": 0,
+          "archivedAt": null
+        }
+      ]
+    }
+  },
+  {
+    "name": "takes one off",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa",
+        "deskPlace": 3
+      }
+    ],
+    "actions": [
+      {
+        "type": "desk",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa",
+        "place": null
+      }
+    ],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "deskPlace": null
+        }
+      ]
+    }
+  },
+  {
+    "name": "moves one between two others, which stay as they were",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa",
+        "deskPlace": 1
+      },
+      {
+        "rkey": "3ksavebbbbbbb",
+        "deskPlace": 2
+      },
+      {
+        "rkey": "3ksaveccccccc",
+        "deskPlace": 3
+      }
+    ],
+    "actions": [
+      {
+        "type": "desk",
+        "at": 5000,
+        "save": "3ksaveccccccc",
+        "place": 1.5
+      }
+    ],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "deskPlace": 1
+        },
+        {
+          "rkey": "3ksaveccccccc",
+          "deskPlace": 1.5
+        },
+        {
+          "rkey": "3ksavebbbbbbb",
+          "deskPlace": 2
+        }
+      ]
+    }
+  },
+  {
+    "name": "puts one left of the first",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa",
+        "deskPlace": 3
+      }
+    ],
+    "actions": [
+      {
+        "type": "desk",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa",
+        "place": -1
+      }
+    ],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "deskPlace": -1
+        }
+      ]
+    }
+  },
+  {
+    "name": "keeps one off that was taken off after it was pinned, whichever arrives first",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa"
+      }
+    ],
+    "actions": [
+      {
+        "type": "desk",
+        "at": 6000,
+        "save": "3ksaveaaaaaaa",
+        "place": null
+      },
+      {
+        "type": "desk",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa",
+        "place": 2
+      }
+    ],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "deskPlace": null
+        }
+      ]
+    }
+  },
+  {
+    "name": "keeps the later of two moves",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa",
+        "deskPlace": 3
+      }
+    ],
+    "actions": [
+      {
+        "type": "desk",
+        "at": 6000,
+        "save": "3ksaveaaaaaaa",
+        "place": 1
+      },
+      {
+        "type": "desk",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa",
+        "place": 2
+      }
+    ],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "deskPlace": 1
+        }
+      ]
+    }
+  },
+  {
+    "name": "puts back one moved after it was taken off",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa",
+        "deskPlace": 3
+      }
+    ],
+    "actions": [
+      {
+        "type": "desk",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa",
+        "place": null
+      },
+      {
+        "type": "desk",
+        "at": 6000,
+        "save": "3ksaveaaaaaaa",
+        "place": 2
+      }
+    ],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "deskPlace": 2
+        }
+      ]
+    }
+  },
+  {
+    "name": "takes off what the reader is done with",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa",
+        "deskPlace": 3
+      }
+    ],
+    "actions": [
+      {
+        "type": "archive",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa",
+        "archived": true
+      }
+    ],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "archivedAt": 5000,
+          "deskPlace": null
+        }
+      ]
+    }
+  },
+  {
+    "name": "leaves it off when it goes back to the Queue",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa",
+        "deskPlace": 3
+      }
+    ],
+    "actions": [
+      {
+        "type": "archive",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa",
+        "archived": true
+      },
+      {
+        "type": "archive",
+        "at": 6000,
+        "save": "3ksaveaaaaaaa",
+        "archived": false
+      }
+    ],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "archivedAt": null,
+          "deskPlace": null
+        }
+      ]
+    }
+  },
+  {
+    "name": "pins one from the Archive, which stays there",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa",
+        "archivedAt": 5000
+      }
+    ],
+    "actions": [
+      {
+        "type": "desk",
+        "at": 6000,
+        "save": "3ksaveaaaaaaa",
+        "place": 1
+      }
+    ],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "archivedAt": 5000,
+          "deskPlace": 1
+        }
+      ]
+    }
+  },
+  {
+    "name": "keeps one pinned after the reader was done with it",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa"
+      }
+    ],
+    "actions": [
+      {
+        "type": "desk",
+        "at": 6000,
+        "save": "3ksaveaaaaaaa",
+        "place": 1
+      },
+      {
+        "type": "archive",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa",
+        "archived": true
+      }
+    ],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "archivedAt": 5000,
+          "deskPlace": 1
+        }
+      ]
+    }
+  },
+  {
+    "name": "keeps one off that was done after it was pinned",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa"
+      }
+    ],
+    "actions": [
+      {
+        "type": "archive",
+        "at": 6000,
+        "save": "3ksaveaaaaaaa",
+        "archived": true
+      },
+      {
+        "type": "desk",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa",
+        "place": 1
+      }
+    ],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "archivedAt": 6000,
+          "deskPlace": null
+        }
+      ]
+    }
+  },
+  {
+    "name": "keeps one off that went through Done and back after it was pinned",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa"
+      }
+    ],
+    "actions": [
+      {
+        "type": "archive",
+        "at": 6000,
+        "save": "3ksaveaaaaaaa",
+        "archived": true
+      },
+      {
+        "type": "archive",
+        "at": 7000,
+        "save": "3ksaveaaaaaaa",
+        "archived": false
+      },
+      {
+        "type": "desk",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa",
+        "place": 1
+      }
+    ],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "archivedAt": null,
+          "deskPlace": null
+        }
+      ]
+    }
+  },
+  {
+    "name": "turns down a place that isn't one, and a save that isn't there",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa"
+      }
+    ],
+    "actions": [
+      {
+        "type": "desk",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa",
+        "place": "first"
+      },
+      {
+        "type": "desk",
+        "at": 5000,
+        "save": "3ksavebbbbbbb",
+        "place": 1
+      }
+    ],
+    "refused": [0, 1],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "deskPlace": null
+        }
+      ]
+    }
+  }
+]
