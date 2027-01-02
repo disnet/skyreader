@@ -58,10 +58,7 @@ struct ReaderScreen: View {
       .modifier(FromHome(home: home, library: library, reader: reader, readOn: layOnDesk))
       .animation(reducesMotion ? nil : .easeOut(duration: 0.25), value: isLifted)
       .animation(reducesMotion ? nil : .easeOut(duration: 0.15), value: reader.highlightBox)
-      .onAppear {
-        library.openPiece = reader.rkey
-        layOnDesk()
-      }
+      .onAppear { layOnDesk() }
       .task(id: reader.rkey) { await reader.load() }
       .task(id: reader.rkey) {
         isSlow = false
@@ -313,6 +310,7 @@ struct ReaderScreen: View {
   /// The one that's open lies there loose, unless it was only looked into.
   private func layOnDesk() {
     guard reader.save != nil, reader.look == nil else { return }
+    library.openPiece = reader.rkey
     library.changeDesk { $0.lay(reader.rkey) }
   }
 

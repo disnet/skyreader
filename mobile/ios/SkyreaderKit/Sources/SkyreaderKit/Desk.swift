@@ -209,7 +209,7 @@ extension LibraryModel {
     var desk = desk
     change(&desk)
     desk.keepArchived { library.saves[$0]?.isArchived == true && !self.desk.pieces.contains($0) }
-    if desk.isJoined == true { share(desk, was: self.desk) }
+    share(desk, was: self.desk)
     keep(desk)
   }
 
@@ -223,8 +223,18 @@ extension LibraryModel {
     return true
   }
 
-  /// Takes in what the reader's other devices did, once the whole library is here.
+  /// Takes in what the reader's other devices did, and the pages that have come, once the whole
+  /// library is here.
   func settleDesk() {
+    layDesk()
+    var desk = desk
+    desk.receive(saved: { save(of: $0)?.rkey }, isComing: isWaiting)
+    share(desk, was: self.desk)
+    keep(desk)
+  }
+
+  /// Lays it as the places say. The first time, what only this phone has is put with the rest.
+  func layDesk() {
     var desk = desk
     let pinned = library.saves.values.filter { $0.deskPlace != nil }
       .map { Desk.Placed(rkey: $0.rkey, place: $0.deskPlace) }
@@ -233,24 +243,29 @@ extension LibraryModel {
       pinned: pinned, open: openPiece, isArchived: { library.saves[$0]?.isArchived })
     var joined = desk
     for rkey in own { joined.put(rkey) }
-    // As if long ago, so that whatever was done on the others wins.
-    share(joined, was: desk, at: 1)
-    desk = joined
-    desk.receive(saved: { save(of: $0)?.rkey }, isComing: isWaiting)
-    share(desk, was: joined)
-    keep(desk)
+    share(joined, was: desk) { last in
+      // Long ago, so that whatever was done on the others wins: not near 0, which the server
+      // could take for no time at all. One from the Archive was put here after it was archived,
+      // and the server dates that by when it heard.
+      last > 0 ? last + 60_000 : 1_000_000_000_000
+    }
+    // Couldn't be stored: another time.
+    guard own.allSatisfy({ library.saves[$0]?.deskPlace != nil }) else { return }
+    keep(joined)
   }
 
   /// Tells the reader's other devices what was pinned, moved and taken off. Only the pieces that
   /// moved get a new place.
-  private func share(_ desk: Desk, was: Desk, at time: Milliseconds? = nil) {
+  private func share(
+    _ desk: Desk, was: Desk, at time: ((Milliseconds) -> Milliseconds)? = nil
+  ) {
     let before = was.kept
     let now = desk.kept
     guard before != now else { return }
     let off = before.filter { !now.contains($0) && library.saves[$0]?.deskPlace != nil }
     let pieces = now.compactMap { rkey -> Desk.Placed? in
       guard let save = library.saves[rkey] else { return nil }
-      // Taken off elsewhere, which the Desk here hasn't heard of yet.
+      // Taken off elsewhere, or still to be put together with theirs: `layDesk` sees to it.
       if save.deskPlace == nil, before.contains(rkey) { return nil }
       return Desk.Placed(rkey: rkey, place: save.deskPlace)
     }

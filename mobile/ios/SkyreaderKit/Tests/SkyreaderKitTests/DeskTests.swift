@@ -283,4 +283,86 @@ final class DeskTests: XCTestCase {
     XCTAssertEqual(lie(again.desk), ["~d", "a", "b", "e"])
     XCTAssertEqual(again.unsentCount, 0)
   }
+
+  func testWhatIsDoneBeforeDesksArePutTogetherIsKept() async throws {
+    let (_, other) = try await twoDevices()
+    for rkey in ["a", "b"] { other.changeDesk { $0.put(rkey) } }
+    other.changeDesk { $0.take("b") }
+    await other.sync()
+    let store = try LibraryStore(path: nil)
+    let old = #"{"pieces": ["a", "d"], "staying": [], "awaited": []}"#
+    try store.keep(try JSONDecoder().decode(Desk.self, from: Data(old.utf8)))
+    let phone = try await device(store)
+    server.pageSize = 1
+    let syncing = Task { await phone.sync() }
+    while phone.library.saves["a"] == nil || phone.library.saves["b"] == nil {
+      await Task.yield()
+    }
+    XCTAssertNil(phone.desk.isJoined)
+    phone.changeDesk { $0.take("a") }
+    phone.changeDesk { $0.put("b") }
+    await syncing.value
+    await phone.sync()
+    XCTAssertEqual(lie(phone.desk), ["b", "d"])
+  }
+
+  func testOnePinnedFromTheArchiveIsPutTogetherToo() async throws {
+    var archived = Save.sample("a")
+    archived.archivedAt = 5000
+    server.set(archived)
+    let store = try LibraryStore(path: nil)
+    let old = #"{"pieces": ["a"], "staying": ["a"], "awaited": []}"#
+    try store.keep(try JSONDecoder().decode(Desk.self, from: Data(old.utf8)))
+    let phone = try await device(store)
+    await phone.sync()
+    await phone.sync()
+    XCTAssertEqual(lie(phone.desk), ["a"])
+    // The server dates archiving by when it heard, a little later.
+    XCTAssertEqual(server.batches.flatMap { $0 }.map(\.at), [65000])
+  }
+
+  func testAMoveElsewhereIsTakenInWhenTheRestOfASyncIsLost() async throws {
+    let (phone, other) = try await twoDevices()
+    for rkey in ["a", "b", "c"] { phone.changeDesk { $0.put(rkey) } }
+    await phone.sync()
+    await other.sync()
+    other.changeDesk { $0.put("a", after: "c") }
+    await other.sync()
+    for rkey in ["x", "y", "z"] { server.set(.sample(rkey)) }
+    server.afterAnswering = ("/api/library/sync", { [server] in server.isOffline = true })
+    await phone.sync()
+    XCTAssertNil(phone.library.saves["z"])
+    phone.changeDesk { $0.put("d") }
+    server.isOffline = false
+    await phone.sync()
+    await other.sync()
+    XCTAssertEqual(lie(phone.desk), ["b", "c", "a", "d"])
+    XCTAssertEqual(lie(other.desk), ["b", "c", "a", "d"])
+  }
+
+  func testADeletedOneComesBackToItsPlace() async throws {
+    let (phone, other) = try await twoDevices()
+    for rkey in ["a", "b", "c"] { phone.changeDesk { $0.put(rkey) } }
+    await phone.sync()
+    await other.sync()
+    let deletion = try XCTUnwrap(phone.delete(["c"]))
+    for rkey in ["d", "e"] { other.changeDesk { $0.put(rkey, at: 0) } }
+    await other.sync()
+    await phone.sync()
+    XCTAssertEqual(lie(phone.desk), ["e", "d", "a", "b"])
+    phone.undo(deletion)
+    XCTAssertEqual(lie(phone.desk), ["e", "d", "a", "b", "c"])
+  }
+
+  func testNothingIsSaidOfAPinOnWhatIsGone() async throws {
+    let (phone, _) = try await twoDevices()
+    server.isOffline = true
+    phone.changeDesk { $0.put("a") }
+    server.remove("a")
+    server.isOffline = false
+    await phone.sync()
+    XCTAssertNil(phone.refusal)
+    XCTAssertEqual(lie(phone.desk), [])
+    XCTAssertEqual(phone.unsentCount, 0)
+  }
 }

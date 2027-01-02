@@ -107,7 +107,7 @@ public final class LibraryModel {
     notePostsComing()
     hasSynced = kept.isWhole
     isLoaded = true
-    if hasSynced { settleDesk() }
+    if hasSynced, desk.isJoined == true { layDesk() }
   }
 
   /// The saves whose texts, and pictures, are kept ready.
@@ -120,14 +120,16 @@ public final class LibraryModel {
   @discardableResult
   public func perform(_ changes: [Change]) -> Int { changes.count - enact(changes).count }
 
-  /// Answers with what it came to. `isHeld` keeps it from the server for now (`held`).
+  /// Answers with what it came to. `isHeld` keeps it from the server for now (`held`). `time` is
+  /// made of when what a change is to was last changed.
   @discardableResult
   func enact(
-    _ changes: [Change], isHeld: Bool = false, at time: Milliseconds? = nil
+    _ changes: [Change], isHeld: Bool = false,
+    at time: ((Milliseconds) -> Milliseconds)? = nil
   ) -> [Action] {
-    let now = time ?? Date().milliseconds
+    let now = Date().milliseconds
     // Never before what it changes, though another device's clock, or the server's, is ahead.
-    let actions = library.apply(changes) { max(now, $0) }
+    let actions = library.apply(changes, at: time ?? { max(now, $0) })
     guard !actions.isEmpty else { return [] }
     do {
       try store.enqueue(actions)
@@ -352,7 +354,11 @@ public final class LibraryModel {
         }).map(\.change) where fields.contains("marginRkey") {
           if let note = change["marginRkey"]?.string { try? await client.deleteMarginNote(note) }
         }
-        refusal = pairs.first { !$1.ok }?.1.error ?? "Skyreader couldn’t keep that change."
+        let error = pairs.first {
+          // Going on from a piece pins it: one deleted elsewhere by now is nothing to tell of.
+          if case .desk = $0.change { false } else { !$1.ok }
+        }
+        if let error { refusal = error.1.error ?? "Skyreader couldn’t keep that change." }
       }
     }
     if let trouble { throw trouble }
@@ -442,8 +448,12 @@ public final class LibraryModel {
       try store.take(page)
       kept.library.take(page)
       kept.cursor = page.cursor
+      if page.full { kept.isWhole = false }
+      if !page.more { kept.isWhole = true }
       more = page.more
       show()
+      // At once, or the next change to the Desk would undo theirs.
+      if kept.isWhole, desk.isJoined == true { layDesk() }
     }
     hasSynced = true
     try store.dropOrphans()
