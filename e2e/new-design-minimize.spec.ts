@@ -9,7 +9,7 @@ import { seedSavedArticle, type TestUser } from './seed';
 
 const TITLES = ['A Desk by the Window', 'Keeping Fewer Things', 'The Slow Web'];
 const page_ = (page: Page) => page.locator('.reader-overlay:visible');
-const row = (page: Page) => page.getByRole('navigation', { name: 'Also open' });
+const row = (page: Page) => page.getByRole('navigation', { name: 'Beside this page' });
 const spine = (page: Page, title: string) => row(page).getByRole('button', { name: title }).first();
 const text = (page: Page, i: number) =>
   page.locator('.reader-overlay:visible .reader-body p', { hasText: `Essay ${i} line 0 ` });
@@ -197,7 +197,7 @@ test.describe('minimizing the page', () => {
     await open(page, testUser);
     await minimize(page).click();
     await row(page)
-      .getByRole('button', { name: `Close “${TITLES[1]}”` })
+      .getByRole('button', { name: `Unpin “${TITLES[1]}”` })
       .click();
     await page.getByRole('button', { name: 'Find something to read' }).last().click();
     await page
@@ -234,13 +234,13 @@ test.describe('minimizing the page', () => {
     await minimize(page).click();
     for (const title of [TITLES[1], TITLES[0]]) {
       await row(page)
-        .getByRole('button', { name: `Close “${title}”` })
+        .getByRole('button', { name: `Unpin “${title}”` })
         .click();
       await expect(row(page).locator('.spine', { hasText: title })).toHaveCount(0);
     }
     await expect(spine(page, TITLES[2])).toBeFocused();
     await row(page)
-      .getByRole('button', { name: `Close “${TITLES[2]}”` })
+      .getByRole('button', { name: `Unpin “${TITLES[2]}”` })
       .click();
     await expect(page.locator('.reader-overlay')).toHaveCount(0);
     await expect(page).toHaveURL(/\/saved$/);

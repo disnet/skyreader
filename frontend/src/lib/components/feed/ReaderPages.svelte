@@ -19,7 +19,7 @@
   import { savesStore } from '$lib/stores/saves.svelte';
   import type { SavedItem } from '$lib/types';
   import { savedItemDisplayKey } from '$lib/utils/dailyMagazine';
-  import { pieceKeys, samePiece, type DeskEntry } from '$lib/utils/desk';
+  import { moreLabel, pieceKeys, samePiece, type DeskEntry } from '$lib/utils/desk';
   import { openKeyInReader, provideOpenPages, switchKeyInReader } from '$lib/utils/openInReader';
   import {
     keepRow,
@@ -729,8 +729,8 @@
     {#if around.rest.length > 0}
       <div class="end" class:resizing style:left={`${restLeft}px`} style:width={`${spineAt}px`}>
         <DeskTile
-          label={`${around.rest.length} more open`}
-          dialog="Also open"
+          label={moreLabel(around.rest)}
+          dialog="More beside this page"
           shift={shiftFor(restLeft)}
         >
           <span class="count">{around.rest.length} more</span>

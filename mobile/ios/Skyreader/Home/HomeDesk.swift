@@ -76,7 +76,9 @@ struct HomeDesk: View {
         .floats(in: .circle)
         .frame(width: 44, height: 44).contentShape(.rect)
     }
-    .accessibilityLabel("Close “\(save.displayTitle)”")
+    .accessibilityLabel(
+      model.desk.loose == save.rkey
+        ? "Close “\(save.displayTitle)”" : "Unpin “\(save.displayTitle)”")
     .accessibilityIdentifier("home-take-off")
     .padding(3)
     .transition(.opacity)
@@ -209,7 +211,10 @@ struct HomeActions: View {
       }
     }
     if model.desk.pieces.contains(save.rkey) {
-      Button("Don’t keep open", systemImage: "pin.slash") {
+      Button(
+        model.desk.loose == save.rkey ? "Close" : "Unpin",
+        systemImage: model.desk.loose == save.rkey ? "xmark" : "pin.slash"
+      ) {
         prompts.takeOffDesk(save, in: model)
       }
     } else {
@@ -236,7 +241,7 @@ extension LibraryPrompts {
     guard let place = model.desk.pieces.firstIndex(of: save.rkey) else { return }
     let isLoose = model.desk.loose == save.rkey
     model.changeDesk { $0.take(save.rkey) }
-    done = Done("Closed") {
+    done = Done(isLoose ? "Closed" : "Unpinned") {
       model.changeDesk { $0.putBack(save.rkey, at: place, loose: isLoose) }
     }
   }

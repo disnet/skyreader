@@ -15,7 +15,7 @@ Most of the public things live in your **PDS**: the part of your Atmosphere acco
 | Subscriptions             | Skyreader's servers (+ your PDS: public if you opt in, else a private space) | Private; public if you make it public      |
 | Saved articles            | Skyreader's servers + your devices (+ a private space on your PDS)           | Private; public if you make them public    |
 | PDFs and EPUBs            | Skyreader's servers (+ your private space, unless you turn it off)           | Private, even when your saves are public   |
-| What you have open        | Skyreader's servers (what's pinned) + your devices                           | Private                                    |
+| What you've pinned        | Skyreader's servers (what's pinned) + your devices                           | Private                                    |
 | Newsletters               | Skyreader's servers                                                          | Private                                    |
 | Search and saved searches | Skyreader's servers                                                          | Private                                    |
 | Highlights and notes      | Skyreader's servers + your devices (+ a private space on your PDS)           | Private; a highlight you publish is public |

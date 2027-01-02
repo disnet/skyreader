@@ -49,13 +49,13 @@ async function anotherDevice(browser: Browser, page: Page): Promise<Page> {
   return context.newPage();
 }
 
-const desk = (page: Page) => page.getByRole('region', { name: "What's open" });
+const desk = (page: Page) => page.getByRole('region', { name: "What you're reading" });
 const expectDesk = (page: Page, ...titles: string[]) =>
   expect
     .poll(
       () =>
         desk(page)
-          .getByRole('button', { name: /^Close “/ })
+          .getByRole('button', { name: /^(Unpin|Close) “/ })
           .evaluateAll((buttons) =>
             buttons.map((b) => /“(.*)”/.exec(b.getAttribute('aria-label')!)![1])
           ),
@@ -90,7 +90,7 @@ test('two Desks become one, and follow each other from there, offline too', asyn
 
   // Taken off without a connection, it goes from the other one later.
   await desktop.context().setOffline(true);
-  await desk(desktop).getByRole('button', { name: 'Close “First”' }).click();
+  await desk(desktop).getByRole('button', { name: 'Unpin “First”' }).click();
   await expectDesk(desktop, 'Second');
   const sent = labelSent(desktop, 'DELETE');
   await desktop.context().setOffline(false);

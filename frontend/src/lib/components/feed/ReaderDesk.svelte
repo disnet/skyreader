@@ -12,6 +12,7 @@
     showShortcut = false,
     showTitle = true,
     onswitch,
+    onpin,
   }: {
     /** The open piece, as a Desk row. */
     current: DeskEntry;
@@ -20,6 +21,8 @@
     /** False where the host already names it (the phone's sheet). */
     showTitle?: boolean;
     onswitch: (key: string) => void;
+    /** Pin the open piece, or unpin it, as the reader's own pin does. */
+    onpin: () => void;
   } = $props();
 
   let onDesk = $derived(deskStore.has(current.key));
@@ -28,16 +31,16 @@
   let previousOffDesk = $derived(previous && !deskStore.has(previous.key) ? previous : null);
 
   function status(entry: DeskEntry): string {
-    if (entry.key === current.key) return 'Reading now';
+    if (entry.key === current.key) return entry.loose ? 'Reading now · Not pinned' : 'Reading now';
     const fraction = deskProgress(entry);
     const where = fraction === null ? 'Not started' : `${Math.round(fraction * 100)}%`;
-    return [entry.source, where].filter(Boolean).join(' · ');
+    return [entry.source, where, entry.loose && 'Not pinned'].filter(Boolean).join(' · ');
   }
 </script>
 
 <div class="desk">
   <div class="desk-head">
-    {#if showTitle}<span class="desk-title">What's open</span>{/if}
+    {#if showTitle}<span class="desk-title">Pinned pieces</span>{/if}
     <span class="desk-sub">What you're reading now. Each opens where you left off.</span>
   </div>
 
@@ -45,8 +48,6 @@
     <ul class="desk-list">
       {#each deskStore.entries as entry (entry.key)}
         {@const isCurrent = entry.key === current.key}
-        <!-- The one being read stays in front when it's taken off, so this isn't called closing.
-             So does one side by side with it. -->
         <li class="desk-row">
           <button
             type="button"
@@ -59,15 +60,18 @@
             <span class="desk-item-title">{entry.title}</span>
             <span class="desk-item-meta">{status(entry)}</span>
           </button>
-          <button
-            type="button"
-            class="desk-remove"
-            aria-label={`Don't keep “${entry.title}” open`}
-            title="Don't keep open"
-            onclick={() => deskStore.remove(entry.key)}
-          >
-            <Icon name="x" size={14} />
-          </button>
+          <!-- The one being read has the button below, and a loose one just makes way. -->
+          {#if !isCurrent && !entry.loose}
+            <button
+              type="button"
+              class="desk-remove"
+              aria-label={`Unpin “${entry.title}”`}
+              title="Unpin"
+              onclick={() => deskStore.remove(entry.key)}
+            >
+              <Icon name="x" size={14} />
+            </button>
+          {/if}
         </li>
       {/each}
     </ul>
@@ -88,13 +92,9 @@
     </ul>
   {/if}
 
-  <button
-    type="button"
-    class="desk-toggle"
-    onclick={() => (onDesk && !loose ? deskStore.remove(current.key) : deskStore.keep(current))}
-  >
+  <button type="button" class="desk-toggle" onclick={onpin}>
     <Icon name={onDesk && !loose ? 'minus' : 'pin'} size={14} />
-    {onDesk && !loose ? "Don't keep this open" : 'Pin this'}
+    {onDesk && !loose ? 'Unpin this' : 'Pin this'}
   </button>
 </div>
 

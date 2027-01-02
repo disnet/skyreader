@@ -434,7 +434,8 @@ function createDeskStore() {
       madeWay = before.find((e) => e.loose) ?? null;
       commit(loosenOnDesk(desk, entry, unpinned));
       // There's one loose place, and the reader only touched this piece.
-      if (unpinned && madeWay) offerBack([madeWay], before, `Not keeping “${madeWay.title}” open`);
+      if (unpinned && madeWay)
+        offerBack([madeWay], before, `Unpinned. “${madeWay.title}” made way for it.`);
     },
     /**
      * The reader goes on from `entry` to `key`, which keeps it. Going back to the
@@ -483,16 +484,16 @@ function createDeskStore() {
     remove(key: string) {
       commit(removeFromDesk(desk, key));
     },
-    /** Take several off at once, with a way back. */
+    /** Unpin several at once and take them off, with a way back. The loose one stays. */
     clear(keys: readonly string[]) {
-      const gone = desk.entries.filter((e) => keys.includes(e.key));
+      const gone = desk.entries.filter((e) => !e.loose && keys.includes(e.key));
       if (!gone.length) return;
       const before = desk.entries;
       commit({ ...desk, entries: before.filter((e) => !gone.includes(e)) });
       offerBack(
         gone,
         before,
-        gone.length === 1 ? `Closed “${gone[0].title}”` : `Closed ${gone.length} pieces`
+        gone.length === 1 ? `Unpinned “${gone[0].title}”` : `Unpinned ${gone.length} pieces`
       );
     },
     /**

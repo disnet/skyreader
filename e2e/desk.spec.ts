@@ -48,11 +48,11 @@ test('pieces go on the Desk and switch in place; Back still closes the reader', 
   await seedPieces(testUser);
   await page.goto('/saved');
   const reader = page.locator('.reader-overlay');
-  const panel = reader.getByRole('dialog', { name: "What's open" });
+  const panel = reader.getByRole('dialog', { name: 'Pinned pieces' });
 
   // Put two pieces on the Desk.
   await openFromQueue(page, PIECES[0].title);
-  await fromMore(page, /^What's open/);
+  await fromMore(page, /^Pinned pieces/);
   await panel.getByRole('button', { name: 'Pin this' }).click();
   await expect(panel.locator('.desk-item')).toHaveCount(1);
   await page.keyboard.press('Escape');
@@ -61,9 +61,9 @@ test('pieces go on the Desk and switch in place; Back still closes the reader', 
   await expect(reader).toHaveCount(0);
 
   await openFromQueue(page, PIECES[1].title);
-  await fromMore(page, /^What's open/);
+  await fromMore(page, /^Pinned pieces/);
   await panel.getByRole('button', { name: 'Pin this' }).click();
-  await expect(panel.locator('.desk-item')).toHaveCount(2);
+  await expect(panel.locator('.desk-list').first().locator('.desk-item')).toHaveCount(2);
   await expect(panel.locator('.desk-item.current')).toContainText(PIECES[1].title);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/desk-desktop.png` });
 
@@ -86,10 +86,12 @@ test('pieces go on the Desk and switch in place; Back still closes the reader', 
 
   // The Desk outlives the reader, and taking a piece off works from the panel.
   await openFromQueue(page, PIECES[2].title);
-  await fromMore(page, /^What's open/);
+  await fromMore(page, /^Pinned pieces/);
   await expect(panel.locator('.desk-item')).toHaveCount(3);
-  await panel.getByRole('button', { name: `Don't keep “${PIECES[0].title}” open` }).click();
-  await expect(panel.getByRole('button', { name: /^Don't keep “/ })).toHaveCount(2);
+  await panel.getByRole('button', { name: `Unpin “${PIECES[0].title}”` }).click();
+  await expect(panel.locator('.desk-list').first().locator('.desk-item')).toHaveCount(2);
+  // The one being read has the button below instead.
+  await expect(panel.getByRole('button', { name: /^Unpin “/ })).toHaveCount(1);
   // The panel stays up for another.
   await expect(panel).toBeVisible();
 });

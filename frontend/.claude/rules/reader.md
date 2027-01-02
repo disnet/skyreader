@@ -113,8 +113,8 @@ page would have no reader stack to receive it and would sit there inert.
 
 ## The Desk
 
-A name for the code only. Readers see what it does: pieces are **open**, **Pin** keeps one open, and **Close** takes
-one off. A page on screen stays there when it's taken off, so wherever it may be, it's "Don't keep open".
+A name for the code only. Readers see only the pin: **Pin** keeps a piece, **Unpin** lets it go, and the set is what's
+**pinned**. The loose piece isn't pinned, so its × says **Close** (`offLabel`) and no count calls it pinned (`moreLabel`).
 
 The pieces a reader has open, flipped between from inside the reader
 (`stores/desk.svelte.ts`, pure list logic in `utils/desk.ts`, UI in `feed/ReaderDesk.svelte`).

@@ -323,7 +323,7 @@ struct ReaderStage<Page: View>: View {
         .accessibilityHidden(save == nil && !(side > 0 && desk.hasEmptyPlace))
         .accessibilityLabel(save?.displayTitle ?? "Find something to read")
         .accessibilityValue(save.map(desk.isLoose) == true ? "Not pinned" : "")
-        .accessibilityHint(save == nil || desk.isOfPosts ? "" : "Also open")
+        .accessibilityHint(save == nil || desk.isOfPosts ? "" : "Beside this page")
         .accessibilityIdentifier(side > 0 ? "desk-after" : "desk-before")
         .scaleEffect(backdrop.scale(back: back, corner: 0))
         // Straight by the time it's in the middle, to be read.

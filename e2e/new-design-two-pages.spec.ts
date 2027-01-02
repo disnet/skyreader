@@ -44,7 +44,7 @@ const reader = (page: Page, name: string) =>
 const titles = (page: Page) => page.locator('.reader-overlay .reader-title');
 const spine = (page: Page, name: string) =>
   page
-    .getByRole('navigation', { name: 'Also open' })
+    .getByRole('navigation', { name: 'Beside this page' })
     .getByRole('button', { name: new RegExp(`^${name}`) });
 
 async function openLink(page: Page, from: string, nth = 0) {
@@ -495,7 +495,7 @@ test.describe('On a wide window', () => {
     await expect.poll(row).toBe('[First] Second Third Fourth');
 
     // Taken off and opened again, it's a new one: not back where it stood.
-    await page.getByRole('button', { name: 'Close “Third Piece”' }).click();
+    await page.getByRole('button', { name: 'Unpin “Third Piece”' }).click();
     await reader(page, 'First Piece').getByRole('button', { name: 'Back', exact: true }).click();
     await expect(titles(page)).toHaveCount(0);
     await page.locator('.bookmark-title', { hasText: 'Third Piece' }).click();
