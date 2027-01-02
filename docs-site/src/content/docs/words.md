@@ -27,7 +27,7 @@ Skyreader borrows a few words from the open network it runs on, and has a few of
 - **Shelf**: Everything you've saved, read or not, and the collections you group it into.
 - **Collection**: A group of things on your Shelf, like a course's readings. Private unless you [make it public](/guide/your-library/#who-can-see-a-collection).
 - **Watch**: A switch on a save that tells you when people share it or, for a paper, when it's cited. Private. See [Watching for updates](/guide/your-library/#watching-for-updates).
-- **Desk**: The pieces you're reading right now, to flip between from inside the reader. The next piece you open takes the place of the last one, unless you **pin** it. Private, and on one device. See [Reading](/guide/reading/#reading-a-few-at-once-the-desk).
+- **Desk**: The pieces you're reading right now, to flip between from inside the reader. The next piece you open takes the place of the last one, unless you **pin** it. What you pin is on all your devices, and private. See [Reading](/guide/reading/#reading-a-few-at-once-the-desk).
 - **Daily**: A magazine issue Skyreader builds from your saves, sized to the time you have. See [Reading](/guide/reading/#the-daily-magazine).
 - **Discussion**: The section at the end of an article that gathers what people across the Atmosphere have said about it. See [Reading](/guide/reading/#discussion).
 - **Look back**: A small handful of your old highlights at a time, so they come back to you. See [Look back](/guide/saving-and-highlights/#look-back).

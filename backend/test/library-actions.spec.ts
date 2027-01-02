@@ -100,6 +100,19 @@ describe('saves that share a name', () => {
       highlights: [{ id: 'new' }],
     });
   });
+
+  it('pins one to the Desk without the other, and takes off only that one', async () => {
+    await save(app.did, A, { item_guid: PAGE });
+    await save(app.did, B, { url: PAGE, url_normalized: PAGE });
+    const places = async () =>
+      Object.fromEntries((await app.library()).saves.map((s) => [s.rkey, s.deskPlace]));
+    await app.send([act('desk', { place: 1 })]);
+    expect(await places()).toEqual({ [A]: 1, [B]: null });
+    await app.send([act('desk', { save: B, place: 2 })]);
+    expect(await places()).toEqual({ [A]: 1, [B]: 2 });
+    await app.send([act('desk', { save: B, place: null })]);
+    expect(await places()).toEqual({ [A]: 1, [B]: null });
+  });
 });
 
 describe('a save given a new rkey', () => {
@@ -145,6 +158,13 @@ describe('a save made again', () => {
     await save(app.did, A);
     await app.send([act('tag', { tag: 't', on: true })]);
     expect(await only()).toMatchObject({ rkey: A, tags: ['t'] });
+  });
+
+  it('is not on the Desk because the one deleted before it was', async () => {
+    await save(app.did, A, { item_guid: 'guid' });
+    await app.send([act('desk', { place: 1 }), act('delete', {})]);
+    await save(app.did, '3ksavecccccc1', { item_guid: 'guid', url: URL_A });
+    expect((await only()).deskPlace).toBeNull();
   });
 });
 

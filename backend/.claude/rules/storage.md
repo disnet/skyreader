@@ -60,7 +60,7 @@ Key tables:
   ignores them, and a post hidden by hand (label `hidden`) too. Never written to the PDS
 - `library_changes` - What changed in each reader's library, one row per save, label key or
   collection, moved to the end on each change. **Kept by triggers** (migration 0144, the only ones
-  here), so writers do nothing; read by `GET /api/library/sync`. A migration that rebuilds
+  here; the label ones are in 0152), so writers do nothing; read by `GET /api/library/sync`. A migration that rebuilds
   `saved_articles`, `item_labels_cache`, `backed_collection_members` or a `shelf_collection*` table drops its triggers and must
   make them again, and `meta.changes` on them counts the triggers' rows too. A label or column that a synced save starts to show goes in the triggers and in
   `services/library-sync.ts`

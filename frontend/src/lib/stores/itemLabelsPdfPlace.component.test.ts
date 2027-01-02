@@ -8,7 +8,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const enqueue = vi.fn(async () => {});
 vi.mock('$lib/services/sync-queue', () => ({
-  syncQueue: { enqueue, cancelPending: vi.fn(), pendingHighlightChanges: async () => [] },
+  syncQueue: {
+    enqueue,
+    cancelPending: vi.fn(),
+    pendingHighlightChanges: async () => [],
+    pendingDesk: async () => new Map(),
+  },
 }));
 
 const api = {

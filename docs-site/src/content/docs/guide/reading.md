@@ -145,7 +145,7 @@ Sometimes one article sends you to another, or you're reading two pieces side by
 
 The next thing you open takes the place of the last one you were looking at. So you can look into one article after another without a pile building up. When one is worth staying with, **pin** it, and it's there until you take it off. On a computer you can tell them apart at a glance: one that isn't pinned lies at a slight angle, and the pinned ones are straight.
 
-- **Pin the one you're reading**: on a computer, press **Pin** in the page's top row, or under the piece where it lies open on Home. It then says **Pinned**, and pressing it again unpins it. On a phone, tap the strip to make the page small, then **Pin** on its corner. It works the same way.
+- **Pin the one you're reading**: on a computer, press **Pin** in the page's top row, or under the piece where it lies open on Home. It then says **Pinned**, and pressing it again unpins it. On a phone, tap the strip to make the page small, then **Pin** on its corner. It works the same way. A post you haven't saved is saved to your Queue when it's pinned, and it stays saved if you unpin it.
 - **Going on keeps it for you**: go straight from one article to another, by a link in it, the **+** or a piece beside it, and the one you came from is kept. So is one you minimize or move. One you've unpinned stays unpinned as you move along your Desk. Going back to a list and opening something else replaces the one that isn't pinned, and so does unpinning another: there's only ever one.
 - **Find something else to read**: on a computer, press the dashed **+** at the right end of your Desk, beside your page or on Home, to see what you saved lately or search your Library. You can paste a link there too, and choose **Read now**. Choose something and it opens right there and is pinned, and so is the page you leave, unless you'd unpinned it. In a window with little room to spare, the **+** is only on Home.
 - **Pin a link**: tap a link in an article and choose **Pin to your Desk** to line up the page it goes to, right after the article it's in. If you haven't saved it yet, it's saved to your Queue first.
@@ -157,7 +157,15 @@ The next thing you open takes the place of the last one you were looking at. So 
 - **Back to the last one**: press `` ` `` to flip to the piece you had open before this one, whether or not it's on the Desk. Press it again to flip back. The Desk lists that piece under **Last open** too.
 - **Go back**: on a computer, press the **←** at the top left, or **Esc**. Going back takes nothing off your Desk. On a phone, **Back** leaves the article, however many times you've switched.
 
-A pinned piece stays, finished or not, until you take it off, choose **Done**, or delete it from your Library. Whatever leaves the Desk is still on your [Shelf](/guide/your-library/), and the Queue shows how much is left of each piece you've started. Your Desk is also at the top of **Home**, each piece open at the place you left it, and the dashed **+** opens one from your Library, or a link you paste. The Desk is private, and it stays on the device you made it on.
+A pinned piece stays, finished or not, until you take it off, choose **Done**, or delete it from your Library. Whatever leaves the Desk is still on your [Shelf](/guide/your-library/), and the Queue shows how much is left of each piece you've started. Your Desk is also at the top of **Home**, each piece open at the place you left it, and the dashed **+** opens one from your Library, or a link you paste.
+
+#### Your Desk on your other devices
+
+Pin something on your laptop and it's on your phone's Desk too, in the same place, wherever you've signed in to Skyreader. Take a piece off or move it, and that carries over as well. Devices catch up when you open Skyreader or come back to it, and now and then while it's open. What you do offline is sent once you're connected.
+
+- **Only what's pinned is shared.** The piece that isn't pinned yet, and which ones you've minimized, are each device's own.
+- **If each device already had its own Desk**, they're put together the first time, with this device's own pieces at the end.
+- **Your Desk is private.** Saving is too, unless you've [made your saves public](/guide/saving-and-highlights/#who-can-see-your-saves). Then pressing **Pin** on a post you haven't saved makes that save public, and Skyreader tells you. Going on from one to another, minimizing it or moving it never does: a post pinned that way isn't saved, and stays on that device's Desk only.
 
 #### The Desk on a phone
 

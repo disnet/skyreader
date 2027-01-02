@@ -92,6 +92,8 @@ export async function seedLibrary(did: string, { saves, collections }: Library) 
     if (s.archivedAt) await set('archived', { archivedAt: s.archivedAt }, s.archivedAt);
     if (s.shelved !== undefined) await set('kept', { kept: s.shelved });
     if (s.tags?.length) await set('tagged', { tags: s.tags });
+    // One in the Archive too was pinned from there.
+    if (s.deskPlace != null) await set('desk', { place: s.deskPlace }, s.archivedAt || undefined);
     if (s.resurfaceAt) await set('resurface', { at: s.resurfaceAt, setAt: 1000 });
     if (s.progress) await set('readProgress', s.progress, s.progress.lastReadAt);
     if (s.pdfPlace) await set('pdfPlace', s.pdfPlace);

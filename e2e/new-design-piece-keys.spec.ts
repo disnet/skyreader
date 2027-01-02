@@ -28,7 +28,8 @@ async function seedPieces(user: TestUser) {
 
 const readerTitle = (page: Page) => page.locator('.reader-overlay:visible .reader-title');
 const focused = (page: Page) => page.locator('[data-step]:focus');
-// By address: a collection the Shelf suggests can have the word in its description.
+const step = (page: Page, name: string) => page.locator('[data-step]', { hasText: name });
+// By its address: the shared collections offered beside it are live, and one may say "essays".
 const essays = (page: Page) => page.locator('[data-step][href="/shelf?collection=c1"]');
 
 test('on the Shelf, j and k go along the piles, and through one that Enter opens', async ({

@@ -1,4 +1,4 @@
-import { api } from '$lib/services/api';
+import { api, type LabelRowDTO } from '$lib/services/api';
 import { db, getMetadata, setMetadata } from '$lib/services/db';
 import { tellIfPublic } from '$lib/services/publicSave';
 import { reportClientError } from '$lib/services/telemetry';
@@ -361,7 +361,10 @@ function createItemLabelsStore() {
   // has answered. `isLoading` clears here when the cache held something.
   async function readCache() {
     try {
-      const allLabels = await db.itemLabels.toArray();
+      const [allLabels, deskSynced] = await Promise.all([
+        db.itemLabels.toArray(),
+        getMetadata<boolean>(DESK_SYNCED_KEY),
+      ]);
       if (allLabels.length > 0) {
         const newMap = new Map<string, ItemLabel>();
         const newByItem = new Map<string, Set<string>>();
@@ -382,6 +385,7 @@ function createItemLabelsStore() {
         labelSignals.bumpAll();
         isLoading = false;
       }
+      if (deskSynced) deskReady = true;
     } catch (e) {
       console.error('Failed to load item labels from cache:', e);
     }
@@ -670,6 +674,7 @@ function createItemLabelsStore() {
     'tagged',
     'archived',
     'kept',
+    'desk',
     'resurface',
     'readings',
     'readProgress',
@@ -707,9 +712,12 @@ function createItemLabelsStore() {
     const isFull = !managedLabelsCursorHasValue;
     // Confirmed while this is in flight, a change may be missing from the answer.
     const sentBefore = [...(await syncQueue.pendingHighlightChanges()), ...sendingHighlights];
+    const askedAt = Date.now();
+    const deskBefore = await unsentDesk(askedAt);
     const { labels: fetched, nextSince } = await api.getAllLabels(
       isFull ? { labels } : { since: managedLabelsCursor, labels }
     );
+    const ownDesk = new Map([...deskBefore, ...(await unsentDesk(askedAt))]);
 
     // Walk the fetched rows: apply tombstones as removals and group live rows by
     // type. (A full snapshot never contains tombstones — the backend filters
@@ -718,6 +726,8 @@ function createItemLabelsStore() {
     const byLabel = new Map<string, typeof fetched>();
     for (const raw of fetched) {
       if (!managed.has(raw.label)) continue;
+      // Changed here since: the server has yet to hear it.
+      if (raw.label === 'desk' && (ownDesk.get(raw.itemKey) ?? 0) >= labelSetAt(raw)) continue;
       // An emptied highlights list goes on: this device may have one to add to it.
       if (raw.deletedAt != null && raw.label !== 'highlights') {
         removeFromState(raw.itemKey, raw.label);
@@ -773,6 +783,12 @@ function createItemLabelsStore() {
         props: raw.props || {},
         ...localTimestamps(raw),
       };
+      addToState(lbl);
+      dbOps.push(lbl);
+    }
+    for (const raw of byLabel.get('desk') || []) {
+      const lbl = deskLabelFrom(raw);
+      if (!lbl) continue;
       addToState(lbl);
       dbOps.push(lbl);
     }
@@ -925,6 +941,7 @@ function createItemLabelsStore() {
     } catch (e) {
       console.error('Failed to persist managed labels cursor:', e);
     }
+    for (const fn of onPulledFns) fn();
   }
 
   // --- Query methods ---
@@ -1497,6 +1514,194 @@ function createItemLabelsStore() {
       }
       await syncQueue.enqueue(op, 'label', `${itemKey}\0kept`, payload);
     }
+  }
+
+  // --- The Desk ---
+  //
+  // What's pinned to the Desk, and where: a `desk` label with `props.place`, a number
+  // (the lower, the further left). `deskStore` decides what it says and keeps the
+  // pieces themselves; here it's kept, sent and fetched. `updatedAt` is when the
+  // reader did it, not when the server heard, as the server orders changes by.
+
+  const DESK_SYNCED_KEY = 'deskSynced';
+  // This device has had every `desk` label once: its cursor may be from before they were
+  // synced. Until then `deskStore` neither sends nor takes in.
+  let deskReady = $state(false);
+  const onPulledFns: (() => void)[] = [];
+
+  // The last change to each key made in this tab: when the reader made it, and when the
+  // server (or the queue) had it, null while it's on its way.
+  const deskChanges = new Map<string, { at: number; done: number | null }>();
+  let lastDeskChange = 0;
+  let deskQueued = Promise.resolve();
+  let deskWrites = Promise.resolve();
+
+  /**
+   * When the reader last changed what an answer asked for at `since` may not know of, by key.
+   */
+  async function unsentDesk(since: number): Promise<Map<string, number>> {
+    const changes = await syncQueue.pendingDesk();
+    for (const [key, { at, done }] of deskChanges)
+      if (done === null || done >= since) changes.set(key, at);
+    return changes;
+  }
+
+  const labelSetAt = (raw: LabelRowDTO) => raw.clientUpdatedAt ?? raw.updatedAt * 1000;
+
+  function deskLabelFrom(raw: LabelRowDTO): ItemLabel | null {
+    if (raw.deletedAt != null || !Number.isFinite(raw.props?.place)) return null;
+    return {
+      itemKey: raw.itemKey,
+      itemType: 'saved',
+      label: 'desk',
+      props: { place: raw.props.place },
+      createdAt: raw.createdAt * 1000,
+      updatedAt: labelSetAt(raw),
+    };
+  }
+
+  /** Every `desk` label here. Tracks what's done with too, which decides what they mean. */
+  function deskLabels(): { itemKey: string; place: number; updatedAt: number }[] {
+    labelSignals.track('desk');
+    labelSignals.track('archived');
+    return [...labelMap.values()]
+      .filter((lbl) => lbl.label === 'desk')
+      .map((lbl) => ({
+        itemKey: lbl.itemKey,
+        place: lbl.props.place as number,
+        updatedAt: lbl.updatedAt,
+      }));
+  }
+
+  function deskPlace(itemKey: string): number | undefined {
+    return getLabel(itemKey, 'desk')?.props.place as number | undefined;
+  }
+
+  function noteDeskPlace(itemKey: string, place: number | null, now: number): Promise<void> {
+    const written =
+      place === null
+        ? deleteLabel(itemKey, 'desk')
+        : putLabel({
+            itemKey,
+            itemType: 'saved',
+            label: 'desk',
+            props: { place },
+            createdAt: getLabel(itemKey, 'desk')?.createdAt ?? now,
+            updatedAt: now,
+          });
+    triggerReactivity();
+    return written;
+  }
+
+  /** Pin what's filed under `itemKey` at `place`, or take it off (null), on every device. */
+  function setDeskPlace(itemKey: string, place: number | null) {
+    // Later than what it changes, whatever this device's clock says, and no two alike.
+    const known = getLabel(itemKey, 'desk')?.updatedAt ?? 0;
+    const at = (lastDeskChange = Math.max(Date.now(), lastDeskChange + 1, known + 1));
+    void noteDeskPlace(itemKey, place, at).catch((e) =>
+      console.error('Failed to save the Desk locally:', e)
+    );
+    const change: { at: number; done: number | null } = { at, done: null };
+    deskChanges.set(itemKey, change);
+    const queued = (deskQueued = deskQueued
+      .then(() => syncQueue.queueDesk(itemKey, place, at))
+      .catch((e) => console.error('Failed to queue a Desk change:', e)));
+    // One after another, so a pin and its removal a moment later arrive in order.
+    deskWrites = deskWrites.then(async () => {
+      await queued;
+      // Changed again since: that change says it all.
+      if (deskChanges.get(itemKey) !== change) return;
+      if (canReachBackend()) {
+        try {
+          const label = { itemKey, itemType: 'saved' as const, label: 'desk', updatedAt: at };
+          if (place === null) await api.deleteLabel(itemKey, 'desk', at);
+          else await api.addLabel({ ...label, props: { place } });
+          await syncQueue.clearDesk(itemKey, at);
+        } catch (e) {
+          console.error('Failed to sync the Desk; it stays in the queue:', e);
+        }
+      }
+      change.done = Date.now();
+    });
+  }
+
+  /** What another tab did and has sent: only this one's memory needs it. */
+  function mirrorDeskPlace(itemKey: string, place: number | null) {
+    if (deskPlace(itemKey) === (place ?? undefined)) return;
+    if (place === null) removeFromState(itemKey, 'desk');
+    else {
+      const now = Date.now();
+      const props = { place };
+      addToState({
+        itemKey,
+        itemType: 'saved',
+        label: 'desk',
+        props,
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
+    triggerReactivity();
+  }
+
+  /**
+   * This device's first look at the Desk the others share: adds `own`, what's pinned
+   * here, after what's there, each as if done at its `at`, long ago, so that one taken
+   * off elsewhere stays off. True once the labels here are the server's. In line with
+   * other changes: one made meanwhile is sent after.
+   */
+  function joinDesk(own: () => { itemKey: string; at: number }[]): Promise<boolean> {
+    const joined = deskWrites.then(() => fetchAndJoinDesk(own));
+    deskWrites = joined.then(() => {});
+    return joined;
+  }
+
+  async function fetchAndJoinDesk(own: () => { itemKey: string; at: number }[]): Promise<boolean> {
+    if (deskReady || !canReachBackend()) return false;
+    const askedAt = Date.now();
+    const fetchAll = async () =>
+      (await api.getAllLabels({ labels: ['desk'] })).labels.flatMap((raw) => {
+        const lbl = raw.label === 'desk' && deskLabelFrom(raw);
+        return lbl ? [lbl] : [];
+      });
+    try {
+      let there = await fetchAll();
+      const has = new Set(there.map((lbl) => lbl.itemKey));
+      const last = Math.max(-1, ...there.map((lbl) => lbl.props.place as number));
+      const add = own().filter((o) => !has.has(o.itemKey));
+      if (add.length > 0) {
+        await api.bulkAddLabels(
+          add.map(({ itemKey, at }, i) => ({
+            itemKey,
+            itemType: 'saved',
+            label: 'desk',
+            props: { place: last + 1 + i },
+            updatedAt: at,
+          }))
+        );
+        there = await fetchAll();
+      }
+      const unsent = await unsentDesk(askedAt);
+      there = there.filter((lbl) => !unsent.has(lbl.itemKey));
+      const now = new Set([...there.map((lbl) => lbl.itemKey), ...unsent.keys()]);
+      const gone = deskLabels().filter((lbl) => !now.has(lbl.itemKey));
+      await safeBulkPut(db.itemLabels, there);
+      for (const { itemKey } of gone) await deleteLabel(itemKey, 'desk');
+      for (const lbl of there) addToState(lbl);
+      triggerReactivity();
+      return true;
+    } catch (e) {
+      console.error('Failed to fetch the Desk; trying again at the next pull:', e);
+      return false;
+    }
+  }
+
+  /** `deskStore` has made its pieces match the labels: from here on it follows them. */
+  function deskJoined() {
+    deskReady = true;
+    void setMetadata(DESK_SYNCED_KEY, true).catch((e) =>
+      console.error('Failed to note that the Desk is synced:', e)
+    );
   }
 
   // --- Come back to this (resurface) ---
@@ -2777,6 +2982,18 @@ function createItemLabelsStore() {
     // Shelf
     getKeptState,
     setKeptState,
+    // The Desk (for `deskStore`)
+    get deskReady() {
+      return deskReady;
+    },
+    deskLabels,
+    deskPlace,
+    setDeskPlace,
+    mirrorDeskPlace,
+    joinDesk,
+    deskJoined,
+    /** After every pull of labels from the server. */
+    onPulled: (fn: () => void) => void onPulledFns.push(fn),
     getResurface,
     setResurface,
     getReadings,

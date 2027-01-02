@@ -19,6 +19,8 @@ public enum Change: Hashable, Sendable {
   case archive(save: String, Bool)
   case shelve(save: String, Bool)
   case tag(save: String, String, on: Bool)
+  /// Pinned to the Desk, there; or off it (nil).
+  case desk(save: String, place: Double?)
   case resurface(save: String, at: Milliseconds?)
   case progress(save: String, paragraphIndex: Int, totalParagraphs: Int)
   /// `place` is `{page, at, pages?}`, `at` being how far down the page, 0 to 1.
@@ -65,6 +67,7 @@ extension Action: Codable {
     case "archive": change = .archive(save: try get(.save), try get(.archived))
     case "shelve": change = .shelve(save: try get(.save), try get(.shelved))
     case "tag": change = .tag(save: try get(.save), try get(.tag), on: try get(.on))
+    case "desk": change = .desk(save: try get(.save), place: try get(.place))
     case "resurface": change = .resurface(save: try get(.save), at: try get(.resurfaceAt))
     case "progress":
       change = .progress(
@@ -124,6 +127,10 @@ extension Action: Codable {
       try put("tag", save: save)
       try json.encode(tag, forKey: .tag)
       try json.encode(on, forKey: .on)
+    case .desk(let save, let place):
+      try put("desk", save: save)
+      // Null is an answer here: off it.
+      try json.encode(place, forKey: .place)
     case .resurface(let save, let at):
       try put("resurface", save: save)
       // Null is an answer here: not to come back.

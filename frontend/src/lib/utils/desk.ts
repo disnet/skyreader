@@ -27,6 +27,11 @@ export interface DeskEntry {
   loose?: boolean;
   /** Loose because the reader unpinned it, so going on from it doesn't pin it again. */
   unpinned?: boolean;
+  /**
+   * Its `desk` label: the key it's filed under, and the place it gives. Set once the
+   * piece is on the reader's other devices too; with that label gone, so is the piece.
+   */
+  pin?: { key: string; place: number };
 }
 
 const STORAGE_PREFIX = 'skyreader-desk:';
@@ -180,6 +185,134 @@ export function noteOpened(state: DeskState, entry: DeskEntry): DeskState {
   return { entries, recent };
 }
 
+/** `next` with each piece's pin as it was: rows are made anew when a piece is opened or moved. */
+export function carryPins(next: DeskEntry[], before: readonly DeskEntry[]): DeskEntry[] {
+  const theirs = new Set(next.flatMap((e) => (e.pin ? [e.pin.key] : [])));
+  return next.map((e) => {
+    if (e.pin) return e;
+    // Another save of the same page is the same piece too: its pin is its own.
+    const were = before.filter((b) => b.pin && !theirs.has(b.pin.key) && samePiece(b, e));
+    const pin = (were.find((b) => b.key === e.key) ?? were[0])?.pin;
+    return pin ? { ...e, pin } : e;
+  });
+}
+
+/**
+ * The places that put `pieces` in the order they're given in: the ones they have
+ * (`place`), but for as few as possible, which go between those around them. Two at
+ * the same place stand by `id`.
+ */
+export function deskPlaces(pieces: readonly { place?: number; id: string }[]): number[] {
+  // The longest run already in order stays. `best[i]`: the longest one ending at i.
+  const best: { length: number; before: number }[] = [];
+  let last = -1;
+  pieces.forEach((piece, i) => {
+    best.push({ length: piece.place === undefined ? 0 : 1, before: -1 });
+    if (piece.place === undefined) return;
+    for (let j = 0; j < i; j++) {
+      const inOrder = pieces[j].place !== undefined && byPlace(pieces[j], piece) < 0;
+      if (inOrder && best[j].length >= best[i].length)
+        best[i] = { length: best[j].length + 1, before: j };
+    }
+    if (last < 0 || best[i].length > best[last].length) last = i;
+  });
+  const places: (number | undefined)[] = pieces.map(() => undefined);
+  for (let i = last; i >= 0; i = best[i].before) places[i] = pieces[i].place;
+
+  for (let from = 0; from < places.length; from++) {
+    if (places[from] !== undefined) continue;
+    let to = from;
+    while (to < places.length && places[to] === undefined) to++;
+    const [left, right] = [places[from - 1], places[to]];
+    const step = left === undefined || right === undefined ? 1 : (right - left) / (to - from + 1);
+    const start = left ?? (right === undefined ? -1 : right - (to - from) - 1);
+    for (let i = from; i < to; i++) {
+      const place = start + step * (i - from + 1);
+      // No room left between two: start the count afresh.
+      if (place <= (places[i - 1] ?? -Infinity) || (right !== undefined && place >= right))
+        return pieces.map((_, n) => n);
+      places[i] = place;
+    }
+  }
+  return places as number[];
+}
+
+/** The order of two pinned pieces, the same on every device. */
+export function byPlace(
+  a: { place?: number; id: string },
+  b: { place?: number; id: string }
+): number {
+  return (a.place ?? 0) - (b.place ?? 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+}
+
+/** A piece on the reader's Desk, as their devices agree on it. */
+export interface DeskPin {
+  /** Its save. */
+  id: string;
+  key: string;
+  place: number;
+  /** Done with since it was pinned: it isn't put here, though one here stays until it's tidied. */
+  done: boolean;
+  /** Done with before it was pinned, so it's wanted here all the same. Unknown without its save. */
+  fromArchive?: boolean;
+  /** Its row, for when it isn't here yet. None while its save isn't. */
+  entry?: () => DeskEntry;
+}
+
+/**
+ * The Desk with what the reader's other devices did: `pins`, in order, are what's pinned.
+ * One taken off elsewhere goes, unless it's the piece `open` in the reader: that one is
+ * loose, and going on from it doesn't pin it again. The loose piece, and those only this
+ * device has, stay beside what they were beside. `saveOf` names the save behind a row.
+ */
+export function takePins(
+  state: DeskState,
+  pins: readonly DeskPin[],
+  saveOf: (entry: DeskEntry) => string | undefined,
+  open?: string
+): DeskState {
+  const saves = new Map(state.entries.map((e) => [e, saveOf(e)]));
+  const pinned: DeskEntry[] = [];
+  const taken = new Map<DeskEntry, DeskEntry>();
+  for (const { id, key, place, done, fromArchive, entry } of pins) {
+    const here = state.entries.find(
+      (e) => !taken.has(e) && (saves.get(e) === id || e.pin?.key === key)
+    );
+    if (done && (!here || here.loose)) continue;
+    const row = here ?? entry?.();
+    if (!row) continue;
+    const wanted = done || fromArchive === undefined ? row.fromArchive : fromArchive || undefined;
+    const same = here?.pin?.key === key && here.pin.place === place && !here.loose;
+    const lies =
+      same && here.fromArchive === wanted
+        ? here
+        : { ...asKept(row), pin: { key, place }, fromArchive: wanted };
+    pinned.push(lies);
+    if (here) taken.set(here, lies);
+  }
+
+  const entries = [...pinned];
+  let beside: DeskEntry | undefined;
+  let opened: DeskEntry | undefined;
+  for (const e of state.entries) {
+    let row = e;
+    if (taken.has(e)) {
+      beside = taken.get(e);
+      continue;
+    }
+    if (e.pin) {
+      if (!open || !pieceKeys(e).includes(open)) continue;
+      const { pin: _, ...rest } = e;
+      row = opened = { ...rest, loose: true, unpinned: true };
+    }
+    entries.splice(beside ? entries.indexOf(beside) + 1 : 0, 0, row);
+    beside = row;
+  }
+  const next = opened ? entries.filter((e) => !e.loose || e === opened) : entries;
+  const same = next.length === state.entries.length && next.every((e, i) => e === state.entries[i]);
+  return same ? state : { ...state, entries: next };
+}
+
 /** The piece open before `currentKey`, for the toggle: null when there's none. */
 export function previousPiece(state: DeskState, currentKey: string): DeskEntry | null {
   return state.recent.find((e) => e.key !== currentKey) ?? null;
@@ -195,6 +328,11 @@ function sameEntry(a: DeskEntry, b: DeskEntry): boolean {
   );
 }
 
+function isPin(v: unknown): boolean {
+  const pin = v as { key?: unknown; place?: unknown } | null;
+  return typeof pin?.key === 'string' && Number.isFinite(pin.place);
+}
+
 function isEntry(v: unknown): v is DeskEntry {
   if (!v || typeof v !== 'object') return false;
   const e = v as Record<string, unknown>;
@@ -207,7 +345,8 @@ function isEntry(v: unknown): v is DeskEntry {
     e.progressKeys.every((k) => typeof k === 'string') &&
     (e.fromArchive === undefined || typeof e.fromArchive === 'boolean') &&
     (e.loose === undefined || typeof e.loose === 'boolean') &&
-    (e.unpinned === undefined || typeof e.unpinned === 'boolean')
+    (e.unpinned === undefined || typeof e.unpinned === 'boolean') &&
+    (e.pin === undefined || isPin(e.pin))
   );
 }
 
