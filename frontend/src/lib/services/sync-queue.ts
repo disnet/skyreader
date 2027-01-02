@@ -1187,6 +1187,16 @@ class SyncQueue {
     );
   }
 
+  /** Changes to the Desk the server hasn't heard of: when each was queued, by item key. */
+  async pendingDesk(): Promise<Map<string, number>> {
+    const entries = await db.syncQueue.where('collection').equals('label').toArray();
+    return new Map(
+      entries
+        .filter((e) => e.key.endsWith('\0desk') && e.status !== 'held' && e.status !== 'failed')
+        .map((e) => [e.key.slice(0, -'\0desk'.length), e.timestamp])
+    );
+  }
+
   /**
    * The ids of highlights with a Margin note write still in the queue (pending,
    * in flight, or failed and not yet cleared).

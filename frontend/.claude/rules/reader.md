@@ -115,8 +115,8 @@ page would have no reader stack to receive it and would sit there inert.
 
 The pieces a reader has open, flipped between from inside the reader
 (`stores/desk.svelte.ts`, pure list logic in `utils/desk.ts`, UI in `feed/ReaderDesk.svelte`).
-Per device and per account, in `localStorage['skyreader-desk:<did>']`: no server state. It also
-remembers the last two pieces opened, which is the `` ` `` toggle. A switch is
+In `localStorage['skyreader-desk:<did>']`, and what's pinned on all the reader's devices ("Syncing the
+Desk" below). It also remembers the last two pieces opened, which is the `` ` `` toggle. A switch is
 `switchKeyInReader` (`utils/openInReader.ts`): it **replaces** the open entry's `?read=` with a
 `page.state.readerSwap` counter, and the stack that owns the open reader (the search overlay's
 while `searchOpen`, else the page's) swaps its top level to match (`useReaderStack`'s
@@ -128,6 +128,21 @@ minimizing it, or the pin. One the reader unpinned (`unpinned`) isn't kept by mo
 swipe would pin it again; a link from it to a new page still keeps it. In words it's **Pin** and **Pinned**; a loose one isn't named, only drawn at an angle. A kept piece stays, finished or not, until it's taken off, archived or unsaved, and there's no limit. One archived
 from elsewhere goes the next time the reader opens something (`tidy`), unless it was archived
 already when it was put there (`fromArchive`).
+
+**Syncing the Desk.** Each pinned save has a `desk` label with its `place` (lower is further left;
+`itemLabels.svelte.ts` sends and fetches it, `deskStore` decides). Every change to the Desk goes
+through `commit`, which sends what differs, and only the pieces that moved; `takeIn` lays it as the
+labels say. An entry's `pin` is the label it had last: with that label gone, it was taken off
+elsewhere. Rules:
+
+- The label goes under the save's guid, else its uri, else its rkey, as on the server, never its address.
+  A save the server hasn't got yet (`uri` is `''`) waits.
+- Loose pieces are never sent. Pinning a post saves it (`services/deskSave.ts`), but going on from one
+  doesn't while saves are public.
+- Done on the web doesn't clear the label itself; taking the piece off (`tidy`) does. Until then a label
+  older than `archived` isn't put on a Desk.
+- The first time, a device adds its own pins with a time long past (`join`), so a removal elsewhere wins.
+- The phone apps read the same places; two alike stand by rkey.
 
 On a phone the Desk is on either side of the page (`hooks/useReaderDesk.svelte.ts`, drawn by
 `feed/DeskCards.svelte` and `feed/DeskPicker.svelte`). There's one reader, so only the middle is a

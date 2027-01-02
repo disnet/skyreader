@@ -4,6 +4,8 @@ import {
   EMPTY_DESK,
   addToDesk,
   arrangeDesk,
+  carryPins,
+  deskPlaces,
   layOnDesk,
   loosenOnDesk,
   noteOpened,
@@ -12,7 +14,9 @@ import {
   previousPiece,
   putBack,
   removeFromDesk,
+  takePins,
   type DeskEntry,
+  type DeskPin,
 } from './desk';
 
 const entry = (key: string, title = key.toUpperCase()): DeskEntry => ({
@@ -189,5 +193,104 @@ describe('the Desk', () => {
       ],
     };
     expect(lie(parseDesk(stored))).toBe('~xy');
+  });
+});
+
+describe('the Desk on several devices', () => {
+  const pinned = (key: string, place: number): DeskEntry => ({
+    ...entry(key),
+    pin: { key, place },
+  });
+  const pin = (key: string, place: number, more: Partial<DeskPin> = {}): DeskPin => ({
+    key,
+    place,
+    done: false,
+    fromArchive: false,
+    entry: () => entry(key),
+    ...more,
+  });
+  const keys = (state: DeskState) => state.entries.map((e) => e.key);
+  const desk = (...entries: DeskEntry[]): DeskState => ({ entries, recent: [] });
+
+  it('moves as few places as it can', () => {
+    const at = (...places: (number | undefined)[]) =>
+      deskPlaces(places.map((place, i) => ({ place, id: `r${i}` })));
+    expect(at()).toEqual([]);
+    expect(at(undefined, undefined)).toEqual([0, 1]);
+    expect(at(1, 2, 3)).toEqual([1, 2, 3]);
+    expect(at(undefined, 1, 2)).toEqual([0, 1, 2]);
+    expect(at(1, 2, undefined)).toEqual([1, 2, 3]);
+    expect(at(1, undefined, undefined, 4)).toEqual([1, 2, 3, 4]);
+    // The last one moved first, the first one last, and one in between.
+    expect(at(3, 1, 2)).toEqual([0, 1, 2]);
+    expect(at(2, 3, 1)).toEqual([2, 3, 4]);
+    expect(at(1, 3, 2, 4)).toEqual([1, 3, 3.5, 4]);
+  });
+
+  it('starts the count afresh when there is no room between two', () => {
+    const pieces = [{ place: 1, id: 'a' }, { id: 'b' }, { place: 1 + Number.EPSILON, id: 'c' }];
+    expect(deskPlaces(pieces)).toEqual([0, 1, 2]);
+    // Two at one place stand by their id, and that's in order too.
+    expect(
+      deskPlaces([
+        { place: 1, id: 'a' },
+        { place: 1, id: 'b' },
+      ])
+    ).toEqual([1, 1]);
+  });
+
+  it('takes in what was pinned, moved and taken off elsewhere', () => {
+    const here = desk(pinned('a', 0), pinned('b', 1), pinned('c', 2));
+    const next = takePins(here, [pin('c', -1), pin('a', 0), pin('new', 5)]);
+    expect(keys(next)).toEqual(['c', 'a', 'new']);
+    expect(next.entries[1]).toBe(here.entries[0]);
+    expect(next.entries[2].pin).toEqual({ key: 'new', place: 5 });
+  });
+
+  it('is the same Desk when nothing changed', () => {
+    const here = desk({ ...entry('loose'), loose: true }, pinned('a', 0), pinned('b', 1));
+    expect(takePins(here, [pin('a', 0), pin('b', 1)])).toBe(here);
+  });
+
+  it('leaves the loose piece, and one only this device has, beside what they were beside', () => {
+    const loose = { ...entry('loose'), loose: true };
+    const here = desk(loose, pinned('a', 0), entry('mine'), pinned('b', 1));
+    expect(keys(takePins(here, [pin('b', -1), pin('a', 0)]))).toEqual(['loose', 'b', 'a', 'mine']);
+  });
+
+  it('leaves the open piece loose when it is taken off elsewhere', () => {
+    const here = desk({ ...entry('loose'), loose: true }, pinned('a', 0), pinned('b', 1));
+    const next = takePins(here, [pin('b', 1)], 'a');
+    expect(next.entries).toEqual([{ ...entry('a'), loose: true }, here.entries[2]]);
+  });
+
+  it('keeps the loose piece once it is pinned elsewhere', () => {
+    const next = takePins(desk({ ...entry('a'), loose: true }), [pin('a', 3)]);
+    expect(next.entries[0].loose).toBeUndefined();
+    expect(next.entries[0].pin).toEqual({ key: 'a', place: 3 });
+  });
+
+  it('waits for a save that is not here yet, and keeps one here whose save is not in', () => {
+    const fromArchive = { ...pinned('a', 0), fromArchive: true };
+    const unknown = { entry: undefined, fromArchive: undefined };
+    const next = takePins(desk(fromArchive), [pin('a', 0, unknown), pin('later', 1, unknown)]);
+    expect(next.entries).toEqual([fromArchive]);
+  });
+
+  it('puts nothing here that is done with, unless it was pinned since', () => {
+    const next = takePins(desk(pinned('here', 0)), [
+      pin('here', 0, { done: true }),
+      pin('done', 1, { done: true }),
+      pin('again', 2, { fromArchive: true }),
+    ]);
+    expect(keys(next)).toEqual(['here', 'again']);
+    expect(next.entries[1].fromArchive).toBe(true);
+  });
+
+  it('keeps the pin of a piece whose row is made anew', () => {
+    expect(carryPins([entry('a'), entry('b')], [pinned('a', 4)])).toEqual([
+      pinned('a', 4),
+      entry('b'),
+    ]);
   });
 });
