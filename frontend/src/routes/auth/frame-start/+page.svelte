@@ -28,7 +28,12 @@
       try {
         const { authUrl } =
           'pds' in request
-            ? await api.signup(request.pds, request.returnUrl, request.relayHash)
+            ? await api.loginAtProvider(
+                request.pds,
+                request.mode,
+                request.returnUrl,
+                request.relayHash
+              )
             : await api.login(request.handle, request.returnUrl, request.relayHash);
         location.replace(authUrl);
       } catch (err) {

@@ -127,7 +127,7 @@ skyreader-frontend/
 | `/feeds`         | Manage subscriptions       |
 | `/discover`      | Discover new feeds         |
 | `/settings`      | Account and sync status    |
-| `/auth/login`    | Bluesky handle input       |
+| `/auth/login`    | Sign in or make an account |
 | `/auth/callback` | OAuth callback             |
 
 ## Environment Variables

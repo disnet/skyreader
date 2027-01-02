@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { page } from '$app/stores';
   import { goto } from '$app/navigation';
   import { api } from '$lib/services/api';
@@ -15,12 +15,25 @@
   let error = $state('');
 
   // The accounts that have signed in on this device (most recent first). When
-  // any exist we lead with one-click "continue as" cards and tuck the handle
-  // form behind them. Read in onMount so it resolves on the client (not during
-  // SSR, where it'd be empty).
+  // any exist we lead with one-click "continue as" cards. Read in onMount so it
+  // resolves on the client (not during SSR, where it'd be empty).
   let recentUsers = $state<LastUser[]>([]);
-  let showForm = $state(false);
-  let choosingAccount = $derived(recentUsers.length > 0 && !showForm);
+
+  // What the card shows: the two plain buttons, or the remembered accounts in
+  // front of them, or one of the two ways on for a reader who knows what an
+  // Atmosphere account is (their own handle, or another provider).
+  type View = 'accounts' | 'start' | 'handle' | 'providers';
+  let view = $state<View>('start');
+  let heading: HTMLHeadingElement | undefined = $state();
+  let handleInputEl: HTMLInputElement | undefined = $state();
+
+  // Focus moves with the view, since the button just pressed is gone.
+  async function show(next: View) {
+    view = next;
+    error = '';
+    await tick();
+    (handleInputEl ?? heading)?.focus();
+  }
   // Handles whose cached avatar URL failed to load (rotated/deleted since we
   // remembered it). We fall back to the placeholder swatch for these.
   let brokenAvatars = $state<Set<string>>(new Set());
@@ -64,7 +77,7 @@
 
   onMount(() => {
     recentUsers = getRecentUsers();
-    showForm = recentUsers.length === 0;
+    if (recentUsers.length > 0) view = 'accounts';
     return () => frameSignIn?.abort();
   });
 
@@ -117,53 +130,46 @@
     }
   }
 
-  function useDifferentAccount() {
-    showForm = true;
-    error = '';
-  }
-
-  // Return from the handle form to the "continue as" cards (only offered when
-  // there are remembered accounts to go back to).
-  function backToAccounts() {
-    showForm = false;
-    error = '';
-  }
-
   function removeAccount(handle: string) {
     recentUsers = forgetRecentUser(handle);
-    if (recentUsers.length === 0) showForm = true;
+    if (recentUsers.length === 0) show('start');
   }
 
-  // Explainer + sign-up UI state
   let explainerOpen = $state(false);
-  let signupOpen = $state(false);
 
-  // Account providers in the Atmosphere. Each is a PDS/entryway host: signing up
-  // runs OAuth against it, so the user creates an account there and is redirected
-  // back here logged in. Bluesky comes first.
-  const providers = [
-    { name: 'Bluesky', pds: 'https://bsky.social', note: 'Most popular, easiest start' },
+  // Where the two plain buttons go. Its own page takes a username or an email, so
+  // nobody has to know their handle.
+  const BLUESKY = 'https://bsky.social';
+
+  // The other account providers in the Atmosphere, each a PDS/entryway host.
+  // Keep in step with SIGNUP_PDS_HOSTS in backend/src/routes/auth.ts.
+  const otherProviders = [
     { name: 'Eurosky', pds: 'https://eurosky.social', note: 'Hosted in the EU' },
     { name: 'Blacksky', pds: 'https://blacksky.app', note: 'Community-run' },
   ];
 
-  // The list opens at the foot of the page, often below the fold.
-  function revealed(node: HTMLElement) {
-    node.scrollIntoView({ block: 'nearest' });
-  }
+  // The button waiting on its provider's page, so it can say so.
+  let pressed = $state('');
 
-  async function startSignup(pds: string) {
-    signupOpen = false;
-    if (inWorkspace) return beginFrameSignIn({ pds });
+  async function startAtProvider(pds: string, mode: 'signup' | 'signin') {
+    pressed = pds + mode;
+    if (inWorkspace) return beginFrameSignIn({ pds, mode });
     error = '';
     isLoading = true;
     try {
-      const { authUrl } = await api.signup(pds, returnUrlParam());
+      const { authUrl } = await api.loginAtProvider(pds, mode, returnUrlParam());
       window.location.href = authUrl;
     } catch (err) {
-      error = err instanceof Error ? err.message : 'Failed to start sign up';
+      error = err instanceof Error ? err.message : 'Couldn’t start. Try again.';
       isLoading = false;
     }
+  }
+
+  const isWaiting = (pds: string, mode: 'signup' | 'signin') => isLoading && pressed === pds + mode;
+
+  // Back from the provider's page can restore this one as it was left, waiting.
+  function handlePageShow(event: PageTransitionEvent) {
+    if (event.persisted) isLoading = false;
   }
 
   // Autocomplete state
@@ -288,19 +294,51 @@
   }
 </script>
 
+<svelte:window onpageshow={handlePageShow} />
+
+{#snippet explainer()}
+  <button
+    type="button"
+    class="explainer-toggle"
+    aria-expanded={explainerOpen}
+    onclick={() => (explainerOpen = !explainerOpen)}
+  >
+    What's an Atmosphere account?
+    <Icon name={explainerOpen ? 'chevron-up' : 'chevron-down'} size={14} />
+  </button>
+
+  {#if explainerOpen}
+    <p class="explainer">
+      It's one account for Skyreader, Bluesky and other apps on the same open network. It lives with
+      a provider you choose, not locked inside one app, so you can take it with you. Bluesky is the
+      most popular provider, and you don't have to use Bluesky itself. What you save and what you
+      mark stay private unless you share them.
+    </p>
+  {/if}
+{/snippet}
+
+{#snippet problem()}
+  {#if error}
+    <div class="error" role="alert">{error}</div>
+  {/if}
+{/snippet}
+
 <div class="login-page">
   <div class="login-card card">
     <div class="logo-header">
-      <img src={Logo} alt="Skyreader" class="login-logo" />
-      <h1>Skyreader</h1>
+      <img src={Logo} alt="" class="login-logo" />
+      <h1 bind:this={heading} tabindex="-1">
+        {#if view === 'accounts'}
+          Choose an account
+        {:else if view === 'start'}
+          Start reading
+        {:else if view === 'handle'}
+          Use your Atmosphere account
+        {:else}
+          Choose a provider
+        {/if}
+      </h1>
     </div>
-
-    <p class="tagline">
-      {choosingAccount ? 'Choose an account to sign in' : 'Sign in with your Atmosphere account'}
-    </p>
-    {#if !choosingAccount}
-      <p class="tagline">Have Bluesky? You already have one.</p>
-    {/if}
 
     {#if hasGuestFeeds}
       <p class="guest-note">
@@ -312,27 +350,6 @@
       </p>
     {/if}
 
-    {#if !choosingAccount}
-      <button
-        type="button"
-        class="explainer-toggle"
-        aria-expanded={explainerOpen}
-        onclick={() => (explainerOpen = !explainerOpen)}
-      >
-        What's an Atmosphere account?
-        <Icon name={explainerOpen ? 'chevron-up' : 'chevron-down'} size={14} />
-      </button>
-
-      {#if explainerOpen}
-        <p class="explainer">
-          It's one account for Skyreader, Bluesky and other apps on the same open network. It lives
-          with a provider you choose, not locked inside one app, so you can take it with you.
-          Bluesky is the most popular provider, and you don't have to use Bluesky itself. What you
-          save and what you mark stay private unless you share them.
-        </p>
-      {/if}
-    {/if}
-
     {#if frameSignIn}
       <p class="frame-waiting" role="status">
         Finish signing in in the pop-up window.
@@ -340,7 +357,7 @@
       </p>
     {/if}
 
-    {#if choosingAccount}
+    {#if view === 'accounts'}
       <div class="continue-as">
         <ul class="account-list">
           {#each recentUsers as account (account.handle)}
@@ -379,17 +396,57 @@
           {/each}
         </ul>
 
-        {#if error}
-          <div class="error">{error}</div>
-        {/if}
+        {@render problem()}
 
-        <div class="continue-links">
-          <button type="button" class="text-link" onclick={useDifferentAccount}>
+        <div class="links">
+          <button type="button" class="text-link" disabled={busy} onclick={() => show('start')}>
             Use a different account
           </button>
         </div>
       </div>
-    {:else}
+    {:else if view === 'start'}
+      <div class="choices">
+        <button
+          type="button"
+          class="choice choice-main"
+          disabled={busy}
+          onclick={() => startAtProvider(BLUESKY, 'signup')}
+        >
+          {isWaiting(BLUESKY, 'signup') ? 'Connecting…' : 'Create an account'}
+          <span class="choice-note">Free. Takes about a minute.</span>
+        </button>
+        <button
+          type="button"
+          class="choice"
+          disabled={busy}
+          onclick={() => startAtProvider(BLUESKY, 'signin')}
+        >
+          {isWaiting(BLUESKY, 'signin') ? 'Connecting…' : 'I have a Bluesky account'}
+        </button>
+      </div>
+
+      {@render problem()}
+
+      <p class="start-note">
+        You’ll make your account with Bluesky, then come straight back here. You don’t have to use
+        Bluesky, and what you save stays private unless you share it.
+      </p>
+
+      <div class="links other-ways">
+        <button type="button" class="text-link" disabled={busy} onclick={() => show('handle')}>
+          Use another Atmosphere account
+        </button>
+        <button type="button" class="text-link" disabled={busy} onclick={() => show('providers')}>
+          Choose a different provider
+        </button>
+        {#if recentUsers.length > 0}
+          <button type="button" class="text-link" disabled={busy} onclick={() => show('accounts')}>
+            Back to saved accounts
+          </button>
+        {/if}
+      </div>
+    {:else if view === 'handle'}
+      {@render explainer()}
       <form onsubmit={handleSubmit}>
         <div class="form-group" bind:this={containerRef}>
           <label for="handle">Your handle</label>
@@ -397,6 +454,7 @@
             <input
               type="text"
               id="handle"
+              bind:this={handleInputEl}
               value={handle}
               oninput={handleInput}
               onkeydown={handleKeydown}
@@ -441,56 +499,46 @@
         </div>
         <p class="field-hint" id="handle-hint">Your Bluesky handle works here.</p>
 
-        {#if error}
-          <div class="error">{error}</div>
-        {/if}
+        {@render problem()}
 
         <button type="submit" class="btn btn-primary" disabled={busy}>
-          {isLoading ? 'Connecting...' : 'Sign in'}
+          {isLoading ? 'Connecting…' : 'Sign in'}
         </button>
 
-        {#if recentUsers.length > 0}
-          <div class="continue-links">
-            <button type="button" class="text-link" onclick={backToAccounts}>
-              Back to saved accounts
-            </button>
-          </div>
-        {/if}
-      </form>
-    {/if}
-
-    <div class="signup">
-      <p class="signup-prompt">No account yet?</p>
-      <button
-        type="button"
-        class="signup-main"
-        aria-expanded={signupOpen}
-        disabled={busy}
-        onclick={() => (signupOpen = !signupOpen)}
-      >
-        Create an Atmosphere account
-        <Icon name={signupOpen ? 'chevron-up' : 'chevron-down'} size={16} />
-      </button>
-
-      {#if signupOpen}
-        <div class="signup-list" use:revealed>
-          {#each providers as provider (provider.pds)}
-            <button
-              type="button"
-              class="provider-item"
-              disabled={busy}
-              onclick={() => startSignup(provider.pds)}
-            >
-              <div class="provider-info">
-                <span class="provider-name">{provider.name}</span>
-                <span class="provider-note">{provider.note}</span>
-              </div>
-            </button>
-          {/each}
+        <div class="links">
+          <button type="button" class="text-link" disabled={busy} onclick={() => show('start')}>
+            Back
+          </button>
         </div>
-      {/if}
-      <p class="signup-hint">It's free, and brings you back here.</p>
-    </div>
+      </form>
+    {:else}
+      {@render explainer()}
+      <div class="choices">
+        {#each otherProviders as provider (provider.pds)}
+          <button
+            type="button"
+            class="choice"
+            disabled={busy}
+            onclick={() => startAtProvider(provider.pds, 'signup')}
+          >
+            {isWaiting(provider.pds, 'signup') ? 'Connecting…' : provider.name}
+            <span class="choice-note">{provider.note}</span>
+          </button>
+        {/each}
+      </div>
+
+      {@render problem()}
+
+      <p class="start-note">
+        You’ll make your account there, then come straight back here. It’s free.
+      </p>
+
+      <div class="links">
+        <button type="button" class="text-link" disabled={busy} onclick={() => show('start')}>
+          Back
+        </button>
+      </div>
+    {/if}
 
     <a href="/" class="back-link">Back to Home</a>
   </div>
@@ -522,18 +570,20 @@
 
   .login-card h1 {
     font-size: var(--text-3xl);
+    line-height: 1.2;
+    text-wrap: balance;
     margin: 0;
   }
 
-  .tagline {
-    color: var(--color-text-secondary);
-    margin-bottom: 0.5rem;
+  /* Focused only to carry the reader along when the view changes. */
+  .login-card h1:focus {
+    outline: none;
   }
 
   .guest-note {
     color: var(--color-text-secondary);
     font-size: var(--text-sm);
-    margin-bottom: 0.5rem;
+    margin-bottom: 1rem;
   }
 
   .guest-discard {
@@ -688,24 +738,90 @@
     cursor: not-allowed;
   }
 
-  .continue-links {
+  .links {
     display: flex;
-    justify-content: center;
-    gap: 1rem;
-    margin-top: 0.875rem;
+    flex-direction: column;
+    align-items: center;
+    margin-top: 0.5rem;
+  }
+
+  .other-ways {
+    margin-top: 1.25rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--color-border);
+  }
+
+  .choices {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+  }
+
+  .choice {
+    width: 100%;
+    min-height: 48px;
+    padding: 0.625rem 1rem;
+    background: var(--color-bg);
+    color: var(--color-text);
+    border: 1px solid var(--color-border);
+    border-radius: 6px;
+    font: inherit;
+    font-weight: var(--weight-medium);
+    cursor: pointer;
+  }
+
+  .choice:hover:not(:disabled) {
+    background: var(--color-bg-secondary);
+  }
+
+  .choice-main {
+    background: var(--color-primary);
+    border-color: var(--color-primary);
+    color: white;
+  }
+
+  .choice-main:hover:not(:disabled) {
+    background: var(--color-primary-dark);
+  }
+
+  .choice:disabled,
+  .text-link:disabled {
+    opacity: 0.65;
+    cursor: not-allowed;
+  }
+
+  .choice-note {
+    display: block;
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-regular);
+  }
+
+  .choice-main .choice-note {
+    color: inherit;
+  }
+
+  .start-note {
+    margin: 0;
+    color: var(--color-text-secondary);
+    font-size: var(--text-md);
+    line-height: 1.5;
+    text-wrap: pretty;
   }
 
   .text-link {
+    min-height: 40px;
     background: none;
     border: none;
-    padding: 0;
+    padding: 0 0.5rem;
     color: var(--color-primary);
     font: inherit;
     font-size: var(--text-md);
     cursor: pointer;
   }
 
-  .text-link:hover {
+  .text-link:hover:not(:disabled) {
     text-decoration: underline;
   }
 
@@ -892,93 +1008,6 @@
   .btn-primary:disabled {
     opacity: 0.65;
     cursor: not-allowed;
-  }
-
-  .signup {
-    margin-top: 1.5rem;
-    padding-top: 1.5rem;
-    border-top: 1px solid var(--color-border);
-  }
-
-  .signup-prompt {
-    margin: 0 0 0.75rem;
-    color: var(--color-text-secondary);
-    font-size: var(--text-md);
-  }
-
-  .signup-main {
-    width: 100%;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.4rem;
-    padding: 0.75rem 0.5rem;
-    background: var(--color-bg);
-    color: var(--color-text);
-    border: 1px solid var(--color-border);
-    border-radius: 4px;
-    font: inherit;
-    font-size: var(--text-base);
-    font-weight: var(--weight-medium);
-    cursor: pointer;
-  }
-
-  .signup-main:hover:not(:disabled) {
-    background: var(--color-bg-secondary);
-  }
-
-  .signup-main:disabled,
-  .provider-item:disabled {
-    opacity: 0.65;
-    cursor: not-allowed;
-  }
-
-  .signup-list {
-    margin-top: 0.5rem;
-    border: 1px solid var(--color-border);
-    border-radius: 4px;
-    overflow: hidden;
-  }
-
-  .provider-item {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-    width: 100%;
-    padding: 0.625rem 0.875rem;
-    background: none;
-    border: none;
-    color: var(--color-text);
-    font: inherit;
-    cursor: pointer;
-    transition: background-color 0.1s;
-  }
-
-  .provider-item:hover:not(:disabled) {
-    background: var(--color-bg-secondary);
-  }
-
-  .provider-info {
-    display: flex;
-    flex-direction: column;
-    text-align: left;
-    min-width: 0;
-  }
-
-  .provider-name {
-    font-weight: var(--weight-medium);
-  }
-
-  .provider-note {
-    font-size: var(--text-md);
-    color: var(--color-text-secondary);
-  }
-
-  .signup-hint {
-    margin: 0.75rem 0 0;
-    color: var(--color-text-secondary);
-    font-size: var(--text-md);
   }
 
   .back-link {

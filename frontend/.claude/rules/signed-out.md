@@ -18,6 +18,10 @@ Reading** goes to `/auth/login`), and the route guard in `+layout.svelte` sends 
 `/auth/*`, `/pricing`, `/supporter`, `/feedback`, `/terms`, `/privacy`, the `/save` and `/subscribe`
 share targets) render in the marketing chrome; `AppShell` loads only once `auth.isAuthenticated`.
 
+**The sign-in page asks for no handle.** Its two buttons go to Bluesky's own pages: **Create an
+account** opens the sign-up form (the backend sends `prompt=create`), **I have a Bluesky account**
+sends `mode=signin`, which leaves it out. The handle box and the other providers are a step behind.
+
 **The retired guest mode leaves one carry-over.** A browser that was reading as a guest still has
 its library in Dexie and the `skyreader-guest` marker in localStorage (`auth.hasGuestData`). Its
 first sign-in carries that library in: `appManager.migrateGuestSubscriptions()` bulk-creates the

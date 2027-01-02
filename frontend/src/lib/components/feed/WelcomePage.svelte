@@ -122,7 +122,7 @@
       </a>
     </div>
     <p class="hero-note" use:reveal={{ delay: 320 }}>
-      Free, in beta. Sign in with your Atmosphere account (Bluesky works), or make one in a minute.
+      Free, in beta. Make an account in a minute, or use your Bluesky account.
     </p>
   </header>
 

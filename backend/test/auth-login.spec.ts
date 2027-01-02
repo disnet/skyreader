@@ -316,6 +316,15 @@ describe('progressive scope requests', () => {
       expect(response.status).toBe(403);
     });
 
+    it('lets a sign-in without a handle go on to the callback, which checks it', async () => {
+      const response = await call(
+        '/api/auth/login?pds=bsky.social&mode=signin',
+        {},
+        staging(TEST_DID)
+      );
+      expect(response.status).toBe(200);
+    });
+
     it('is ignored in production', async () => {
       const response = await call(`/api/auth/login?handle=${TEST_HANDLE}`, {}, {
         ...env,
@@ -324,6 +333,27 @@ describe('progressive scope requests', () => {
       } as typeof env);
       expect(response.status).toBe(200);
     });
+  });
+
+  it('opens the sign-up form for a new account, and not for a reader who has one', async () => {
+    expect((await call('/api/auth/login?pds=bsky.social')).status).toBe(200);
+    expect(parBodies.at(-1)?.get('prompt')).toBe('create');
+
+    expect((await call('/api/auth/login?pds=bsky.social&mode=signin')).status).toBe(200);
+    expect(parBodies.at(-1)?.has('prompt')).toBe(false);
+    expect(parBodies.at(-1)?.has('login_hint')).toBe(false);
+
+    await call(`/api/auth/login?handle=${TEST_HANDLE}`);
+    expect(parBodies.at(-1)?.has('prompt')).toBe(false);
+    expect(parBodies.at(-1)?.get('login_hint')).toBe(TEST_HANDLE);
+  });
+
+  it('refuses a provider it does not know, signing in or up', async () => {
+    for (const mode of ['', '&mode=signin']) {
+      const response = await call(`/api/auth/login?pds=evil.example${mode}`);
+      expect(response.status).toBe(400);
+    }
+    expect(parBodies).toHaveLength(0);
   });
 
   it('signs in with only the base scopes by default', async () => {

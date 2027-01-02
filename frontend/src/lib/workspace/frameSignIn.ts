@@ -15,7 +15,7 @@ import { api } from '$lib/services/api';
 export const FRAME_SIGN_IN_READY = 'skyreader:frame-sign-in-ready';
 const FRAME_SIGN_IN_REQUEST = 'skyreader:frame-sign-in-request';
 
-export type FrameSignInTarget = { handle: string } | { pds: string };
+export type FrameSignInTarget = { handle: string } | { pds: string; mode: 'signup' | 'signin' };
 export type FrameSignInRequest = FrameSignInTarget & { relayHash: string; returnUrl?: string };
 
 export function parseFrameSignInRequest(data: unknown): FrameSignInRequest | null {
@@ -26,7 +26,9 @@ export function parseFrameSignInRequest(data: unknown): FrameSignInRequest | nul
   if (m.returnUrl !== undefined && typeof m.returnUrl !== 'string') return null;
   const returnUrl = m.returnUrl as string | undefined;
   if (typeof m.handle === 'string') return { handle: m.handle, relayHash: m.relayHash, returnUrl };
-  if (typeof m.pds === 'string') return { pds: m.pds, relayHash: m.relayHash, returnUrl };
+  if (typeof m.pds === 'string' && (m.mode === 'signup' || m.mode === 'signin')) {
+    return { pds: m.pds, mode: m.mode, relayHash: m.relayHash, returnUrl };
+  }
   return null;
 }
 

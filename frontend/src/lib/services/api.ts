@@ -963,14 +963,16 @@ class ApiClient {
     return this.fetch(`/api/auth/login?${params}`);
   }
 
-  // Server-first sign-up: start OAuth against a provider's PDS/entryway host with
-  // no account yet. The provider offers account creation, then redirects back here.
-  async signup(
+  // Server-first: start OAuth against a provider's PDS/entryway host without a
+  // handle. `signup` opens its form for a new account; `signin` lets the reader
+  // name theirs there.
+  async loginAtProvider(
     pds: string,
+    mode: 'signup' | 'signin',
     returnUrl?: string,
     frameRelayHash?: string
   ): Promise<{ authUrl: string }> {
-    const params = new URLSearchParams({ pds });
+    const params = new URLSearchParams({ pds, mode });
     if (returnUrl) params.set('returnUrl', returnUrl);
     if (frameRelayHash) params.set('frame_relay_hash', frameRelayHash);
     return this.fetch(`/api/auth/login?${params}`);
