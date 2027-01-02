@@ -74,12 +74,19 @@ test.describe('in the new design', () => {
     await reader(page)
       .getByText('Paragraph 30 of')
       .evaluate((el) => el.scrollIntoView({ block: 'center' }));
-    await row(page).getByRole('button', { name: 'In Course' }).click();
+    const folder = row(page).getByRole('button', { name: 'In Course' });
+    // A folder alone, so the title has the room.
+    await expect(folder).toHaveText('');
+    await folder.click();
     await expect(picker(page).getByRole('option', { name: /Course/ })).toHaveAttribute(
       'aria-selected',
       'true'
     );
     await expect(picker(page)).toBeInViewport({ ratio: 1 });
+    await picker(page)
+      .getByRole('option', { name: /Course/ })
+      .click();
+    await expect(row(page).getByRole('button', { name: 'Add to a collection' })).toBeVisible();
   });
 
   test('a piece unsaved in the reader is saved again and filed', async ({
