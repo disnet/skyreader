@@ -48,7 +48,7 @@ async function layDesk(page: Page, user: TestUser, pieces: { key: string; title:
   );
 }
 
-const desk = (page: Page) => page.getByRole('region', { name: "What's open" });
+const desk = (page: Page) => page.getByRole('region', { name: "What you're reading" });
 const sheets = (page: Page) => desk(page).getByRole('button', { name: /^Read “/ });
 const emptyPlace = (page: Page) =>
   desk(page).getByRole('button', { name: 'Find something to read' });
@@ -68,7 +68,7 @@ test.describe('Home as the Desk', () => {
     await page.goto('/home');
 
     // Nothing on it: what's half read elsewhere isn't there, nor in a lane of its own.
-    const name = desk(page).getByRole('heading', { name: 'Nothing open' });
+    const name = desk(page).getByRole('heading', { name: 'Nothing pinned' });
     await expect(name).toBeVisible();
     expect((await name.boundingBox())!.height).toBeGreaterThan(1);
     // No greeting: the page's name is for screen readers.
@@ -108,7 +108,7 @@ test.describe('Home as the Desk', () => {
     await expect(reader(page)).toHaveCount(0);
     await expect(sheets(page).first()).toHaveAccessibleName(/Half Read Two/);
     // With pages there, its name is for screen readers.
-    const named = desk(page).getByRole('heading', { name: "What's open" });
+    const named = desk(page).getByRole('heading', { name: "What you're reading" });
     expect((await named.boundingBox())!.height).toBeLessThanOrEqual(1);
 
     // Still there on the next start, and when it's left again. Taken off, it's gone.
@@ -120,7 +120,7 @@ test.describe('Home as the Desk', () => {
     await reader(page).getByRole('button', { name: 'Back', exact: true }).click();
     await expect(reader(page)).toHaveCount(0);
     await expect(sheets(page)).toHaveCount(1);
-    await desk(page).getByRole('button', { name: 'Close “Half Read One”' }).click();
+    await desk(page).getByRole('button', { name: 'Unpin “Half Read One”' }).click();
     await expect(sheets(page)).toHaveCount(0);
     await expect(emptyPlace(page)).toBeInViewport();
   });
@@ -315,7 +315,7 @@ test.describe('Home as the Desk', () => {
     const closed = desk(page).getByRole('list', { name: 'Minimized' });
     const spines = closed.getByRole('listitem');
     const width = async (n: number) => (await spines.nth(n).boundingBox())!.width;
-    const clear = desk(page).getByRole('button', { name: 'Close the minimized ones' });
+    const clear = desk(page).getByRole('button', { name: 'Unpin the minimized ones' });
     await expect(sheets(page)).toHaveCount(2);
     await expect(spines).toHaveCount(7);
     expect(await width(0)).toBe(46);
@@ -334,10 +334,10 @@ test.describe('Home as the Desk', () => {
     await page.goBack();
     await expect(reader(page)).toHaveCount(0);
     await expect(spines.nth(5)).toContainText('Piece 8');
-    await closed.getByRole('button', { name: 'Close “Piece 5”' }).click();
+    await closed.getByRole('button', { name: 'Unpin “Piece 5”' }).click();
     await expect(sheets(page)).toHaveCount(3);
     await expect(spines).toHaveCount(5);
-    await expect(closed.getByRole('button', { name: 'Close “Piece 6”' })).toBeFocused();
+    await expect(closed.getByRole('button', { name: 'Unpin “Piece 6”' })).toBeFocused();
 
     // Narrower, they're thinner; then they scroll.
     await page.setViewportSize({ width: 1060, height: 900 });
@@ -385,7 +385,7 @@ test.describe('Home as the Desk', () => {
       // Home's own name isn't seen, and nothing lies on its Desk.
       const heading =
         path === '/home'
-          ? desk(page).getByRole('heading', { name: 'Nothing open' })
+          ? desk(page).getByRole('heading', { name: 'Nothing pinned' })
           : page.locator('#app-scroll h1').first();
       const pane = page.locator('#app-scroll');
       expect((await pane.boundingBox())!.y).toBe(0);

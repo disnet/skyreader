@@ -17,6 +17,8 @@ import {
   takePins,
   type DeskEntry,
   type DeskPin,
+  moreLabel,
+  offLabel,
 } from './desk';
 
 const entry = (key: string, title = key.toUpperCase()): DeskEntry => ({
@@ -304,5 +306,14 @@ describe('the Desk on several devices', () => {
     const next = takePins(desk(a), [pin('b', 0, { entry: () => b }), pin('a', 1)], (e) => e.key);
     expect(keys(next)).toEqual(['b', 'a']);
     expect(carryPins([b, { ...a, pin: undefined }], [a])[1].pin).toEqual(a.pin);
+  });
+});
+
+describe('what the labels call a piece', () => {
+  const [loose, kept] = [{ loose: true }, {}];
+  it('says pinned only of what is', () => {
+    expect([offLabel(loose), offLabel(kept)]).toEqual(['Close', 'Unpin']);
+    expect(moreLabel([kept, kept, kept])).toBe('3 more pinned');
+    expect(moreLabel([kept, loose])).toBe('2 more');
   });
 });

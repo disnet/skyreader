@@ -4,7 +4,7 @@
   import { tick } from 'svelte';
   import Icon from '$lib/components/Icon.svelte';
   import { deskProgress, deskStore } from '$lib/stores/desk.svelte';
-  import type { DeskEntry } from '$lib/utils/desk';
+  import { offLabel, type DeskEntry } from '$lib/utils/desk';
 
   interface Props {
     pieces: DeskEntry[];
@@ -48,8 +48,8 @@
       <button
         type="button"
         class="off"
-        aria-label={`Close “${piece.title}”`}
-        title="Close"
+        aria-label={`${offLabel(piece)} “${piece.title}”`}
+        title={offLabel(piece)}
         onclick={() => takeOff(piece.key, n)}
       >
         <Icon name="x" size={14} />
@@ -57,7 +57,7 @@
     </li>
   {/each}
 </ul>
-<button type="button" class="clear" onclick={clear}> Close these </button>
+<button type="button" class="clear" onclick={clear}> Unpin these </button>
 
 <style>
   ul {

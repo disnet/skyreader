@@ -3,7 +3,7 @@
   // page being read, and on Home once the row is full.
   import Icon from '$lib/components/Icon.svelte';
   import { deskStore } from '$lib/stores/desk.svelte';
-  import type { DeskEntry } from '$lib/utils/desk';
+  import { offLabel, type DeskEntry } from '$lib/utils/desk';
 
   interface Props {
     piece: DeskEntry;
@@ -70,8 +70,8 @@
   <button
     type="button"
     class="off"
-    aria-label={`Close “${piece.title}”`}
-    title="Close"
+    aria-label={`${offLabel(piece)} “${piece.title}”`}
+    title={offLabel(piece)}
     onclick={onremove}
   >
     <Icon name="x" size={14} />

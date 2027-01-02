@@ -683,13 +683,13 @@
           class="menu-item"
           class:done={onDesk}
           role="menuitem"
-          title={onDesk ? 'Pinned: tap to stop keeping it open' : undefined}
+          title={onDesk ? 'Pinned: tap to unpin it' : undefined}
           onclick={handleDesk}
         >
           <Icon name={onDesk ? 'check' : 'pin'} size={16} />
           <span>{onDesk ? 'Pinned' : 'Pin this link'}</span>
           {#if onDesk}
-            <span class="hint">Don't keep open</span>
+            <span class="hint">Unpin</span>
           {/if}
         </button>
         <!-- With the other things to do with this page, not after the chips:

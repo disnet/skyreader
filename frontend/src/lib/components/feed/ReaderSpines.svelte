@@ -21,7 +21,7 @@
   let { spines, width, onopen, onremove, ongrab, onstep, held }: Props = $props();
 </script>
 
-<nav class="spines" aria-label="Also open">
+<nav class="spines" aria-label="Beside this page">
   {#each spines as { piece, left } (piece.key)}
     <DeskSpine
       {piece}

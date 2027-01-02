@@ -149,6 +149,13 @@ export function removeFromDesk(state: DeskState, key: string): DeskState {
   return { ...state, entries: state.entries.filter((e) => e.key !== key) };
 }
 
+/** What the × on a piece is called: only a pinned one can be unpinned. */
+export const offLabel = (entry: { loose?: boolean }) => (entry.loose ? 'Close' : 'Unpin');
+
+/** "3 more pinned", or "3 more" when one of them is the loose one. */
+export const moreLabel = (entries: readonly { loose?: boolean }[]) =>
+  `${entries.length} more${entries.some((e) => e.loose) ? '' : ' pinned'}`;
+
 /** Put `gone` back where they were `before` they were taken off, after what's come since. */
 export function putBack(
   state: DeskState,

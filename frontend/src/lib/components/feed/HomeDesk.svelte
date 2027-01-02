@@ -11,7 +11,7 @@
   import type { SavedItem } from '$lib/types';
   import type { FeedDisplayItem } from '$lib/stores/feedView.svelte';
   import { tick } from 'svelte';
-  import type { DeskEntry } from '$lib/utils/desk';
+  import { offLabel, type DeskEntry } from '$lib/utils/desk';
   import type { DeskHighlight } from '$lib/utils/deskPage';
   import { PIECE, SPINE, homeDeskLayout } from '$lib/utils/homeDesk';
 
@@ -78,10 +78,12 @@
   }
 </script>
 
-<section aria-label="What's open">
+<section aria-label="What you're reading">
   <!-- Pages lying there say it by themselves. -->
   {#if !swiped}
-    <h2 class:sr-only={pieces.length > 0}>{pieces.length > 0 ? "What's open" : 'Nothing open'}</h2>
+    <h2 class:sr-only={pieces.length > 0}>
+      {pieces.length > 0 ? "What you're reading" : 'Nothing pinned'}
+    </h2>
   {/if}
   <ul class="strip" class:swiped bind:clientWidth={width} bind:this={strip}>
     {#each pieces.slice(0, layout.open) as piece (piece.key)}
@@ -100,8 +102,8 @@
         <button
           type="button"
           class="off"
-          aria-label={`Close “${piece.title}”`}
-          title="Close"
+          aria-label={`${offLabel(piece)} “${piece.title}”`}
+          title={offLabel(piece)}
           onclick={() => deskStore.remove(piece.key)}
         >
           <Icon name="x" size={14} />
@@ -154,7 +156,7 @@
         {#if scroll !== null}
           <!-- Beside the captions, so nothing moves as it comes and goes. -->
           <button type="button" class="quiet clear" onclick={clear}>
-            Close the minimized ones
+            Unpin the minimized ones
           </button>
         {/if}
       </li>

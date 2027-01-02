@@ -95,7 +95,7 @@
   import ReaderDesk from '$lib/components/feed/ReaderDesk.svelte';
   import { toggleItemRead } from '$lib/services/toggleRead';
   import { safeHref } from '$lib/utils/sanitize';
-  import { samePiece } from '$lib/utils/desk';
+  import { moreLabel, samePiece } from '$lib/utils/desk';
   import { copyPage, growPage, shrinkPage } from '$lib/utils/pageGrow';
   import { useOpenPage } from './openPage';
   import { useParagraphTracking } from '$lib/hooks/useParagraphTracking.svelte';
@@ -821,6 +821,7 @@
   let deskCurrent = $derived(deskEntryFor(shownItem, sourceLabel));
   let deskPanelOpen = $state(false);
   let deskSheetOpen = $state(false);
+  let pinnedCount = $derived(deskStore.entries.filter((e) => !e.loose).length);
   // The phone bar's Desk button shows once there's something to switch to.
   let deskHasOthers = $derived(
     deskStore.entries.some((e) => e.key !== itemKey) || deskStore.previous(itemKey) !== null
@@ -891,8 +892,11 @@
     if (left && isArchivedPiece(left.entry) && !left.fromArchive) takeOffDesk(left.entry);
   }
   function toggleKept() {
-    if (onDesk && !loose) deskStore.loosen(deskCurrent, true);
-    else deskStore.keep(deskCurrent);
+    if (onDesk && !loose) {
+      if (canLie) deskStore.loosen(deskCurrent, true);
+      // The welcome tour, say: pinned or not there at all.
+      else takeOffDesk(deskCurrent);
+    } else deskStore.keep(deskCurrent);
   }
   /** It may be there as its save, under another key. */
   function takeOffDesk(entry: DeskEntry) {
@@ -1839,7 +1843,7 @@
     }
     if (canDesk) {
       keep.push({
-        label: "What's open",
+        label: 'Pinned pieces',
         icon: 'layers',
         onclick: () => {
           tocOpen = highlightsOpen = false;
@@ -3305,10 +3309,10 @@
         });
       }
       if (deskHasOthers) {
-        const others = deskStore.entries.filter((e) => e.key !== itemKey).length;
+        const others = deskStore.entries.filter((e) => e.key !== itemKey);
         rows.push({
           label: 'Switch to another piece',
-          hint: others > 0 ? `${others} more open` : 'The last one you had open',
+          hint: others.length > 0 ? moreLabel(others) : 'The last one you had open',
           icon: 'arrow-right',
           onclick: () => (deskSheetOpen = true),
         });
@@ -3707,7 +3711,7 @@
               aria-pressed={kept}
               onclick={toggleKept}
               title={kept
-                ? 'Stays open until you close it. Press to unpin it. (p)'
+                ? 'Stays until you unpin it (p)'
                 : 'Pin it, or the next piece you open takes its place (p)'}
             >
               <Icon name="pin" size={16} />
@@ -3800,13 +3804,11 @@
                 highlightsOpen = false;
                 deskPanelOpen = !deskPanelOpen;
               }}
-              title="What's open (` for the last piece)"
+              title="Pinned pieces (` for the last piece)"
             >
               <Icon name="layers" size={16} />
               <span class="action-label"
-                >What's open{deskStore.entries.length > 0
-                  ? ` · ${deskStore.entries.length}`
-                  : ''}</span
+                >Pinned pieces{pinnedCount > 0 ? ` · ${pinnedCount}` : ''}</span
               >
             </button>
           {/if}
@@ -4001,8 +4003,8 @@
     {/if}
 
     {#if deskPanelOpen && canDesk && !mobileStore.isMobile}
-      <div class="reader-toc-panel" class:at-end={short} role="dialog" aria-label="What's open">
-        <ReaderDesk current={deskCurrent} showShortcut onswitch={switchDesk} />
+      <div class="reader-toc-panel" class:at-end={short} role="dialog" aria-label="Pinned pieces">
+        <ReaderDesk current={deskCurrent} showShortcut onswitch={switchDesk} onpin={toggleKept} />
       </div>
     {/if}
 
@@ -4084,9 +4086,14 @@
         <BottomSheet
           open={deskSheetOpen}
           onclose={() => (deskSheetOpen = false)}
-          title="What's open"
+          title="Pinned pieces"
         >
-          <ReaderDesk current={deskCurrent} showTitle={false} onswitch={switchDesk} />
+          <ReaderDesk
+            current={deskCurrent}
+            showTitle={false}
+            onswitch={switchDesk}
+            onpin={toggleKept}
+          />
         </BottomSheet>
       {/if}
       <BottomSheet
