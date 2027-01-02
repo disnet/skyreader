@@ -366,7 +366,7 @@
     if (existing) {
       deskStore.add(deskEntryForSave(existing, source), after);
       closePanel();
-      toastStore.update(toastStore.add('', 'home'), 'success', 'Pinned to your Desk');
+      toastStore.update(toastStore.add('', 'home'), 'success', 'Pinned');
       return;
     }
     const title = titleHint();
@@ -374,7 +374,7 @@
     // Saved from a link menu a moment ago and still on its way: that's this save.
     const waiting = pendingSaves.get(saveUrl);
     closePanel();
-    const id = toastStore.add('Saving, then pinning to your Desk…', 'home');
+    const id = toastStore.add('Saving, then pinning…', 'home');
     (waiting ?? savesStore.saveFromUrl(saveUrl, { title, from }))
       .then((saved) => {
         const row = savesStore.find(saveUrl) ?? (saved.url ? saved : undefined);
@@ -387,11 +387,7 @@
             failedSaveAction(saved.fetchFailed)
           );
         } else {
-          void saidSaved(
-            id,
-            saved.url,
-            row ? 'Saved and pinned to your Desk' : 'Saved to your Queue'
-          );
+          void saidSaved(id, saved.url, row ? 'Saved and pinned' : 'Saved to your Queue');
         }
       })
       .catch((err) => {
@@ -687,13 +683,13 @@
           class="menu-item"
           class:done={onDesk}
           role="menuitem"
-          title={onDesk ? 'Pinned to your Desk: tap to take it off' : undefined}
+          title={onDesk ? 'Pinned: tap to close it' : undefined}
           onclick={handleDesk}
         >
           <Icon name={onDesk ? 'check' : 'pin'} size={16} />
-          <span>{onDesk ? 'Pinned to your Desk' : 'Pin to your Desk'}</span>
+          <span>{onDesk ? 'Pinned' : 'Pin this link'}</span>
           {#if onDesk}
-            <span class="hint">Take off</span>
+            <span class="hint">Close it</span>
           {/if}
         </button>
         <!-- With the other things to do with this page, not after the chips:

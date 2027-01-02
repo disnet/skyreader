@@ -70,8 +70,8 @@
   <button
     type="button"
     class="off"
-    aria-label={`Take “${piece.title}” off the Desk`}
-    title="Take off the Desk"
+    aria-label={`Close “${piece.title}”`}
+    title="Close"
     onclick={onremove}
   >
     <Icon name="x" size={14} />

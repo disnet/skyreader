@@ -215,7 +215,7 @@ struct Ground: View {
     }
     if save.isArchived { return nil }
     return desk.count > 1
-      ? "Swipe across your Desk, flick up when you’re done"
+      ? "Swipe for the others, flick up when you’re done"
       : "Flick the page up when you’re done, tap it to read on"
   }
 
@@ -313,7 +313,7 @@ struct Ground: View {
       if !desk.isOfPosts {
         let isKept = desk.isOpenKept
         GroundRow(
-          "Pin to your Desk", icon: isKept ? "pin.fill" : "pin",
+          "Pin this", icon: isKept ? "pin.fill" : "pin",
           detail: "Or the next one takes its place"
         ) {
           desk.keep(!isKept)

@@ -532,7 +532,7 @@ describe('LinkContextMenu', () => {
     const order = Array.from(document.querySelectorAll('.menu-item')).map(
       (b) => b.getAttribute('aria-label') ?? b.textContent?.trim()
     );
-    const desk = order.indexOf('Pin to your Desk');
+    const desk = order.indexOf('Pin this link');
     expect(desk).toBeGreaterThanOrEqual(0);
     expect(order[desk + 1]).toBe('Connect on Semble…');
     item('Connect on Semble…')!.click();
@@ -575,21 +575,21 @@ describe('LinkContextMenu', () => {
     expect(item('Connect on Semble')).toBeUndefined();
   });
 
-  describe('Pin to your Desk', () => {
+  describe('Pin this link', () => {
     const url = 'https://www.example.com/post/1';
 
     it('puts a saved link on the Desk under its save key', () => {
       savedUrls.add(url);
       savedRows.set(url, { rkey: 'r1', url, uri: 'at://did:plc:reader/saved/r1' });
       const onClose = open(url);
-      item('Pin to your Desk')!.click();
+      item('Pin this link')!.click();
       expect(savesStore.saveFromUrl).not.toHaveBeenCalled();
       expect(deskAdd).toHaveBeenCalledWith(
         expect.objectContaining({ key: 'at://did:plc:reader/saved/r1', source: 'example.com' }),
         undefined
       );
       expect(onClose).toHaveBeenCalledTimes(1);
-      expect(toastStore.update).toHaveBeenLastCalledWith('toast', 'success', 'Pinned to your Desk');
+      expect(toastStore.update).toHaveBeenLastCalledWith('toast', 'success', 'Pinned');
     });
 
     it('saves an unsaved link first, then puts it on the Desk', async () => {
@@ -598,10 +598,10 @@ describe('LinkContextMenu', () => {
         return Promise.resolve({ url } as never);
       });
       const onClose = openThrowing(url);
-      item('Pin to your Desk')!.click();
+      item('Pin this link')!.click();
       // The menu goes at once; the toast follows the save.
       expect(onClose).toHaveBeenCalledTimes(1);
-      expect(toastStore.add).toHaveBeenLastCalledWith('Saving, then pinning to your Desk…', 'home');
+      expect(toastStore.add).toHaveBeenLastCalledWith('Saving, then pinning…', 'home');
       expect(savesStore.saveFromUrl).toHaveBeenLastCalledWith(url, {
         title: 'A long enough link title',
       });
@@ -609,7 +609,7 @@ describe('LinkContextMenu', () => {
         expect(toastStore.update).toHaveBeenLastCalledWith(
           'toast',
           'success',
-          'Saved and pinned to your Desk',
+          'Saved and pinned',
           undefined
         )
       );
@@ -622,7 +622,7 @@ describe('LinkContextMenu', () => {
     it('puts nothing on the Desk when the save fails', async () => {
       vi.mocked(savesStore.saveFromUrl).mockImplementation(() => Promise.reject(new Error('x')));
       open(url);
-      item('Pin to your Desk')!.click();
+      item('Pin this link')!.click();
       await vi.waitFor(() =>
         expect(toastStore.update).toHaveBeenLastCalledWith(
           'toast',
@@ -645,7 +645,7 @@ describe('LinkContextMenu', () => {
         )
       );
       open(url);
-      item('Pin to your Desk')!.click();
+      item('Pin this link')!.click();
       await vi.waitFor(() =>
         expect(toastStore.update).toHaveBeenLastCalledWith(
           'toast',
@@ -663,9 +663,9 @@ describe('LinkContextMenu', () => {
       savedRows.set(url, { rkey: 'r1', url, uri: key });
       deskRows.set(key, { key, source: 'example.com' });
       const onClose = open(url);
-      const row = item('Pinned to your Desk')!;
+      const row = item('Pinned')!;
       expect(row.classList.contains('done')).toBe(true);
-      expect(item('Pin to your Desk')).toBeUndefined();
+      expect(item('Pin this link')).toBeUndefined();
       row.click();
       expect(deskRemove).toHaveBeenCalledWith(key);
       expect(onClose).toHaveBeenCalledTimes(1);
@@ -677,7 +677,7 @@ describe('LinkContextMenu', () => {
       savedRows.set(url, { rkey: 'r1', url, uri: 'at://did:plc:reader/saved/r1' });
       const deskAfter = { key: 'k3', title: 'K3', source: '', progressKeys: ['k3'] };
       open(url, undefined, { deskAfter });
-      item('Pin to your Desk')!.click();
+      item('Pin this link')!.click();
       expect(deskAdd).toHaveBeenCalledWith(
         expect.objectContaining({ key: 'at://did:plc:reader/saved/r1' }),
         deskAfter
@@ -708,14 +708,14 @@ describe('LinkContextMenu', () => {
       unmount(component!);
       document.body.innerHTML = '';
       open(url);
-      item('Pin to your Desk')!.click();
+      item('Pin this link')!.click();
       expect(savesStore.saveFromUrl).toHaveBeenCalledTimes(1);
       land();
       await vi.waitFor(() =>
         expect(toastStore.update).toHaveBeenCalledWith(
           'toast',
           'success',
-          'Saved and pinned to your Desk',
+          'Saved and pinned',
           undefined
         )
       );
@@ -735,14 +735,14 @@ describe('LinkContextMenu', () => {
       } as never);
       deskRows.set('feed-guid', { key: 'feed-guid', source: 'A feed' });
       open(url);
-      item('Pinned to your Desk')!.click();
+      item('Pinned')!.click();
       expect(deskRemove).toHaveBeenCalledWith('feed-guid');
       expect(deskAdd).not.toHaveBeenCalled();
     });
 
     it('is not offered for a non-web link', () => {
       open('mailto:someone@example.com', 'Email me');
-      expect(item('Pin to your Desk')).toBeUndefined();
+      expect(item('Pin this link')).toBeUndefined();
     });
   });
 });

@@ -48,12 +48,12 @@ test('pieces go on the Desk and switch in place; Back still closes the reader', 
   await seedPieces(testUser);
   await page.goto('/saved');
   const reader = page.locator('.reader-overlay');
-  const panel = reader.getByRole('dialog', { name: 'Desk' });
+  const panel = reader.getByRole('dialog', { name: "What's open" });
 
   // Put two pieces on the Desk.
   await openFromQueue(page, PIECES[0].title);
-  await fromMore(page, /^Desk/);
-  await panel.getByRole('button', { name: 'Pin this to the Desk' }).click();
+  await fromMore(page, /^What's open/);
+  await panel.getByRole('button', { name: 'Pin this' }).click();
   await expect(panel.locator('.desk-item')).toHaveCount(1);
   await page.keyboard.press('Escape');
   await expect(panel).toHaveCount(0);
@@ -61,8 +61,8 @@ test('pieces go on the Desk and switch in place; Back still closes the reader', 
   await expect(reader).toHaveCount(0);
 
   await openFromQueue(page, PIECES[1].title);
-  await fromMore(page, /^Desk/);
-  await panel.getByRole('button', { name: 'Pin this to the Desk' }).click();
+  await fromMore(page, /^What's open/);
+  await panel.getByRole('button', { name: 'Pin this' }).click();
   await expect(panel.locator('.desk-item')).toHaveCount(2);
   await expect(panel.locator('.desk-item.current')).toContainText(PIECES[1].title);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/desk-desktop.png` });
@@ -86,10 +86,10 @@ test('pieces go on the Desk and switch in place; Back still closes the reader', 
 
   // The Desk outlives the reader, and taking a piece off works from the panel.
   await openFromQueue(page, PIECES[2].title);
-  await fromMore(page, /^Desk/);
+  await fromMore(page, /^What's open/);
   await expect(panel.locator('.desk-item')).toHaveCount(3);
-  await panel.getByRole('button', { name: `Take “${PIECES[0].title}” off the Desk` }).click();
-  await expect(panel.getByRole('button', { name: /^Take “.*off the Desk$/ })).toHaveCount(2);
+  await panel.getByRole('button', { name: `Close “${PIECES[0].title}”` }).click();
+  await expect(panel.getByRole('button', { name: /^Close “|^Don't keep “/ })).toHaveCount(2);
   // The panel stays up for another.
   await expect(panel).toBeVisible();
 });
@@ -229,7 +229,7 @@ test.describe('on a phone', () => {
     await openFromQueue(page, PIECES[0].title);
     await pullUp();
     await expect(switcher).toHaveCount(0);
-    const kept = page.getByRole('switch', { name: /Pin to your Desk/ });
+    const kept = page.getByRole('switch', { name: /^Pin this/ });
     await expect(kept).not.toBeChecked();
     await kept.click();
     await expect(kept).toBeChecked();

@@ -289,7 +289,7 @@ struct ReaderScreen: View {
         guard !isKept, let gone = desk.loose, gone != open, let save = library.library.saves[gone],
           let place = desk.pieces.firstIndex(of: gone)
         else { return }
-        prompts.done = Done("Took “\(save.displayTitle)” off your Desk") {
+        prompts.done = Done("Closed “\(save.displayTitle)”") {
           library.changeDesk { $0.putBack(gone, at: place, loose: false) }
         }
       })

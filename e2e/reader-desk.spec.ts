@@ -455,7 +455,7 @@ test('the small page has a pin, and an unpinned piece stays so along the Desk', 
   // There's one loose place: unpinning another takes it, and says so.
   await unpin.tap();
   await expect.poll(desk).toEqual([`~${NAMES[0]}`]);
-  await expect(page.getByText(`Took “${NAMES[1]}” off your Desk`)).toBeVisible();
+  await expect(page.getByText(`Closed “${NAMES[1]}”`)).toBeVisible();
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect.poll(desk).toEqual([`~${NAMES[0]}`, NAMES[1]]);
   await pin.tap();

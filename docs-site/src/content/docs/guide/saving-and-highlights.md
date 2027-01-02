@@ -11,7 +11,7 @@ Choose **Save** on an article's card or in the reader. To save a page you found 
 
 Or paste a link:
 
-- **On Home**, choose **Find something to read** on your Desk and paste it there. With a keyboard, you can paste right onto the page (**⌘V**, or **Ctrl+V** on Windows and Linux).
+- **On Home**, choose **Find something to read** and paste it there. With a keyboard, you can paste right onto the page (**⌘V**, or **Ctrl+V** on Windows and Linux).
 - **Anywhere else**, choose **+** at the top right.
 
 **Read now** saves the page and opens it. **Save to Queue** keeps it for later.
@@ -70,13 +70,13 @@ You can also save PDFs and EPUBs (with the [Supporter plan](/supporter/)) and Yo
 
 ### Saving a link from inside an article
 
-Tap a link in an article to see the page's title and which site it's on before you leave. If Skyreader can't tell the title, you see the link's own words. In an email newsletter you see those too, unless you've saved the page: Skyreader doesn't look at a newsletter's links for you, since some unsubscribe you just by being opened. From there you can open it, copy it, save it, or put it on your Desk without losing your place.
+Tap a link in an article to see the page's title and which site it's on before you leave. If Skyreader can't tell the title, you see the link's own words. In an email newsletter you see those too, unless you've saved the page: Skyreader doesn't look at a newsletter's links for you, since some unsubscribe you just by being opened. From there you can open it, copy it, save it, or pin it to read next, without losing your place.
 
 In the reader, a link to something you've already saved has a small tray before it, so you can tell before you tap. That covers anything you've saved, wherever you saved it from.
 
 **Save to Skyreader** saves the linked article to your Queue. The menu closes so you can keep reading, and a short note at the bottom of the screen tells you when the save is done. If you've saved the link before, the top of the menu says where it is (your Queue, your Shelf once you're done with it, or how many collections). **Open in Skyreader** opens your saved copy in the reader. On a phone, a link you haven't saved offers **Save and open**, which does both; the menu waits while the page is saved, and if you close it, the article is still saved. **Edit save…** opens the same panel the Save button does, to file it in a collection, take it out of your Queue, or remove it.
 
-**Pin to your Desk** lines the linked page up on your [Desk](/guide/reading/#reading-a-few-at-once-the-desk), the pieces you're reading right now, so you can finish this article and then flip to the linked one from the reader, where it opens where you left off. A link goes there as a save, so one you haven't saved yet is saved to your Queue first. When it's already there, the menu says **Pinned to your Desk**; choose it to take it off.
+**Pin this link** lines the linked page up with [the pieces you have open](/guide/reading/#reading-a-few-at-once), right after this article, so you can finish this article and then flip to the linked one from the reader, where it opens where you left off. A link goes there as a save, so one you haven't saved yet is saved to your Queue first. When it's already there, the menu says **Pinned**; choose it to close that page.
 
 You can also add the link to a [Semble](https://semble.so) or [Margin](https://margin.at) collection. These are other Atmospheric apps for collecting links, and their collections are public. They sit side by side at the bottom of the menu, under **Save to**. When the link is already in one, its button has a check mark; choosing it lets you change which of your collections it's in.
 

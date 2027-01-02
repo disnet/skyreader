@@ -117,7 +117,7 @@ test('what was read lies on Home, one piece to a swipe, and + has its own place'
   );
   await page.goto('/home');
 
-  const desk = page.getByRole('region', { name: 'Your Desk' });
+  const desk = page.getByRole('region', { name: "What's open" });
   // None is closed to a spine: all are pages, the first in view.
   await expect(desk.getByRole('button', { name: /^Read “/ })).toHaveCount(3);
   await expect(desk.getByRole('button', { name: 'Read “First Piece”' })).toBeInViewport();

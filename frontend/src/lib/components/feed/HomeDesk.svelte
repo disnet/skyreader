@@ -78,10 +78,10 @@
   }
 </script>
 
-<section aria-label="Your Desk">
+<section aria-label="What's open">
   <!-- Pages lying there say it by themselves. -->
   {#if !swiped}
-    <h2 class:sr-only={pieces.length > 0}>The Desk</h2>
+    <h2 class:sr-only={pieces.length > 0}>{pieces.length > 0 ? "What's open" : 'Nothing open'}</h2>
   {/if}
   <ul class="strip" class:swiped bind:clientWidth={width} bind:this={strip}>
     {#each pieces.slice(0, layout.open) as piece (piece.key)}
@@ -100,8 +100,8 @@
         <button
           type="button"
           class="off"
-          aria-label={`Take “${piece.title}” off the Desk`}
-          title="Take off the Desk"
+          aria-label={`Close “${piece.title}”`}
+          title="Close"
           onclick={() => deskStore.remove(piece.key)}
         >
           <Icon name="x" size={14} />
@@ -117,8 +117,8 @@
             <button
               type="button"
               class="quiet"
-              aria-label={`Pin “${piece.title}” to the Desk`}
-              title="Pin it to your Desk, or the next piece you open takes its place"
+              aria-label={`Pin “${piece.title}”`}
+              title="Pin it, or the next piece you open takes its place"
               onclick={(e) => {
                 // The button goes, and the focus with it.
                 e.currentTarget.closest('li')?.querySelector<HTMLElement>('.off')?.focus();
@@ -137,7 +137,7 @@
         <ul
           class="shelf"
           class:scrolls={scroll !== null}
-          aria-label="Closed on your Desk"
+          aria-label="Minimized"
           style:width={scroll === null ? undefined : `${scroll}px`}
         >
           {#each closed as piece, n (piece.key)}
@@ -153,13 +153,8 @@
         </ul>
         {#if scroll !== null}
           <!-- Beside the captions, so nothing moves as it comes and goes. -->
-          <button
-            type="button"
-            class="quiet clear"
-            title="Take the closed ones off your Desk"
-            onclick={clear}
-          >
-            Clear the closed ones
+          <button type="button" class="quiet clear" onclick={clear}>
+            Close the minimized ones
           </button>
         {/if}
       </li>

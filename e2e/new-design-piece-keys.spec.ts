@@ -84,7 +84,7 @@ test('on the Shelf, e finishes the focused piece, p pins it and o opens the orig
   // What took its place has the keys.
   await expect(focused(page)).toHaveText('Second Piece');
   await page.keyboard.press('p');
-  await expect(page.getByText('Pinned to your Desk', { exact: true })).toBeVisible();
+  await expect(page.getByText('Pinned', { exact: true })).toBeVisible();
   await page.context().route('**/*.example/**', (route) => route.fulfill({ body: 'original' }));
   const [original] = await Promise.all([page.waitForEvent('popup'), page.keyboard.press('o')]);
   expect(original.url()).toBe(urlOf('Second Piece'));
@@ -93,7 +93,7 @@ test('on the Shelf, e finishes the focused piece, p pins it and o opens the orig
   await page.keyboard.press('h');
   await expect(
     page
-      .getByRole('region', { name: 'Your Desk' })
+      .getByRole('region', { name: "What's open" })
       .getByRole('button', { name: 'Read “Second Piece”' })
   ).toBeVisible();
 });
@@ -106,7 +106,7 @@ test('on Home, the keys go from the Desk into the lanes, and act on the focused 
   await page.goto('/home');
   const lane = page.getByRole('region', { name: 'Recently saved' });
   await expect(lane.locator('.lane-card')).toHaveCount(3);
-  const desk = page.getByRole('region', { name: 'Your Desk' });
+  const desk = page.getByRole('region', { name: "What's open" });
   await lane.locator('.lane-card', { hasText: 'Second Piece' }).focus();
   await page.keyboard.press('p');
   const sheet = desk.getByRole('button', { name: 'Read “Second Piece”' });

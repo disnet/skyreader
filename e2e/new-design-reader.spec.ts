@@ -45,9 +45,9 @@ const reader = (page: Page) => page.locator('.reader-overlay');
 const card = (page: Page, title: string) =>
   page.locator('#app-scroll .bookmark-card', { hasText: title }).locator('.bookmark-content');
 const places = (page: Page) => page.getByRole('navigation', { name: 'Places' });
-const spines = (page: Page) => page.getByRole('navigation', { name: 'Your Desk' });
+const spines = (page: Page) => page.getByRole('navigation', { name: 'Also open' });
 const sheets = (page: Page) =>
-  page.getByRole('region', { name: 'Your Desk' }).getByRole('button', { name: /^Read “/ });
+  page.getByRole('region', { name: "What's open" }).getByRole('button', { name: /^Read “/ });
 
 async function open(page: Page, title: string) {
   await card(page, title).click();
@@ -133,8 +133,8 @@ test.describe('Reading on the ground', () => {
     await keep(page);
     await leave(page);
     await open(page, 'Taken Off');
-    await fromMore(page, /^Desk/);
-    await page.getByRole('button', { name: 'Take this off the Desk' }).click();
+    await fromMore(page, /^What's open/);
+    await page.getByRole('button', { name: "Don't keep this open" }).click();
     await page.keyboard.press('Escape');
     await leave(page);
     await open(page, 'Put Away');
@@ -518,11 +518,11 @@ test.describe('Reading on the ground', () => {
     await open(page, 'New One');
     const all = spines(page).locator('[data-spine]');
     const empty = page.getByRole('button', { name: 'Find something to read' });
-    const more = page.getByRole('button', { name: 'more on your Desk' });
-    const list = page.getByRole('dialog', { name: 'More on your Desk' });
+    const more = page.getByRole('button', { name: 'more open' });
+    const list = page.getByRole('dialog', { name: 'Also open' });
     const x = async (el: Locator) => (await el.boundingBox())!.x;
     await expect(all).toHaveText([/Alpha/, /Bravo/]);
-    await expect(more).toHaveAccessibleName('5 more on your Desk');
+    await expect(more).toHaveAccessibleName('5 more open');
     await expect
       .poll(async () => (await x(page.locator('.reader-sheet'))) < (await x(all.first())))
       .toBe(true);
@@ -536,25 +536,25 @@ test.describe('Reading on the ground', () => {
     await expect(list).toHaveCount(0);
     await expect(more).toBeFocused();
     await more.click();
-    await list.getByRole('button', { name: 'Take “Charlie” off the Desk' }).click();
+    await list.getByRole('button', { name: 'Close “Charlie”' }).click();
     await expect(list.getByRole('listitem')).toHaveCount(4);
 
     // Chosen there, it opens after the ones in sight, which stay where they are.
     await list.getByRole('button', { name: /^Echo/ }).click();
     await expect(reader(page).locator('.reader-title')).toHaveText('Echo');
     await expect(all).toHaveText([/New One/, /Alpha/]);
-    await expect(more).toHaveAccessibleName('4 more on your Desk');
+    await expect(more).toHaveAccessibleName('4 more open');
     await expect
       .poll(async () => (await x(all.last())) < (await x(page.locator('.reader-sheet'))))
       .toBe(true);
 
     await more.click();
-    await list.getByRole('button', { name: 'Clear these' }).click();
+    await list.getByRole('button', { name: 'Close these' }).click();
     await expect(more).toHaveCount(0);
     await expect(all).toHaveText([/New One/, /Alpha/]);
     await expect(reader(page)).toBeFocused();
     await page.getByRole('button', { name: 'Undo' }).click();
-    await expect(more).toHaveAccessibleName('4 more on your Desk');
+    await expect(more).toHaveAccessibleName('4 more open');
 
     // One moved along: what's in sight is still the first of the row for the next page.
     await all
@@ -569,7 +569,7 @@ test.describe('Reading on the ground', () => {
     await expect(all).toHaveText([/Alpha/, /New One/]);
 
     // Taken off and picked again, it goes past the rest, where the empty spine was.
-    await spines(page).getByRole('button', { name: 'Take “New One” off the Desk' }).click();
+    await spines(page).getByRole('button', { name: 'Close “New One”' }).click();
     await expect(all).toHaveText([/Alpha/, /Bravo/]);
     await empty.click();
     await page
@@ -677,7 +677,7 @@ test.describe('Reading on the ground', () => {
     }
     const all = spines(page).locator('[data-spine]');
     await expect(all).toHaveText([/Second Piece/, /First Piece/]);
-    await spines(page).getByRole('button', { name: 'Take “Second Piece” off the Desk' }).click();
+    await spines(page).getByRole('button', { name: 'Close “Second Piece”' }).click();
     await expect(all).toHaveText([/First Piece/]);
     // The page is still open, and has the keys.
     await expect(reader(page).locator('.reader-title')).toHaveText('Third Piece');
@@ -707,9 +707,9 @@ test.describe('Reading on the ground', () => {
 
     // Kept on Home, where it isn't set straight; the next comes in before it.
     await places(page).getByRole('link', { name: 'Home' }).click();
-    const home = page.getByRole('region', { name: 'Your Desk' });
+    const home = page.getByRole('region', { name: "What's open" });
     await expect(home.locator('li.loose')).toHaveCount(1);
-    await home.getByRole('button', { name: 'Pin “Second Piece” to the Desk' }).click();
+    await home.getByRole('button', { name: 'Pin “Second Piece”' }).click();
     await expect(home.locator('li.loose')).toHaveCount(0);
     await openQueue(page);
     await open(page, 'Third Piece');

@@ -1839,8 +1839,7 @@
     }
     if (canDesk) {
       keep.push({
-        label: 'Desk',
-        hint: deskStore.has(itemKey) ? 'This is on it' : undefined,
+        label: "What's open",
         icon: 'layers',
         onclick: () => {
           tocOpen = highlightsOpen = false;
@@ -3298,7 +3297,7 @@
     if (canDesk) {
       if (canLie) {
         rows.push({
-          label: 'Pin to your Desk',
+          label: 'Pin this',
           hint: 'Or the next thing you open takes its place',
           icon: 'pin',
           on: onDesk && !loose,
@@ -3309,7 +3308,7 @@
         const others = deskStore.entries.filter((e) => e.key !== itemKey).length;
         rows.push({
           label: 'Switch to another piece',
-          hint: others > 0 ? `${others} more on your Desk` : 'The last one you had open',
+          hint: others > 0 ? `${others} more open` : 'The last one you had open',
           icon: 'arrow-right',
           onclick: () => (deskSheetOpen = true),
         });
@@ -3689,7 +3688,7 @@
             class="reader-bar-fold"
             onclick={foldPage}
             aria-label="Minimize"
-            title={`Minimize${loose ? ', which pins it to your Desk' : ''} (-)`}
+            title={`Minimize${loose ? ', which pins it' : ''} (-)`}
           >
             {@render barTitle()}
           </button>
@@ -3707,8 +3706,8 @@
               aria-pressed={kept}
               onclick={toggleKept}
               title={kept
-                ? 'On your Desk until you take it off. Press to let it go. (p)'
-                : 'Pin it to your Desk, or the next piece you open takes its place (p)'}
+                ? 'Stays open until you close it. Press to unpin it. (p)'
+                : 'Pin it, or the next piece you open takes its place (p)'}
             >
               <Icon name="pin" size={16} />
               <span>{kept ? 'Pinned' : 'Pin'}</span>
@@ -3800,11 +3799,13 @@
                 highlightsOpen = false;
                 deskPanelOpen = !deskPanelOpen;
               }}
-              title="Desk: what you're reading now (` for the last piece)"
+              title="What's open (` for the last piece)"
             >
               <Icon name="layers" size={16} />
               <span class="action-label"
-                >Desk{deskStore.entries.length > 0 ? ` · ${deskStore.entries.length}` : ''}</span
+                >What's open{deskStore.entries.length > 0
+                  ? ` · ${deskStore.entries.length}`
+                  : ''}</span
               >
             </button>
           {/if}
@@ -3999,7 +4000,7 @@
     {/if}
 
     {#if deskPanelOpen && canDesk && !mobileStore.isMobile}
-      <div class="reader-toc-panel" class:at-end={short} role="dialog" aria-label="Desk">
+      <div class="reader-toc-panel" class:at-end={short} role="dialog" aria-label="What's open">
         <ReaderDesk current={deskCurrent} showShortcut onswitch={switchDesk} />
       </div>
     {/if}
@@ -4079,7 +4080,11 @@
   <div class="reader-container" class:paged class:with-margin={!paged && !collection}>
     {#if mobileStore.isMobile}
       {#if canDesk}
-        <BottomSheet open={deskSheetOpen} onclose={() => (deskSheetOpen = false)} title="Desk">
+        <BottomSheet
+          open={deskSheetOpen}
+          onclose={() => (deskSheetOpen = false)}
+          title="What's open"
+        >
           <ReaderDesk current={deskCurrent} showTitle={false} onswitch={switchDesk} />
         </BottomSheet>
       {/if}

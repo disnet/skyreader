@@ -49,7 +49,7 @@ struct LinkMenu: View {
       switch done {
       case .saving: row("Saving…", "hourglass") {}
       case .away: row("Saved, for when you’re online", "wifi.slash") {}
-      case .onDesk: row("On your Desk", "checkmark") {}
+      case .onDesk: row("Pinned", "checkmark") {}
       case .saved: row("Saving to your Queue", "checkmark") {}
       case .failed: row("Couldn’t save it", "exclamationmark.triangle") {}
       default:
@@ -63,12 +63,12 @@ struct LinkMenu: View {
           row("Open in Skyreader", "book") { read(save) }
           // A loose one is only there until the next.
           if !library.desk.pieces.contains(save.rkey) || library.desk.loose == save.rkey {
-            row("Add to Desk", "rectangle.stack.badge.plus") { sendToDesk(save) }
+            row("Pin this link", "pin") { sendToDesk(save) }
           }
         } else if save == nil, let source {
           row("Save and open", "book") { saveAndOpen(from: source) }
           if !library.desk.awaited.contains(link.address) {
-            row("Add to Desk", "rectangle.stack.badge.plus") { sendToDesk(nil) }
+            row("Pin this link", "pin") { sendToDesk(nil) }
           }
           row("Save to Skyreader", "bookmark") {
             finish(library.save(link.address, called: link.text, from: source) ? .saved : .failed)

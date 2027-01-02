@@ -323,7 +323,7 @@ struct ReaderStage<Page: View>: View {
         .accessibilityHidden(save == nil && !(side > 0 && desk.hasEmptyPlace))
         .accessibilityLabel(save?.displayTitle ?? "Find something to read")
         .accessibilityValue(save.map(desk.isLoose) == true ? "Not pinned" : "")
-        .accessibilityHint(save == nil || desk.isOfPosts ? "" : "On your Desk")
+        .accessibilityHint(save == nil || desk.isOfPosts ? "" : "Also open")
         .accessibilityIdentifier(side > 0 ? "desk-after" : "desk-before")
         .scaleEffect(backdrop.scale(back: back, corner: 0))
         // Straight by the time it's in the middle, to be read.
@@ -528,12 +528,12 @@ struct ReaderStage<Page: View>: View {
         Button("Before this, \(before.displayTitle)") { go(-1) }
       }
     } else if let after = desk.after {
-      Button("Next on your Desk, \(after.displayTitle)") { go(1) }
+      Button("Next, \(after.displayTitle)") { go(1) }
     } else if desk.hasEmptyPlace {
       Button("Find something to read") { go(1) }
     }
     if !desk.isOfPosts, let before = desk.before {
-      Button("Before this on your Desk, \(before.displayTitle)") { go(-1) }
+      Button("Before this, \(before.displayTitle)") { go(-1) }
     }
   }
 

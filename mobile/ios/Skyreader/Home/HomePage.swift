@@ -49,7 +49,7 @@ struct HomePage: View {
             HomeDesk(pieces: pieces, loose: model.desk.loose, home: home)
               .padding(.top, 18)
               .accessibilityElement(children: .contain)
-              .accessibilityLabel("Your Desk")
+              .accessibilityLabel("What’s open")
             // The loose one is in its list too, to go back to.
             sections(besides: Set(pieces.map(\.rkey).filter { $0 != model.desk.loose }))
             Button("Arrange Home") { isArranging = true }
@@ -459,7 +459,7 @@ private struct ArrangeHome: View {
             layout.arrange(order)
           }
         } footer: {
-          Text("Your Desk stays at the top. Pin a collection to give it a place here.")
+          Text("What you have open stays at the top. Pin a collection to give it a place here.")
         }
       }
       // For the handles.

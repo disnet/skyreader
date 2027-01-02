@@ -434,8 +434,7 @@ function createDeskStore() {
       madeWay = before.find((e) => e.loose) ?? null;
       commit(loosenOnDesk(desk, entry, unpinned));
       // There's one loose place, and the reader only touched this piece.
-      if (unpinned && madeWay)
-        offerBack([madeWay], before, `Took “${madeWay.title}” off your Desk`);
+      if (unpinned && madeWay) offerBack([madeWay], before, `Closed “${madeWay.title}”`);
     },
     /**
      * The reader goes on from `entry` to `key`, which keeps it. Going back to the
@@ -490,7 +489,11 @@ function createDeskStore() {
       if (!gone.length) return;
       const before = desk.entries;
       commit({ ...desk, entries: before.filter((e) => !gone.includes(e)) });
-      offerBack(gone, before, `Took ${gone.length} off your Desk`);
+      offerBack(
+        gone,
+        before,
+        gone.length === 1 ? `Closed “${gone[0].title}”` : `Closed ${gone.length} pieces`
+      );
     },
     /**
      * Before saves are deleted, which takes them off the Desk: returns how to put

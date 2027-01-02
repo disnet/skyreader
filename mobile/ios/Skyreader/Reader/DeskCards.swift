@@ -92,7 +92,7 @@ struct PinButton: View {
     Button {
       toggle()
       AccessibilityNotification.Announcement(
-        isPinned ? "Unpinned from your Desk" : "Pinned to your Desk"
+        isPinned ? "Unpinned" : "Pinned"
       ).post()
     } label: {
       Label(isPinned ? "Pinned" : "Pin", systemImage: isPinned ? "pin.fill" : "pin")
@@ -103,8 +103,7 @@ struct PinButton: View {
     .buttonStyle(.plain)
     .floats(in: .capsule)
     .accessibilityLabel(
-      isPinned
-        ? "Unpin “\(save.displayTitle)” from your Desk" : "Pin “\(save.displayTitle)” to your Desk")
+      isPinned ? "Unpin “\(save.displayTitle)”" : "Pin “\(save.displayTitle)”")
     .accessibilityInputLabels([isPinned ? "Pinned" : "Pin"])
     .accessibilityHint(
       isPinned ? "The next one you open takes its place" : "Or the next one you open takes its place")

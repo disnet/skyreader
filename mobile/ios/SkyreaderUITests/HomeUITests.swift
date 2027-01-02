@@ -167,7 +167,7 @@ final class HomeUITests: XCTestCase {
     snapshot("home-loose-and-kept")
 
     // Off with its ×, and back.
-    app.buttons["Take “Walking” off your Desk"].tap()
+    app.buttons["Close “Walking”"].tap()
     XCTAssertTrue(app.buttons["Undo"].waitForExistence(timeout: 5))
     XCTAssertFalse(piece("Walking").exists)
     app.buttons["Undo"].tap()
