@@ -6,7 +6,7 @@
   // Saves started from a link menu and still on their way, by URL. The menu
   // closes as a save starts, and the row lands only once the page is fetched,
   // so a menu opened again on the link meanwhile waits on this one (Saving…,
-  // and Pin to your Desk) rather than starting a second.
+  // and Pin this link) rather than starting a second.
   const pendingSaves = new SvelteMap<string, Promise<Saved & { fetchFailed?: SaveFetchFailure }>>();
 
   // Which of Semble and Margin this session may read, asked once a page load:
@@ -683,13 +683,13 @@
           class="menu-item"
           class:done={onDesk}
           role="menuitem"
-          title={onDesk ? 'Pinned: tap to close it' : undefined}
+          title={onDesk ? 'Pinned: tap to stop keeping it open' : undefined}
           onclick={handleDesk}
         >
           <Icon name={onDesk ? 'check' : 'pin'} size={16} />
           <span>{onDesk ? 'Pinned' : 'Pin this link'}</span>
           {#if onDesk}
-            <span class="hint">Close it</span>
+            <span class="hint">Don't keep open</span>
           {/if}
         </button>
         <!-- With the other things to do with this page, not after the chips:

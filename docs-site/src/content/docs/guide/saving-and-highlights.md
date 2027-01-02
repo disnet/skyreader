@@ -76,7 +76,7 @@ In the reader, a link to something you've already saved has a small tray before 
 
 **Save to Skyreader** saves the linked article to your Queue. The menu closes so you can keep reading, and a short note at the bottom of the screen tells you when the save is done. If you've saved the link before, the top of the menu says where it is (your Queue, your Shelf once you're done with it, or how many collections). **Open in Skyreader** opens your saved copy in the reader. On a phone, a link you haven't saved offers **Save and open**, which does both; the menu waits while the page is saved, and if you close it, the article is still saved. **Edit save…** opens the same panel the Save button does, to file it in a collection, take it out of your Queue, or remove it.
 
-**Pin this link** lines the linked page up with [the pieces you have open](/guide/reading/#reading-a-few-at-once), right after this article, so you can finish this article and then flip to the linked one from the reader, where it opens where you left off. A link goes there as a save, so one you haven't saved yet is saved to your Queue first. When it's already there, the menu says **Pinned**; choose it to close that page.
+**Pin this link** lines the linked page up with [the pieces you have open](/guide/reading/#reading-a-few-at-once), right after this article, so you can finish this article and then flip to the linked one from the reader, where it opens where you left off. A link goes there as a save, so one you haven't saved yet is saved to your Queue first. When it's already there, the menu says **Pinned**; choose it again to stop keeping that page open.
 
 You can also add the link to a [Semble](https://semble.so) or [Margin](https://margin.at) collection. These are other Atmospheric apps for collecting links, and their collections are public. They sit side by side at the bottom of the menu, under **Save to**. When the link is already in one, its button has a check mark; choosing it lets you change which of your collections it's in.
 
@@ -148,7 +148,7 @@ A highlight you've published says **Public** beside **Note**. Drag the handles a
 
 ### All of an article's highlights
 
-Once an article has highlights, you can fold it down to just those. Press `Shift H`, or choose the list button beside the **×**, then **Show only these** by **Highlights**; on a phone, tap the highlighter in the strip under the page. Everything you didn't highlight folds away, and your highlights stay in order with their notes. Use it to go back over a long read, or to gather what you marked for something you're writing.
+Once an article has highlights, you can fold it down to just those. Press `Shift H`, or choose the list button beside the **←**, then **Show only these** by **Highlights**; on a phone, tap the highlighter in the strip under the page. Everything you didn't highlight folds away, and your highlights stay in order with their notes. Use it to go back over a long read, or to gather what you marked for something you're writing.
 
 - **To see what's around a highlight**, choose the line between two highlights. It says how many words are folded there, and opens them in place. **You are here** marks where you were reading.
 - **To go to a highlight in the article**, click or tap it.

@@ -45,7 +45,8 @@
     <ul class="desk-list">
       {#each deskStore.entries as entry (entry.key)}
         {@const isCurrent = entry.key === current.key}
-        <!-- The one being read stays in front when it's taken off, so that isn't closing it. -->
+        <!-- The one being read stays in front when it's taken off, so this isn't called closing.
+             So does one side by side with it. -->
         <li class="desk-row">
           <button
             type="button"
@@ -61,8 +62,8 @@
           <button
             type="button"
             class="desk-remove"
-            aria-label={isCurrent ? `Don't keep “${entry.title}” open` : `Close “${entry.title}”`}
-            title={isCurrent ? "Don't keep this open" : 'Close'}
+            aria-label={`Don't keep “${entry.title}” open`}
+            title="Don't keep open"
             onclick={() => deskStore.remove(entry.key)}
           >
             <Icon name="x" size={14} />

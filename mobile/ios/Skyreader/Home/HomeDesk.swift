@@ -209,7 +209,7 @@ struct HomeActions: View {
       }
     }
     if model.desk.pieces.contains(save.rkey) {
-      Button("Close", systemImage: "xmark") {
+      Button("Don’t keep open", systemImage: "pin.slash") {
         prompts.takeOffDesk(save, in: model)
       }
     } else {

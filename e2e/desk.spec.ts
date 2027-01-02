@@ -88,8 +88,8 @@ test('pieces go on the Desk and switch in place; Back still closes the reader', 
   await openFromQueue(page, PIECES[2].title);
   await fromMore(page, /^What's open/);
   await expect(panel.locator('.desk-item')).toHaveCount(3);
-  await panel.getByRole('button', { name: `Close “${PIECES[0].title}”` }).click();
-  await expect(panel.getByRole('button', { name: /^Close “|^Don't keep “/ })).toHaveCount(2);
+  await panel.getByRole('button', { name: `Don't keep “${PIECES[0].title}” open` }).click();
+  await expect(panel.getByRole('button', { name: /^Don't keep “/ })).toHaveCount(2);
   // The panel stays up for another.
   await expect(panel).toBeVisible();
 });
