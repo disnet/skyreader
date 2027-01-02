@@ -76,6 +76,7 @@ struct ReaderScreen: View {
         reader.rest()
         // Unless it was only looked into.
         if reader.look == nil { library.cameBack(reader.rkey) }
+        if library.openPiece == reader.rkey { library.openPiece = nil }
       }
       .onChange(of: scenePhase) {
         if scenePhase == .background { reader.rest() }
@@ -309,6 +310,7 @@ struct ReaderScreen: View {
   /// The one that's open lies there loose, unless it was only looked into.
   private func layOnDesk() {
     guard reader.save != nil, reader.look == nil else { return }
+    library.openPiece = reader.rkey
     library.changeDesk { $0.lay(reader.rkey) }
   }
 
@@ -339,6 +341,7 @@ struct ReaderScreen: View {
     others = Array(([last] + others.filter { $0 !== next }).prefix(2))
     next.takeOver(showsControls: isLifted)
     reader = next
+    library.openPiece = rkey
     if let title = next.save?.displayTitle {
       AccessibilityNotification.Announcement(title).post()
     }

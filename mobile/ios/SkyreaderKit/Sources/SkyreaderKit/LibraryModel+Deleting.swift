@@ -24,6 +24,8 @@ extension LibraryModel {
 
   public func undo(_ deletion: Deletion) {
     guard takeBack(deletion.actions) else { return }
+    // Those that were kept still have their places.
+    if desk.isJoined == true { layDesk() }
     changeDesk { desk in
       // Not one that another device deleted meanwhile.
       for (place, rkey) in deletion.places where library.saves[rkey] != nil {
