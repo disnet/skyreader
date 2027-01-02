@@ -5640,7 +5640,8 @@
       display: none;
     }
 
-    .action-btn {
+    .action-btn,
+    .collect.in-bar {
       padding: 0.4rem;
     }
   }

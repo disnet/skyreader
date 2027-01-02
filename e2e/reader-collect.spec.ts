@@ -83,6 +83,10 @@ test.describe('in the new design', () => {
       'true'
     );
     await expect(picker(page)).toBeInViewport({ ratio: 1 });
+    await picker(page)
+      .getByRole('option', { name: /Course/ })
+      .click();
+    await expect(row(page).getByRole('button', { name: 'Add to a collection' })).toBeVisible();
   });
 
   test('a piece unsaved in the reader is saved again and filed', async ({
